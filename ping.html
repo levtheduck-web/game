@@ -770,6 +770,9 @@ function demoStep(dt){const g=DEMO;if(!g||!V)return;const me=g.ps[0];
     if(mo.path.length){const n=mo.path[0],dx=n[0]-mo.x,dy=n[1]-mo.y,d=hyp(dx,dy),sp=1.05*dt;mo.face=Math.atan2(dy,dx);if(d<=sp){mo.x=n[0];mo.y=n[1];mo.path.shift()}else{mo.x+=dx/d*sp;mo.y+=dy/d*sp}}
     if(hyp(mo.x-me.x,mo.y-me.y)<2.5){mo.path=[];mo.st='listen'}else if(mo.st==='listen'&&Math.random()<dt*.5)mo.st='wander';
     mo.stepT=(mo.stepT||0)-dt;if(mo.stepT<=0){mo.stepT=.8;if(hyp(mo.x-me.x,mo.y-me.y)<16)addWave(g,{x:mo.x,y:mo.y,r:3.6,n:'',src:4})}}
+  // now and then, far off, something moves (rare and quiet, only once the sound is unlocked)
+  g.ambT=(g.ambT==null?16+Math.random()*12:g.ambT)-dt;if(g.ambT<=0){g.ambT=28+Math.random()*24;const AM=['amb_groan','amb_creak','amb_knock','amb_moan','amb_impact'],n=AM[Math.random()*AM.length|0],a2=Math.random()*Math.PI*2;
+    snd(n,.22+Math.random()*.12,clamp(Math.cos(a2),-.8,.8),.9+Math.random()*.15,{x:me.x+Math.cos(a2)*18,y:me.y+Math.sin(a2)*18},{wet:.65})}
   g.demoT-=dt;if(g.demoT<=0){g.demoT=3+Math.random()*3;if(Math.random()<.55)addWave(g,{x:me.x,y:me.y,r:12,n:'',src:g.demoCol});
     else{const a=Math.random()*TAU,dd=4+Math.random()*6,x=me.x+Math.cos(a)*dd,y=me.y+Math.sin(a)*dd;if(!solidAt(g.m,x,y))addWave(g,{x,y,r:7,n:'',src:-1})}}
   viewStep(g,dt)}
@@ -1049,11 +1052,12 @@ function surfPoints(geo,dens,rnd){const g=geo.index?geo.toNonIndexed():geo;const
     for(let j=0;j<3;j++)out[k*3+j]=p[o+j]+(p[o+3+j]-p[o+j])*u+(p[o+6+j]-p[o+j])*v}
   if(g!==geo)g.dispose();return out}
 function ptsMat(col,size){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
-  uniforms:{uC:{value:new THREE.Color(col)},uA:{value:0},uS:{value:size},uPx:R3.uPx,uT:R3.uT},
-  vertexShader:`attribute float aR;uniform float uS,uPx,uA,uT;varying float vK;
-    void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;float keep=smoothstep(aR-.08,aR+.08,uA*1.25);
+  uniforms:{uC:{value:new THREE.Color(col)},uA:{value:0},uS:{value:size},uBl:{value:0},uPx:R3.uPx,uT:R3.uT},
+  vertexShader:`attribute float aR;uniform float uS,uPx,uA,uT,uBl;varying float vK;varying float vB;
+    void main(){vec4 wp=modelMatrix*vec4(position,1.);vec4 mv=viewMatrix*wp;gl_Position=projectionMatrix*mv;float keep=smoothstep(aR-.08,aR+.08,uA*1.25);
+      vB=uBl*clamp(smoothstep(.55,.06,wp.y)*.9+step(.74,fract(aR*53.7))*.55,0.,1.);
       vK=keep*(.72+.28*sin(uT*17.+aR*60.));gl_PointSize=keep>.01?clamp(uS*uPx/max(-mv.z,.05),1.,24.):0.;}`,
-  fragmentShader:`uniform vec3 uC;uniform float uA;varying float vK;void main(){float d=length(gl_PointCoord-.5);float a=(1.-smoothstep(.12,.5,d))*vK*min(1.,uA*1.2);if(a<.01)discard;gl_FragColor=vec4(uC*a,1.);
+  fragmentShader:`uniform vec3 uC;uniform float uA;varying float vK;varying float vB;void main(){float d=length(gl_PointCoord-.5);float a=(1.-smoothstep(.12,.5,d))*vK*min(1.,uA*1.2);if(a<.01)discard;gl_FragColor=vec4(mix(uC,vec3(.6,.035,.02),vB)*a,1.);
       #include <colorspace_fragment>
     }`})}
 function newModel(col,seed,o){o=o||{};const mats={fill:new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:0,side:THREE.DoubleSide}),
@@ -1140,12 +1144,15 @@ function corpses(m){if(m.corpses)return m.corpses;const R=rng(m.seed*41+m.sec*7+
     if(ws.length&&R()<.7){const w=ws[R.int(0,ws.length-1)];out.push({x:x+.5+w[0]*.18,y:y+.5+w[1]*.18,face:Math.atan2(-w[1],-w[0]),pose:'sit',k:R()})}
     else out.push({x:x+.5,y:y+.5,face:R()*TAU,pose:'lie',k:R()})}
   return m.corpses=out}
-function corpseModel(cp,i){const M=humanModel('#b3a996',700+i),u=M.userData,sd=cp.k<.5?1:-1;M.position.set(cp.x,0,cp.y);M.rotation.y=-cp.face;
+function corpseModel(cp,i){const M=humanModel('#8c8477',700+i),u=M.userData,sd=cp.k<.5?1:-1;u.mats.pts.uniforms.uBl.value=1;M.position.set(cp.x,0,cp.y);M.rotation.y=-cp.face;
   if(cp.pose==='sit'){u.hips.position.y=.18;u.spine.rotation.z=.42;u.legs.forEach((L,j)=>{L.th.pivot.rotation.z=j===0&&cp.k>.6?1.05:1.48;L.th.pivot.rotation.x=L.sz*.12;L.sh.pivot.rotation.z=j===0&&cp.k>.6?-1:-.08});
-    u.arms.forEach(A=>{A.up.pivot.rotation.z=.12;A.up.pivot.rotation.x=-A.sz*.3;A.fo.pivot.rotation.z=.35});u.head.rotation.set(sd*.5,0,-.65)}
+    u.arms.forEach(A=>{A.up.pivot.rotation.z=.12;A.up.pivot.rotation.x=-A.sz*.3;A.fo.pivot.rotation.z=.35});u.head.rotation.set(sd*.7,0,-.85)}
   else{u.body.rotation.z=-Math.PI/2;u.body.position.y=.17;u.legs.forEach(L=>{L.th.pivot.rotation.x=L.sz*.18});
     u.arms.forEach((A,j)=>{A.up.pivot.rotation.z=j===0?2.7:.3;A.up.pivot.rotation.x=-A.sz*.4;A.fo.pivot.rotation.z=j===0?.2:.6});u.head.rotation.set(sd*.8,0,0)}
-  return M}
+  u.cp=cp;u.h0=u.head.rotation.clone();return M}
+// between glimpses, a dead worker's head may have turned toward you (never seen moving)
+function corpseLook(o,cam){const u=o.userData,cp=u.cp,rel=angD(cp.face,Math.atan2(cam.y-cp.y,cam.x-cp.x));
+  if(cp.pose==='sit')u.head.rotation.set(0,clamp(-rel,-1.4,1.4),-.22);else u.head.rotation.set(0,rel<0?1.35:-1.35,0);u.looking=1}
 function humanModel(col,seed){const M=newModel(col,seed,{size:.022}),u=M.userData;
   const body=new THREE.Group();M.add(body);u.body=body;
   const hips=new THREE.Group();hips.position.y=.92;body.add(hips);u.hips=hips;part(M,hips,new THREE.BoxGeometry(.2,.14,.32),900);
@@ -1253,7 +1260,8 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
   const seen=new Set();for(const it of g.items){seen.add(it.id);let o=Wd.items.get(it.id);if(!o){o=itemModel(it);Wd.root.add(o);Wd.items.set(it.id,o)}o.position.set(it.x,0,it.y);o.rotation.y=it.id*2.39;
     const tm=V.itMem.get(it.id);setModelOp(o,tm==null?0:memA(c-tm,it.k==='fuse'?90:35)*(it.k==='fuse'?1:.85));if(o.userData.glow)o.userData.glow.material.opacity*=(.75+.25*Math.sin(c*3+it.id))}
   for(const [id,o] of Wd.items)if(!seen.has(id)){Wd.root.remove(o);o.traverse(q=>{if(q.geometry)q.geometry.dispose();if(q.material)q.material.dispose()});Wd.items.delete(id)}
-  Wd.corpses.forEach((o,i)=>{const t=V.cMem.get(i);setModelOp(o,t==null?0:memA(c-t,40)*.7)});
+  Wd.corpses.forEach((o,i)=>{const t=V.cMem.get(i);setModelOp(o,t==null?0:memA(c-t,40)*.7);const u=o.userData;
+    if(t!=null&&t!==u.revT){const gap=u.revT==null?0:t-u.revT;u.revT=t;if(gap>6){if(Math.random()<.3)corpseLook(o,CAM);else if(u.looking){u.head.rotation.copy(u.h0);u.looking=0}}}});
   // the Listener
   g.mons.forEach((mo,i)=>{const o=Wd.mons[i];if(!o)return;const u=o.userData,e=V.ent.get('m'+mo.i),scare=sct<.95&&R3.scareM===i;
     let a=e?Math.min(1,e.k*Math.exp(-(c-e.t)/1.35)):0;if(scare)a=1;setModelOp(o,a);
