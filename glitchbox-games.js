@@ -3,7 +3,7 @@
 // roster and its canvas art only ever live in one place.
 
 const GAMES=[
-  {name:'PING',               file:'ping.html',                  emoji:'🔊',color:['#000000','#7fd6c8'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Co-op horror in total darkness. You only see what your sounds bounce off, and the thing down there hears every one of them. Clap to light the room for your friends, or stay quiet and stay alive. 2-4 online or solo'},
+  {name:'PING',               file:'ping.html',                  emoji:'🔊',color:['#000000','#7fd6c8'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Co-op horror in total darkness, in first person. You only see what your sounds bounce off, and the thing down there hears every one of them, even your real voice if you turn on your mic. Clap to light the room for your friends, or stay quiet and stay alive. 2-4 online or solo'},
   {name:'Night Market',       file:'night-market.html',          emoji:'🏮',color:['#17122b','#e2453c'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Run a food stall with your friends next door. Cook in first person, then sneak into their back yards and mess with their stuff. 2-8 online or solo'},
   {name:'Low Tide',           file:'low-tide.html',              emoji:'🏰',color:['#efd9a7','#1f8a8a'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Build a sandcastle with your friends before the tide comes in. Dig a moat, pat the walls, wet the sand, and keep the flag dry while every tide comes in higher. 2 to 6 friends online, or solo with CPU helpers'},
   {name:'Carry the Couch',    file:'carry-the-couch.html',       emoji:'🛋️',color:['#c99c63','#ee6a22'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Grab an end, lift together, pivot it through the doorway and down the stairs, and get it in the van before it leaves. 2 to 4 friends online, or you and a CPU buddy'},
@@ -662,18 +662,24 @@ const DRAW={
   _SC(c);
 },
 'ping':(c)=>{
-  // total dark: one clap has lit a room in teal; a red footstep ring shows the Listener in the doorway
+  // first person down a pitch-black hall: a clap has lit the walls in dots, and the Listener waits at the far end
   c.fillStyle='#000';c.fillRect(0,0,320,200);
-  const seg=(x1,y1,x2,y2,col,a)=>{c.strokeStyle=col.replace('A',a);c.lineWidth=5;c.globalAlpha=.25;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();c.globalAlpha=1;c.lineWidth=1.8;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke()};
-  const T='rgba(127,214,200,A)',R='rgba(255,59,47,A)';
-  seg(40,40,230,40,T,.9);seg(40,40,40,165,T,.75);seg(40,165,150,165,T,.6);seg(190,165,230,165,T,.45);seg(230,40,230,95,T,.7);seg(230,128,230,165,T,.5);
-  c.strokeStyle='rgba(127,214,200,.5)';c.lineWidth=1.4;c.strokeRect(150,70,22,22);c.beginPath();c.moveTo(150,70);c.lineTo(172,92);c.moveTo(172,70);c.lineTo(150,92);c.stroke();
-  for(let i=0;i<3;i++){c.strokeStyle='rgba(127,214,200,'+(.45-i*.13)+')';c.lineWidth=1.2;c.beginPath();c.arc(110,110,30+i*26,0,Math.PI*2);c.stroke()}
-  c.strokeStyle='#7fd6c8';c.lineWidth=2;c.beginPath();c.arc(110,110,8,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(118,110);c.lineTo(126,110);c.stroke();
-  seg(230,95,262,95,R,.8);seg(230,128,262,128,R,.7);
-  c.strokeStyle='rgba(255,59,47,.35)';c.lineWidth=1.2;c.beginPath();c.arc(262,111,26,Math.PI*.55,Math.PI*1.45);c.stroke();
-  c.strokeStyle='#ff3b2f';c.lineWidth=2;c.beginPath();for(let i=0;i<=13;i++){const a=Math.PI+i/13*Math.PI*2,r=(i%2?9:15),x=262+Math.cos(a)*r*(i===0||i===13?1.3:1),y=111+Math.sin(a)*r;i?c.lineTo(x,y):c.moveTo(x,y)}c.stroke();c.fillStyle='rgba(255,59,47,.15)';c.fill();
-  c.fillStyle='#e8e2d0';c.font="bold 34px 'Courier New',monospace";c.textAlign='left';c.fillText('PING',196,190);c.textAlign='start';
+  const vx=176,vy=96,P=(u,v,z)=>{const k=1/(1+z*.6);return [vx+u*k*170,vy+v*k*118]};
+  for(let z=0;z<6;z+=.16){const a=Math.max(0,.9-z*.15),d=Math.max(.7,1.9-z*.3);
+    for(let h=-1;h<=1.001;h+=.16)for(const sd of [-1,1]){const p=P(sd,h,z);c.fillStyle='rgba(127,214,200,'+a+')';c.fillRect(p[0],p[1],d,d)}
+    for(let w=-.96;w<=1;w+=.16){const p=P(w,1,z);c.fillStyle='rgba(127,214,200,'+(a*.75)+')';c.fillRect(p[0],p[1],d,d)}}
+  c.lineWidth=1.3;for(const [u,v] of [[-1,-1],[1,-1],[-1,1],[1,1]]){const a=P(u,v,0),b=P(u,v,6);const g=c.createLinearGradient(a[0],a[1],b[0],b[1]);g.addColorStop(0,'rgba(127,214,200,.95)');g.addColorStop(1,'rgba(127,214,200,0)');c.strokeStyle=g;c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke()}
+  c.strokeStyle='rgba(200,255,245,.85)';c.lineWidth=1.6;c.beginPath();for(let i=0;i<=20;i++){const w=-1+i/10,p=P(w,1,1.1+.25*(1-w*w));i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1])}c.stroke();
+  const f=P(.08,1,3.1),hd=P(.08,-1,3.1),s=(f[1]-hd[1])/2.7,X=f[0],Y=f[1],q=(x,y)=>[X+x*s,Y-y*s];
+  c.strokeStyle='#ff3b2f';c.lineWidth=1.6;c.lineCap='round';c.shadowColor='#ff3b2f';c.shadowBlur=8;
+  const L=pts=>{c.beginPath();pts.forEach((p,i)=>{const r=q(p[0],p[1]);i?c.lineTo(r[0],r[1]):c.moveTo(r[0],r[1])});c.stroke()};
+  L([[-.18,0],[-.12,.45],[-.1,1]]);L([[.18,0],[.14,.45],[.1,1]]);L([[-.1,1],[0,1.05],[.1,1]]);
+  L([[0,1.05],[-.03,1.5],[0,1.92]]);L([[-.2,1.88],[.2,1.88]]);for(let k=0;k<4;k++)L([[-.17,1.45+k*.1],[.17,1.45+k*.1]]);
+  L([[-.2,1.88],[-.32,1.3],[-.36,.72]]);L([[.2,1.88],[.34,1.3],[.4,.72]]);L([[-.36,.72],[-.42,.55]]);L([[-.36,.72],[-.33,.53]]);L([[.4,.72],[.46,.55]]);L([[.4,.72],[.37,.53]]);
+  L([[0,1.92],[.02,2.08]]);c.beginPath();const hc=q(.03,2.2);c.ellipse(hc[0],hc[1],.16*s,.13*s,0,0,6.3);c.stroke();
+  L([[-.1,2.28],[-.32,2.62],[-.16,2.34]]);L([[.14,2.28],[.36,2.62],[.2,2.34]]);
+  c.shadowBlur=0;c.strokeStyle='#ff3b2f';c.lineWidth=1;for(let k=-3;k<=3;k++)L([[.03+k*.035,2.12],[.03+k*.035,2.08]]);
+  c.font="bold 32px 'Courier New',monospace";c.fillStyle='#e8e2d0';c.shadowColor='rgba(232,226,208,.6)';c.shadowBlur=10;c.fillText('PING',14,186);c.shadowBlur=0;
 },
 'five-nights-at-monkes':(c)=>{
   // the keeper's office at 2 AM: a lit west doorway with Bongo grinning in it, a shut east shutter, eyes in the vent
