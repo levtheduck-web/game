@@ -3,6 +3,7 @@
 // roster and its canvas art only ever live in one place.
 
 const GAMES=[
+  {name:'PING',               file:'ping.html',                  emoji:'🔊',color:['#000000','#7fd6c8'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Co-op horror in total darkness. You only see what your sounds bounce off, and the thing down there hears every one of them. Clap to light the room for your friends, or stay quiet and stay alive. 2-4 online or solo'},
   {name:'Night Market',       file:'night-market.html',          emoji:'🏮',color:['#17122b','#e2453c'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Run a food stall with your friends next door. Cook in first person, then sneak into their back yards and mess with their stuff. 2-8 online or solo'},
   {name:'Low Tide',           file:'low-tide.html',              emoji:'🏰',color:['#efd9a7','#1f8a8a'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Build a sandcastle with your friends before the tide comes in. Dig a moat, pat the walls, wet the sand, and keep the flag dry while every tide comes in higher. 2 to 6 friends online, or solo with CPU helpers'},
   {name:'Carry the Couch',    file:'carry-the-couch.html',       emoji:'🛋️',color:['#c99c63','#ee6a22'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Grab an end, lift together, pivot it through the doorway and down the stairs, and get it in the van before it leaves. 2 to 4 friends online, or you and a CPU buddy'},
@@ -659,6 +660,20 @@ const DRAW={
   for(let i=0;i<10;i++){c.fillStyle='rgba(220,240,255,.85)';c.beginPath();c.arc(198+i*4.5,62+((i*13)%14)-i*1.5,1.6,0,6.3);c.fill()}
   const vg=c.createRadialGradient(160,100,60,160,100,210);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,.65)');c.fillStyle=vg;c.fillRect(0,0,320,200);
   _SC(c);
+},
+'ping':(c)=>{
+  // total dark: one clap has lit a room in teal; a red footstep ring shows the Listener in the doorway
+  c.fillStyle='#000';c.fillRect(0,0,320,200);
+  const seg=(x1,y1,x2,y2,col,a)=>{c.strokeStyle=col.replace('A',a);c.lineWidth=5;c.globalAlpha=.25;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();c.globalAlpha=1;c.lineWidth=1.8;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke()};
+  const T='rgba(127,214,200,A)',R='rgba(255,59,47,A)';
+  seg(40,40,230,40,T,.9);seg(40,40,40,165,T,.75);seg(40,165,150,165,T,.6);seg(190,165,230,165,T,.45);seg(230,40,230,95,T,.7);seg(230,128,230,165,T,.5);
+  c.strokeStyle='rgba(127,214,200,.5)';c.lineWidth=1.4;c.strokeRect(150,70,22,22);c.beginPath();c.moveTo(150,70);c.lineTo(172,92);c.moveTo(172,70);c.lineTo(150,92);c.stroke();
+  for(let i=0;i<3;i++){c.strokeStyle='rgba(127,214,200,'+(.45-i*.13)+')';c.lineWidth=1.2;c.beginPath();c.arc(110,110,30+i*26,0,Math.PI*2);c.stroke()}
+  c.strokeStyle='#7fd6c8';c.lineWidth=2;c.beginPath();c.arc(110,110,8,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(118,110);c.lineTo(126,110);c.stroke();
+  seg(230,95,262,95,R,.8);seg(230,128,262,128,R,.7);
+  c.strokeStyle='rgba(255,59,47,.35)';c.lineWidth=1.2;c.beginPath();c.arc(262,111,26,Math.PI*.55,Math.PI*1.45);c.stroke();
+  c.strokeStyle='#ff3b2f';c.lineWidth=2;c.beginPath();for(let i=0;i<=13;i++){const a=Math.PI+i/13*Math.PI*2,r=(i%2?9:15),x=262+Math.cos(a)*r*(i===0||i===13?1.3:1),y=111+Math.sin(a)*r;i?c.lineTo(x,y):c.moveTo(x,y)}c.stroke();c.fillStyle='rgba(255,59,47,.15)';c.fill();
+  c.fillStyle='#e8e2d0';c.font="bold 34px 'Courier New',monospace";c.textAlign='left';c.fillText('PING',196,190);c.textAlign='start';
 },
 'five-nights-at-monkes':(c)=>{
   // the keeper's office at 2 AM: a lit west doorway with Bongo grinning in it, a shut east shutter, eyes in the vent
