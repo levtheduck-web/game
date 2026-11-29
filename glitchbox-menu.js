@@ -464,7 +464,7 @@
   }
   addEventListener('error', function (e) {
     var m = String((e && (e.message || (e.error && e.error.message))) || '');
-    if (/webgl|WebGL context/i.test(m)) webglHelp();
+    if (/webgl|WebGL context/i.test(m) && !document.querySelector('meta[name="glitchbox-webgl"][content="optional"]')) webglHelp();
   });
   // The game's own module usually runs (and fails) before this script, so also
   // check up front on any page that loads three.js.
@@ -472,7 +472,9 @@
     var usesThree = [].some.call(document.scripts, function (sc) {
       return /three/i.test(sc.src || '') || (sc.type === 'importmap' && /three/i.test(sc.textContent || ''));
     });
-    if (usesThree && !/smoke|check/.test(location.hash)) {
+    // a game that can fall back to 2D marks itself with <meta name="glitchbox-webgl" content="optional">
+    var optional3d = !!document.querySelector('meta[name="glitchbox-webgl"][content="optional"]');
+    if (usesThree && !optional3d && !/smoke|check/.test(location.hash)) {
       var tc = document.createElement('canvas');
       if (!(tc.getContext('webgl2') || tc.getContext('webgl'))) {
         if (document.body) webglHelp(); else document.addEventListener('DOMContentLoaded', webglHelp);
@@ -481,7 +483,7 @@
   } catch (_) {}
   addEventListener('unhandledrejection', function (e) {
     var m = String((e && e.reason && (e.reason.message || e.reason)) || '');
-    if (/webgl|WebGL context/i.test(m)) webglHelp();
+    if (/webgl|WebGL context/i.test(m) && !document.querySelector('meta[name="glitchbox-webgl"][content="optional"]')) webglHelp();
   });
 
   if (document.readyState === 'loading') {

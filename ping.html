@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>PING</title>
+<meta name="glitchbox-webgl" content="optional">
 <script src="glitchbox-config.js"></script>
 <script src="glitchbox-save.js" data-pos="top-left"></script>
 <script type="importmap">
@@ -23,7 +24,6 @@ body.locked canvas#cv{cursor:none}
 #hud .mic .bar{position:relative;width:120px;height:6px;border:1px solid #3a3730;margin-top:4px}
 #hud .mic .lv{position:absolute;left:0;top:0;bottom:0;background:var(--bone)}
 #hud .mic .th{position:absolute;top:-3px;bottom:-3px;width:1px;background:var(--red)}
-body.touch #hud .mic{bottom:auto;top:130px}
 #hud .xh{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:rgba(232,226,208,.55)}
 .hidden{display:none!important}
 button,input{font-family:inherit}
@@ -293,8 +293,8 @@ function auInit(){if(AU.ctx||NOAUDIO)return;const AC=window.AudioContext||window
   if(!AU.st){AU.st=1;fetch('sfx/ping-sfx.m4a').then(r=>r.ok?r.arrayBuffer():Promise.reject(r.status)).then(ab=>new Promise((ok,no)=>{const p=AU.ctx.decodeAudioData(ab,ok,no);if(p&&p.catch)p.catch(no)})).then(b=>{AU.buf=b}).catch(()=>{AU.st=-1})}}
 function auVol(){if(AU.ctx)AU.out.gain.setTargetAtTime(SET.sound?SET.vol:0,AU.ctx.currentTime,.02)}
 function auWake(){auInit();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume()}
-document.addEventListener('pointerdown',auWake,true);document.addEventListener('keydown',auWake,true);
-function snd(name,v,pan,rate,pos){if(!AU.buf||!SET.sound)return;if(SGROUP[name])name=SGROUP[name][Math.random()*SGROUP[name].length|0];const L=SMAP[name];if(!L)return;
+for(const ev of ['pointerdown','pointerup','touchend','click','keydown'])document.addEventListener(ev,auWake,true);
+function snd(name,v,pan,rate,pos){if(!AU.buf||!SET.sound||AU.ctx.state!=='running')return;if(SGROUP[name])name=SGROUP[name][Math.random()*SGROUP[name].length|0];const L=SMAP[name];if(!L)return;
   const c=AU.ctx,r=rate||1,s=c.createBufferSource();s.buffer=AU.buf;s.playbackRate.value=r;const g=c.createGain();g.gain.value=clamp(v==null?1:v,0,1.5);
   let o=g;if(pos&&R3&&c.createPanner){const p=c.createPanner();p.panningModel='HRTF';p.distanceModel='linear';p.rolloffFactor=0;p.refDistance=1;p.maxDistance=1e4;
     if(p.positionX){p.positionX.value=pos.x;p.positionY.value=1.4;p.positionZ.value=pos.y}else p.setPosition(pos.x,1.4,pos.y);g.connect(p);o=p}
@@ -557,7 +557,7 @@ function viewStep(g,dt){V.clock+=dt;const c=V.clock;V.shake=Math.max(0,V.shake-d
     for(let s=0;s<4;s++){const nx=x+(s===1?1:s===3?-1:0),ny=y+(s===2?1:s===0?-1:0);if(solid(m,nx,ny))continue;const fx=s===1?x+1:s===3?x:clamp(me.x,x,x+1),fy=s===2?y+1:s===0?y:clamp(me.y,y,y+1);
       if(hyp(fx-me.x,fy-me.y)<.95){const q=(y*W+x)*4+s;V.FM[q]=Math.max(V.FM[q],c-6);V.fdata[q*4+3]=V.FM[q];V.fdirty=true}}}}
   // heartbeat: the closer it is, the faster
-  let nd=99;if(me&&me.st==='ok')for(const mo of g.mons)nd=Math.min(nd,hyp(mo.x-me.x,mo.y-me.y));
+  let nd=99;if(me&&me.st==='ok'&&!g.ended)for(const mo of g.mons)nd=Math.min(nd,hyp(mo.x-me.x,mo.y-me.y));
   if(nd<9){V.heartT-=dt;if(V.heartT<=0){V.heartT=lerp(.42,1.15,(nd-1)/8);snd('heart',lerp(.75,.25,nd/9));V.pulse=1}}else V.heartT=Math.min(V.heartT,.3);
   V.pulse=Math.max(0,V.pulse-dt*2.2);V.near=nd}
 const fadeTau=R=>.7+R*.16;
@@ -728,7 +728,7 @@ function secCards(el,sel,pick,un){el.innerHTML=SECTORS.map((s,i)=>{const lock=i>
   if(pick)el.querySelectorAll('.sec').forEach(d=>d.onclick=()=>{const i=+d.dataset.i;if(i<un){uiSnd();pick(i)}})}
 function openSectors(){SEL=Math.min(SEL,PROG.un-1);secCards($('ss-secs'),SEL,i=>{SEL=i;openSectors()},PROG.un);show('s-sectors')}
 function startSolo(sec){netClose();MODE='solo';SEL=sec;beginGame(makeGame(sec,(Math.random()*1e9)|0,[{seat:0,name:myName()||'You',cid:MY_CID,local:true}],'host'))}
-function beginGame(g){G=g;DEMO=null;V=makeView(g);CAM.init=false;LOOK.pitch=-.05;{const me=g.ps.find(p=>p.local),c=g.m.rooms[g.m.liftRoom];if(me)LOOK.yaw=Math.atan2(c.cy-me.y,c.cx-me.x)}if(R3)R3.specYaw=null;PAUSED=false;g.phase='intro';g.introT=3;show(null);hudDirty=true;auWake();checkRotate();
+function beginGame(g){G=g;DEMO=null;V=makeView(g);CAM.init=false;LOOK.pitch=-.05;{const me=g.ps.find(p=>p.local),c=g.m.rooms[g.m.liftRoom];if(me)LOOK.yaw=Math.atan2(c.cy-me.y,c.cx-me.x)}if(R3){R3.specYaw=null;R3.clapT=R3.throwT=R3.monSeen=null;R3.hit=0;R3.fade=0;R3.flights.length=0}PAUSED=false;g.phase='intro';g.introT=3;show(null);hudDirty=true;auWake();checkRotate();
   // the first thing you hear: your own breath, which shows the room you start in
   setTimeout(()=>{if(G===g){const me=g.ps.find(p=>p.local);if(me&&g.role!=='guest')hostSound(g,{x:me.x,y:me.y,r:6,n:'gasp',src:me.seat,v:.5});else if(me)present(g,{x:me.x,y:me.y,r:6,n:'gasp',src:me.seat,v:.5},true)}},400)}
 function pauseGame(){if(!G)return;PAUSED=MODE==='solo';$('pa-note').textContent=PAUSED?'Everything is waiting.':'Online, it keeps moving.';show('s-pause')}
@@ -787,7 +787,7 @@ function lookTarget(me){const ey=me.mv==='sneak'?EYE.sneak:EYE.ok;let d=T.throwM
   return [me.x+Math.cos(LOOK.yaw)*d,me.y+Math.sin(LOOK.yaw)*d]}
 // three.js is loaded by the small module script at the end of the page, which then calls this
 function on3d(){const P=window.__pingThree;if(!P||THREE||/flat/.test(HASH))return;THREE=P.T;FX=P.fx;
-  try{init3d()}catch(e){console.warn('3D off',e);THREE=null;R3=null;R3FAIL=true}}
+  try{init3d();show(SCR)}catch(e){console.warn('3D off',e);THREE=null;R3=null;R3FAIL=true}}
 addEventListener('ping-three',on3d);
 const gfxHi=()=>SET.gfx!=='low';
 function init3d(){const renderer=new THREE.WebGLRenderer({canvas:$('gl'),antialias:true,powerPreference:'high-performance'});
@@ -822,6 +822,7 @@ function setupFX(){const {EffectComposer,RenderPass,UnrealBloomPass,ShaderPass,O
 
 // ── shaders ──
 const GL_COMMON=`
+precision highp sampler2D;
 uniform float uT;uniform vec3 uCol[7];uniform float uSpd;uniform float uMemK;uniform float uExp;
 vec3 colOf(float cb,out float R){float ci=floor(cb/100.+.001);R=cb-ci*100.;return uCol[int(clamp(ci,0.,6.))];}
 float tauOf(float R){return .7+R*.16;}
@@ -833,11 +834,12 @@ float lineAt(float x,float w){return 1.-smoothstep(0.,w,abs(x));}
 // one sound's light at a point df metres from where it was made: s = (x, y, time made, loudness)
 void srcLight(vec4 s,float R,float df,out float lit,out float front,out float fresh){float q=clamp(df/max(R,.1),0.,1.);
   float k=s.w*(1.-.55*q*q)*(1.-smoothstep(R,R+1.2,df));float dt=uT-(s.z+df/uSpd);
-  lit=dt<0.?0.:k*exp(-dt/tauOf(R));front=k*exp(-pow(dt*uSpd/.2,2.));fresh=dt<0.?0.:k*exp(-dt*4.);}
+  lit=dt<0.?0.:k*exp(-dt/tauOf(R));float e=dt*uSpd/.2;front=k*exp(-e*e);fresh=dt<0.?0.:k*exp(-dt*4.);}
 `;
 const U3=()=>({uT:R3.uT,uCol:{value:R3.cols},uSpd:{value:T.wave},uMemK:R3.uMemK,uExp:R3.uExp});
 function wallMat(ftex,ftex2){return new THREE.ShaderMaterial({side:THREE.DoubleSide,uniforms:Object.assign(U3(),{uF:{value:ftex},uF2:{value:ftex2}}),
-  vertexShader:`attribute float aFi;attribute vec4 aInfo;uniform sampler2D uF;uniform sampler2D uF2;
+  vertexShader:`precision highp sampler2D;
+    attribute float aFi;attribute vec4 aInfo;uniform sampler2D uF;uniform sampler2D uF2;
     flat varying vec4 vD1;flat varying vec4 vD2;flat varying vec4 vInfo;varying vec2 vUv;varying vec3 vW;varying float vDist;
     void main(){int fi=int(aFi+.5);ivec2 t=ivec2(fi%${TW},fi/${TW});vD1=texelFetch(uF,t,0);vD2=texelFetch(uF2,t,0);vInfo=aInfo;vUv=uv;vW=position;
       vec4 mv=modelViewMatrix*vec4(position,1.);vDist=-mv.z;gl_Position=projectionMatrix*mv;}`,
@@ -875,7 +877,7 @@ function floorMat(gtex,ctex,W,H,ceil){return new THREE.ShaderMaterial({side:THRE
       // the ring itself, drawn only over spots that this sound actually reached
       vec2 tc=(floor(p*${FR}.)+.5)/${FR}.;float front=0.;vec3 fc=col;
       for(int i=0;i<16;i++){if(i>=uWn)break;vec4 w=uWv[i];float at=w.z+distance(tc,w.xy)/uSpd;if(abs(at-d.x)>.07)continue;
-        float r=(uT-w.z)*uSpd;float f=exp(-pow((distance(p,w.xy)-r)/.08,2.))*uWc[i].y*(1.-.6*clamp(r/(w.w+.01),0.,1.));if(f>front){front=f;fc=uCol[int(uWc[i].x+.5)];}}
+        float r=(uT-w.z)*uSpd;float e=(distance(p,w.xy)-r)/.08;float f=exp(-e*e)*uWc[i].y*(1.-.6*clamp(r/(w.w+.01),0.,1.));if(f>front){front=f;fc=uCol[int(uWc[i].x+.5)];}}
       float ty=floor(texture2D(uC,(floor(p)+.5)/uS).r*255.+.5);float pat;
       if(uCeil>.5){vec2 g=fract(p*2.)-.5;pat=.7*(1.-smoothstep(.035,.06,length(g)))+.8*grid1(p.x,1.5,.025)+.3*grid1(p.y,4.,.02);}
       else if(ty>3.5){// lift floor: diamond plate
@@ -1159,7 +1161,7 @@ function cageModel(q,pn){const M=newModel(LCOL,777,{size:.02}),u=M.userData,x0=q
 
 // ── every frame ──
 function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRect(0,0,VW,VH);
-  if(!g||!V){R3.renderer.render(R3.scene,R3.cam);return}
+  if(!g||!V){R3.renderer.setRenderTarget(null);R3.renderer.clear();return}
   if(!R3.world||R3.world.v!==V)buildWorld(g);const Wd=R3.world,c=V.clock,cam=R3.cam,t=now();const dt=Math.min(.05,(t-(R3.last||t))/1000);R3.last=t;
   // in low graphics the big floor texture goes up every other frame (the walls still every frame)
   R3.fn=(R3.fn|0)+1;for(const tx of [0,1])if(V.fdirty)Wd.tex[tx].needsUpdate=true;V.fdirty=false;if(V.gdirty&&(gfxHi()||R3.fn%2===0)){Wd.tex[2].needsUpdate=true;V.gdirty=false}
@@ -1177,7 +1179,7 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
   if(!CAM.init){CAM.x=me.x;CAM.y=me.y;CAM.init=true}const fol=me===self?1:.2;CAM.x=lerp(CAM.x,me.x,fol);CAM.y=lerp(CAM.y,me.y,fol);
   let rise=0;if(ending&&g.ended.why==='lift'){const et=c-V.endT;rise=et<.7?0:Math.pow(et-.7,2)*.8;R3.fade=clamp((et-1.8)/1.2,0,1)}else R3.fade=0;
   Wd.cage.position.y=rise;
-  const sh=V.shake*.03;cam.position.set(CAM.x+(Math.random()-.5)*sh,R3.eye+bob+(me===self||ending?rise:0)+(Math.random()-.5)*sh,CAM.y+(Math.random()-.5)*sh);
+  const sh=V.shake*.03;cam.position.set(CAM.x+(Math.random()-.5)*sh,R3.eye+bob+(ending&&me.st==='out'?rise:0)+(Math.random()-.5)*sh,CAM.y+(Math.random()-.5)*sh);
   cam.rotation.set(pitch,-yaw-Math.PI/2,R3.roll+Math.sin(R3.bob*.5)*bob*.4);
   if(LOOK.top){cam.position.set(me.x,LOOK.top,me.y);cam.rotation.set(-Math.PI/2,0,0)}
   // ears follow the eyes
@@ -1260,13 +1262,14 @@ const SENS=[{n:'low',d:17},{n:'medium',d:11},{n:'high',d:6}];
 if(SET.micSens==null)SET.micSens=1;
 const micOver=()=>MIC.db-(MIC.floor+SENS[SET.micSens].d);
 const micRadius=over=>over<=0?0:clamp(2+over*.42,2,15);
-async function micStart(){MIC.err='';
+async function micStart(){if(MIC.pending||MIC.on)return MIC.on;MIC.err='';
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){MIC.err='This browser has no microphone access.';syncMic();return false}
-  try{const AC=window.AudioContext||window.webkitAudioContext;if(!MIC.ctx)MIC.ctx=AU.ctx||new AC();if(MIC.ctx.state==='suspended')MIC.ctx.resume();
+  MIC.pending=true;syncMic();try{const AC=window.AudioContext||window.webkitAudioContext;if(!MIC.ctx)MIC.ctx=AU.ctx||new AC();if(MIC.ctx.state==='suspended')MIC.ctx.resume();
     const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false}});
-    MIC.stream=st;const src=MIC.ctx.createMediaStreamSource(st);const an=MIC.ctx.createAnalyser();an.fftSize=1024;src.connect(an);const mute=MIC.ctx.createGain();mute.gain.value=0;an.connect(mute);mute.connect(MIC.ctx.destination);MIC.mute=mute;MIC.src=src;MIC.an=an;MIC.buf=new Float32Array(an.fftSize);
+    if(MIC.stream)MIC.stream.getTracks().forEach(t=>t.stop());MIC.stream=st;st.getAudioTracks().forEach(t=>t.addEventListener('ended',()=>{if(MIC.stream===st)micStop()}));const src=MIC.ctx.createMediaStreamSource(st);const an=MIC.ctx.createAnalyser();an.fftSize=1024;src.connect(an);const mute=MIC.ctx.createGain();mute.gain.value=0;an.connect(mute);mute.connect(MIC.ctx.destination);MIC.mute=mute;MIC.src=src;MIC.an=an;MIC.buf=new Float32Array(an.fftSize);
     MIC.on=true;MIC.floor=-58;MIC.calib=1.2;SET.mic=true;saveSet();syncMic();return true}
-  catch(e){MIC.err=e&&e.name==='NotAllowedError'?'The browser blocked the microphone. Allow it in the address bar and try again.':"Couldn't open a microphone.";SET.mic=false;saveSet();syncMic();return false}}
+  catch(e){MIC.err=e&&e.name==='NotAllowedError'?'The browser blocked the microphone. Allow it in the address bar and try again.':"Couldn't open a microphone.";SET.mic=false;saveSet();syncMic();return false}
+  finally{MIC.pending=false;syncMic()}}
 function micStop(){if(MIC.stream)MIC.stream.getTracks().forEach(t=>t.stop());try{MIC.src&&MIC.src.disconnect();MIC.mute&&MIC.mute.disconnect()}catch(e){}MIC.stream=MIC.an=MIC.src=null;MIC.on=false;SET.mic=false;saveSet();syncMic()}
 function micRead(dt){if(!MIC.an)return;MIC.an.getFloatTimeDomainData(MIC.buf);let s=0;for(let i=0;i<MIC.buf.length;i++)s+=MIC.buf[i]*MIC.buf[i];
   const db=20*Math.log10(Math.sqrt(s/MIC.buf.length)+1e-9);MIC.db=db;micFloor(db,dt)}
@@ -1275,7 +1278,7 @@ function micFloor(db,dt){if(MIC.calib>0){MIC.calib-=dt;MIC.floor=MIC.calib>1.1?d
   if(db<MIC.floor)MIC.floor=lerp(MIC.floor,db,Math.min(1,dt*3));else MIC.floor+=Math.min(db-MIC.floor,dt*(db<MIC.floor+SENS[SET.micSens].d?1.2:1));MIC.floor=clamp(MIC.floor,-90,-25)}
 function micTick(g,me,dt){if(!MIC.on)return;micRead(dt);const over=micOver();MIC.peak=Math.max(MIC.peak,over);MIC.emitT-=dt;
   if(MIC.emitT<=0){if(MIC.peak>0&&me&&me.st==='ok'&&g.phase==='play'&&!SCR){playerSound(g,me,'voice',micRadius(MIC.peak),0);MIC.lastR=micRadius(MIC.peak);MIC.lastT=now()}MIC.emitT=.3;MIC.peak=-99}}
-function syncMic(){const t='Microphone: '+(MIC.on?'on':'off');$('b-mic').firstChild.textContent=t;$('pa-mic').textContent=t;$('pa-sens').textContent='Mic sensitivity: '+SENS[SET.micSens].n;
+function syncMic(){const t='Microphone: '+(MIC.pending?'asking...':MIC.on?'on':'off');$('b-mic').firstChild.textContent=t;$('pa-mic').textContent=t;$('pa-sens').textContent='Mic sensitivity: '+SENS[SET.micSens].n;
   if(MIC.err){toast(MIC.err);MIC.err=''}}
 function micHud(){const el=$('h-mic');el.classList.toggle('hidden',!MIC.on||!G);if(!MIC.on||!G)return;
   const lo=-80,hi=-10,pc=v=>clamp((v-lo)/(hi-lo),0,1)*100;$('h-miclv').style.width=pc(MIC.db)+'%';$('h-micth').style.left=pc(MIC.floor+SENS[SET.micSens].d)+'%';
@@ -1294,7 +1297,7 @@ const net={ws:null,role:'',code:'',online:false,
     try{ws=new WebSocket(wsURL(room,role))}catch(e){setStatus("Couldn't reach the game server.",true);this.online=false;return}
     this.ws=ws;ws.onopen=()=>onOpen&&onOpen();ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}handleNet(m)};
     ws.onerror=()=>setStatus("Couldn't reach the game server. Check your connection.",true);
-    ws.onclose=()=>{if(!this.online)return;this.online=false;if(MODE==='guest'){G=null;MODE='menu';show('s-online');setStatus('Lost the connection to the host.',true)}else if(MODE==='host')toast('Lost the connection to the game server.')}},
+    ws.onclose=()=>{if(!this.online)return;this.online=false;if(MODE==='guest'){G=null;MODE='menu';show('s-online');setStatus('Lost the connection to the host.',true);if(!DEMO)startDemo()}else if(MODE==='host')toast('Lost the connection to the game server.')}},
   send(o){if(this.online&&this.ws&&this.ws.readyState===1)this.ws.send(JSON.stringify(o))},
   close(){this.online=false;if(this.ws){this.ws.onclose=null;try{this.ws.close()}catch(e){}this.ws=null}}};
 let HB=0,LAST_ROS=0,GUEST_SEND=0,HOST_SEND=0,BGT=0;
@@ -1318,7 +1321,7 @@ function startHB(){clearInterval(HB);HB=setInterval(()=>{if(MODE==='guest')net.s
 function dropOuts(g,t){for(const p of g.ps)if(!p.local&&!p.bot&&!g.ended&&t-p.seen>9000&&(p.st==='ok'||p.st==='down')){p.dropSt=p.st;p.dropBleed=p.bleed;p.st='dead';p.dropped=1;p.rev=0;dropFuse(g,p);g.ev.push(['dc',p.seat])}}
 function undrop(g,p){if(!p||!p.dropped||g.ended)return;p.dropped=0;p.st=p.dropSt||'ok';if(p.st==='down')p.bleed=Math.max(8,p.dropBleed||T.bleed);g.ev.push(['rj',p.seat])}
 function bcRoster(){net.send({t:'ros',ps:LOBBY.players.map(p=>[p.seat,p.name,p.cid]),sec:LOBBY.sec,un:LOBBY.un,ing:G&&!G.ended?1:0})}
-function openLobby(){show('s-lobby');paintLobby();loadLobbyFriends()}
+function openLobby(){show('s-lobby');paintLobby();loadLobbyFriends();if(!G&&!DEMO)startDemo()}
 function paintLobby(){$('lb-code').textContent=net.code||'····';const host=MODE==='host';
   $('lb-list').innerHTML=LOBBY.players.map(p=>'<div class="prow"><span class="dot" style="background:'+PCOL[p.seat%4]+'"></span>'+esc(p.name)+'<span class="tg">'+(p.seat===0?'host':'')+(p.cid===MY_CID?' you':'')+'</span></div>').join('')+(LOBBY.players.length<2?'<div class="note">Waiting for friends. 2 to 4 players.</div>':'');
   secCards($('lb-secs'),LOBBY.sec,host?i=>{LOBBY.sec=i;bcRoster();paintLobby()}:null,host?PROG.un:LOBBY.un);
@@ -1392,7 +1395,7 @@ function handleNet(m){switch(m.t){
   case 'thr':if(MODE==='host'&&G){const p=G.ps.find(q=>q.cid===m.cid);if(!p||p.st!=='ok')break;const k=m.k==='bottle'?'bottle':'rock';doThrow(G,p,k,+m.tx||p.x,+m.ty||p.y,true)}break;
   case 'left':if(MODE==='host')toast('Somebody left');break;
 }}
-function hostGone(){G=null;netClose();MODE='menu';LAST_ROS=0;show('s-online');setStatus('The host left the game.',true)}
+function hostGone(){G=null;netClose();MODE='menu';LAST_ROS=0;show('s-online');setStatus('The host left the game.',true);if(!DEMO)startDemo()}
 async function hubApi(path,body){const base=window.GLITCHBOX_API;if(!base||!window.GLITCHBOX_BACKEND_READY)throw new Error('no backend');
   let tok='';try{tok=localStorage.getItem('glitchbox_session')||''}catch(e){}if(!tok)throw new Error('signed out');
   const res=await fetch(base+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},body:body?JSON.stringify(body):undefined});
