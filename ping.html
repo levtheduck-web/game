@@ -370,7 +370,7 @@ function doThrow(g,p,k,tx,ty,fromGuest){const key=k==='rock'?'rocks':'bottles';i
   if(!fromGuest)playerSound(g,p,'throw',T.throwR,.6);
   else hostSound(g,{x:p.x,y:p.y,r:T.throwR,n:'throw',src:p.seat,v:.6})}
 // USE: called on the host for every player, with their held button
-function hostUse(g,p,dt){const u=p.in.u,edge=u&&!p.useWas;p.useWas=u;
+function hostUse(g,p,dt){const u=p.in.u||p.in.uq?1:0;p.in.uq=0;const edge=u&&!p.useWas;p.useWas=u;
   if(p.st!=='ok'){p.rev=0;return}
   // revive (hold)
   const down=g.ps.filter(q=>q!==p&&q.st==='down'&&hyp(q.x-p.x,q.y-p.y)<T.reviveR).sort((a,b)=>hyp(a.x-p.x,a.y-p.y)-hyp(b.x-p.x,b.y-p.y))[0];
@@ -555,7 +555,10 @@ function drawMon(mo,x,y,a,S,c){const r=.48*S;cx.strokeStyle=hexA(MCOL,a);cx.line
 
 // ═══════════════════════════════ INPUT ═══════════════════════════════
 const KEYS={};const MOUSE={x:0,y:0,wx:0,wy:0,in:false};
-addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;const k=e.key.toLowerCase();KEYS[k]=true;
+// letters by physical key (e.code) so E/WASD/F/Q work on any keyboard layout (Russian, AZERTY...) and with Caps Lock
+function keyName(e){const c=e.code||'';if(/^Key[A-Z]$/.test(c))return c.slice(3).toLowerCase();if(c==='Space')return ' ';if(c==='ShiftLeft'||c==='ShiftRight')return 'shift';return (e.key||'').toLowerCase()}
+let UTAP=0; // a quick E tap is held until the game has seen it, so it can't fall between two network sends
+addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;const k=keyName(e);KEYS[k]=true;if(k==='e'&&!e.repeat)UTAP=1;
   if(k==='escape'){if(G&&!G.ended){if(SCR==='s-pause')resumeGame();else if(!SCR)pauseGame()}return}
   if(k==='m'){SET.sound=!SET.sound;saveSet();auVol();syncSound();toast('Sound '+(SET.sound?'on':'off'))}
   if(!G||SCR)return;const me=G.ps.find(p=>p.local);if(!me)return;
@@ -563,7 +566,7 @@ addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;co
   if(k==='f'&&!e.repeat)doClap(G,me);
   if(k==='q'&&!e.repeat){me.sel=me.sel==='rock'?'bottle':'rock';hudDirty=true}
   if(k==='tab'){e.preventDefault();SPECT++}});
-addEventListener('keyup',e=>{KEYS[e.key.toLowerCase()]=false});
+addEventListener('keyup',e=>{KEYS[keyName(e)]=false;const k2=(e.key||'').toLowerCase();if(k2!==keyName(e))KEYS[k2]=false});
 addEventListener('blur',()=>{for(const k in KEYS)KEYS[k]=false});
 cv.addEventListener('pointermove',e=>{MOUSE.x=e.clientX;MOUSE.y=e.clientY;MOUSE.in=e.pointerType==='mouse'});
 cv.addEventListener('contextmenu',e=>e.preventDefault());
@@ -578,13 +581,13 @@ const endStick=e=>{if(e.pointerId===STICK.id){STICK.id=null;STICK.x=STICK.y=0}};
 let TUSE=0;
 $('t-clap').addEventListener('pointerdown',e=>{e.stopPropagation();const me=G&&G.ps.find(p=>p.local);if(me)doClap(G,me)});
 $('t-throw').addEventListener('pointerdown',e=>{e.stopPropagation();const me=G&&G.ps.find(p=>p.local);if(me)wantThrow(G,me,me.x+Math.cos(me.a)*8,me.y+Math.sin(me.a)*8)});
-$('t-use').addEventListener('pointerdown',e=>{e.stopPropagation();TUSE=1});$('t-use').addEventListener('pointerup',()=>TUSE=0);$('t-use').addEventListener('pointerleave',()=>TUSE=0);
+$('t-use').addEventListener('pointerdown',e=>{e.stopPropagation();TUSE=1;UTAP=1});$('t-use').addEventListener('pointerup',()=>TUSE=0);$('t-use').addEventListener('pointerleave',()=>TUSE=0);
 $('t-swap').addEventListener('pointerdown',e=>{e.stopPropagation();const me=G&&G.ps.find(p=>p.local);if(me){me.sel=me.sel==='rock'?'bottle':'rock';hudDirty=true}});
 function readInput(me){const I=me.in;let mx=0,my=0;
   if(KEYS.a||KEYS.arrowleft)mx--;if(KEYS.d||KEYS.arrowright)mx++;if(KEYS.w||KEYS.arrowup)my--;if(KEYS.s||KEYS.arrowdown)my++;
   let mode=KEYS.shift?'sneak':KEYS[' ']?'run':'walk';
   if(STICK.id!=null){const l=hyp(STICK.x,STICK.y);if(l>.12){mx=STICK.x/l;my=STICK.y/l;mode=l<.55?'sneak':l<.93?'walk':'run'}}
-  const l=hyp(mx,my);if(l>0){mx/=l;my/=l}I.mx=mx;I.my=my;I.mode=mode;I.u=(KEYS.e||TUSE)?1:0;
+  const l=hyp(mx,my);if(l>0){mx/=l;my/=l}I.mx=mx;I.my=my;I.mode=mode;I.u=(KEYS.e||TUSE||UTAP)?1:0;
   if(MOUSE.in&&!TOUCH){mouseWorld();I.ax=MOUSE.wx;I.ay=MOUSE.wy}else{I.ax=null;I.ay=null}}
 
 // ═══════════════════════════════ HUD ═══════════════════════════════
@@ -716,7 +719,7 @@ function localEvent(g,e){const p=P(g,e[1]);
 function guestInterp(g,dt){const k=1-Math.exp(-dt*12);for(const p of g.ps)if(!p.local&&p.tx!=null){p.x=lerp(p.x,p.tx,k);p.y=lerp(p.y,p.ty,k)}
   for(const mo of g.mons)if(mo.tx!=null){mo.x=lerp(mo.x,mo.tx,k);mo.y=lerp(mo.y,mo.ty,k)}}
 function guestSend(g){const t=now();if(t-GUEST_SEND<50)return;GUEST_SEND=t;const me=g.ps.find(p=>p.local);if(!me)return;
-  net.send({t:'p',cid:MY_CID,x:r2(me.x),y:r2(me.y),a:r2(me.a),mv:MVC[me.mv]|0,u:me.in.u|0})}
+  net.send({t:'p',cid:MY_CID,x:r2(me.x),y:r2(me.y),a:r2(me.a),mv:MVC[me.mv]|0,u:me.in.u|0});if(me.in.u)UTAP=0}
 function hostSend(g){const t=now();if(t-HOST_SEND<66)return;HOST_SEND=t;const s=packSnap(g);if(MODE==='host')net.send(s)}
 function handleNet(m){switch(m.t){
   case 'created':setStatus('');openLobby();bcRoster();startHB();break;
@@ -733,7 +736,7 @@ function handleNet(m){switch(m.t){
   case 'lob':if(MODE==='guest'){G=null;openLobby()}break;
   // from guests, to the host
   case 'p':if(MODE==='host'&&G){const p=G.ps.find(q=>q.cid===m.cid);if(!p||p.local)break;p.seen=now();
-    if(p.st==='ok'){const nx=+m.x,ny=+m.y;if(isFinite(nx)&&isFinite(ny)&&!solidAt(G.m,nx,ny)){p.x=nx;p.y=ny}}p.a=+m.a||0;p.mv=MVN[m.mv|0]||'still';p.in.u=m.u?1:0}break;
+    if(p.st==='ok'){const nx=+m.x,ny=+m.y;if(isFinite(nx)&&isFinite(ny)&&!solidAt(G.m,nx,ny)){p.x=nx;p.y=ny}}p.a=+m.a||0;p.mv=MVN[m.mv|0]||'still';p.in.u=m.u?1:0;if(m.u)p.in.uq=1}break;
   case 'snd':if(MODE==='host'&&G){const p=G.ps.find(q=>q.cid===m.cid);if(!p||p.st!=='ok')break;const ok={step:9,pipe:15,clap:T.clapR,throw:2};const n=String(m.n);if(!(n in ok))break;
     if(n==='clap'){if(p.clapCd>0)break;p.clapCd=T.clapCd*.8}
     hostSound(G,{x:p.x,y:p.y,r:clamp(+m.r||0,0,ok[n]),n,src:p.seat,v:clamp(+m.v||0,0,1)})}break;
@@ -777,7 +780,7 @@ function frame(){const t=now();let dt=Math.min(.05,(t-last)/1000);last=t;
     if(g.phase==='intro'){g.introT-=dt;if(g.introT<=0)g.phase='play'}
     const paused=PAUSED&&MODE==='solo';
     if(me&&!paused){if(!SCR&&g.phase==='play')readInput(me);else{me.in.mx=me.in.my=0;me.in.u=0}}
-    if(!paused){if(g.role==='guest'){if(me)stepPlayer(g,me,dt);guestInterp(g,dt);guestSend(g)}else{hostStep(g,dt);if(MODE==='host')hostSend(g);else g.ev.length=0}
+    if(!paused){if(g.role==='guest'){if(me)stepPlayer(g,me,dt);guestInterp(g,dt);guestSend(g)}else{hostStep(g,dt);UTAP=0;if(MODE==='host')hostSend(g);else g.ev.length=0}
       if(V)viewStep(g,dt)}
     hudT-=dt;if(hudT<=0||hudDirty){hudT=.15;hudDirty=false;hud(g)}}
   else if(DEMO&&!G)demoStep(dt);
