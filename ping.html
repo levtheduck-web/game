@@ -289,7 +289,11 @@ const SGROUP={step:['step0','step1','step2','step3'],clap:['clap0','clap1','clap
 const NOAUDIO=/smoke|mute|norender/.test(HASH);
 const AU={ctx:null,out:null,buf:null,st:0};
 function auInit(){if(AU.ctx||NOAUDIO)return;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
-  try{AU.ctx=new AC()}catch(e){return}AU.out=AU.ctx.createGain();AU.lp=AU.ctx.createBiquadFilter();AU.lp.type='lowpass';AU.lp.frequency.value=20000;AU.out.connect(AU.lp);AU.lp.connect(AU.ctx.destination);auVol();
+  try{AU.ctx=new AC()}catch(e){return}AU.out=AU.ctx.createGain();AU.lp=AU.ctx.createBiquadFilter();AU.lp.type='lowpass';AU.lp.frequency.value=20000;AU.out.connect(AU.lp);
+  // a soft ceiling: anything under 0.6 passes untouched, piled-up peaks round off instead of crackling
+  if(AU.ctx.createWaveShaper){const pre=AU.ctx.createGain(),ws=AU.ctx.createWaveShaper(),N=4096,cv=new Float32Array(N),t=.6;pre.gain.value=.5;
+    for(let i=0;i<N;i++){const x=(i/(N-1)*2-1)*2,a=Math.abs(x);cv[i]=Math.sign(x)*(a<=t?a:t+(1-t)*Math.tanh((a-t)/(1-t)))}
+    ws.curve=cv;ws.oversample='2x';AU.ceil=ws;AU.lp.connect(pre);pre.connect(ws);ws.connect(AU.ctx.destination)}else AU.lp.connect(AU.ctx.destination);auVol();
   // the echo of a real concrete basement (a recorded impulse response), fed a little of every sound in the world
   if(AU.ctx.createConvolver){AU.verb=AU.ctx.createConvolver();AU.verbIn=AU.ctx.createGain();AU.verbIn.connect(AU.verb);AU.verb.connect(AU.out);
     fetch('sfx/ping-ir.m4a').then(r=>r.ok?r.arrayBuffer():Promise.reject(r.status)).then(ab=>new Promise((ok,no)=>{const p=AU.ctx.decodeAudioData(ab,ok,no);if(p&&p.catch)p.catch(no)})).then(b=>{AU.verb.buffer=b}).catch(()=>{AU.verbIn=null})}
@@ -729,7 +733,7 @@ function secCards(el,sel,pick,un){el.innerHTML=SECTORS.map((s,i)=>{const lock=i>
   if(pick)el.querySelectorAll('.sec').forEach(d=>d.onclick=()=>{const i=+d.dataset.i;if(i<un){uiSnd();pick(i)}})}
 function openSectors(){SEL=Math.min(SEL,PROG.un-1);secCards($('ss-secs'),SEL,i=>{SEL=i;openSectors()},PROG.un);show('s-sectors')}
 function startSolo(sec){netClose();MODE='solo';SEL=sec;beginGame(makeGame(sec,(Math.random()*1e9)|0,[{seat:0,name:myName()||'You',cid:MY_CID,local:true}],'host'))}
-function beginGame(g){G=g;DEMO=null;V=makeView(g);CAM.init=false;LOOK.pitch=-.05;{const me=g.ps.find(p=>p.local),c=g.m.rooms[g.m.liftRoom];if(me)LOOK.yaw=Math.atan2(c.cy-me.y,c.cx-me.x)}if(R3){R3.specYaw=null;R3.monSeen=null;R3.scareT=null;R3.hit=0;R3.fade=0;R3.flights.length=0}PAUSED=false;g.phase='intro';g.introT=3;show(null);hudDirty=true;auWake();checkRotate();
+function beginGame(g){G=g;DEMO=null;V=makeView(g);CAM.init=false;LOOK.pitch=-.05;{const me=g.ps.find(p=>p.local),c=g.m.rooms[g.m.liftRoom];if(me)LOOK.yaw=Math.atan2(c.cy-me.y,c.cx-me.x)}if(R3){R3.specYaw=null;R3.monSeen=null;R3.scareT=null;R3.finT=null;R3.hit=0;R3.fade=0;R3.flights.length=0}PAUSED=false;g.phase='intro';g.introT=3;show(null);hudDirty=true;auWake();checkRotate();
   // the first thing you hear: your own breath, which shows the room you start in
   setTimeout(()=>{if(G===g)snd('heart',.7,0,.85,null,{wet:0})},250);setTimeout(()=>{if(G===g)snd('heart',.5,0,.85,null,{wet:0})},1100);
   setTimeout(()=>{if(G===g){const me=g.ps.find(p=>p.local);if(me&&g.role!=='guest')hostSound(g,{x:me.x,y:me.y,r:6,n:'gasp',src:me.seat,v:.5});else if(me)present(g,{x:me.x,y:me.y,r:6,n:'gasp',src:me.seat,v:.5},true)}},400)}
@@ -758,7 +762,7 @@ const fmtT=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 function checkRotate(){const portrait=TOUCHUI&&innerHeight>innerWidth;$('rotate').classList.toggle('hidden',!(portrait&&G));if(portrait&&G&&MODE==='solo'&&!SCR)PAUSED='rot';if(!portrait&&PAUSED==='rot')PAUSED=false}
 addEventListener('resize',checkRotate);addEventListener('orientationchange',checkRotate);
 // title backdrop: an empty sector with sounds going off in it
-function startDemo(){if(SMOKE)return;const g=makeGame(0,(Math.random()*1e9)|0,[{seat:0,name:'',cid:'demo',local:false}],'sim');g.demoT=2;g.demoCol=Math.random()*4|0;DEMO=g;V=makeView(g);CAM.init=false;if(R3){R3.scareT=null;R3.hit=0;R3.fade=0}
+function startDemo(){if(SMOKE)return;const g=makeGame(0,(Math.random()*1e9)|0,[{seat:0,name:'',cid:'demo',local:false}],'sim');g.demoT=2;g.demoCol=Math.random()*4|0;DEMO=g;V=makeView(g);CAM.init=false;if(R3){R3.scareT=null;R3.finT=null;R3.hit=0;R3.fade=0}
   const r=g.m.rooms[g.m.spawnRoom];g.ps[0].x=r.cx+.5;g.ps[0].y=r.cy+.5;const mo=g.mons[0];if(mo){mo.st='wander';mo.path=[]}}
 function demoStep(dt){const g=DEMO;if(!g||!V)return;const me=g.ps[0];
   if(!g.path||!g.path.length){const r=g.m.rooms[Math.random()*g.m.rooms.length|0];g.path=findPath(g.m,me.x,me.y,r.x+.5+Math.random()*(r.w-1),r.y+.5+Math.random()*(r.h-1))||[]}
@@ -1258,7 +1262,17 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
   R3.bob=(R3.bob||0)+dt*(me.mv==='run'?12:me.mv==='walk'?8.5:me.mv==='sneak'?5:0);const bob=me.mv==='still'||me.st!=='ok'||RMO?0:Math.sin(R3.bob)*(me.mv==='run'?.05:me.mv==='walk'?.028:.015);
   if(!CAM.init){CAM.x=me.x;CAM.y=me.y;CAM.init=true}const fol=me===self?1:.2;CAM.x=lerp(CAM.x,me.x,fol);CAM.y=lerp(CAM.y,me.y,fol);
   let rise=0;if(ending&&g.ended.why==='lift'){const et=c-V.endT;rise=et<.7?0:Math.pow(et-.7,2)*.8;R3.fade=clamp((et-1.8)/1.2,0,1)}else R3.fade=0;
-  Wd.cage.position.y=rise;if(G&&g.phase==='intro')R3.fade=Math.max(R3.fade,clamp(1-(3-g.introT)/2.4,0,1));
+  Wd.cage.position.y=rise;
+  if(ending&&g.ended.why==='lift'&&self&&me===self&&self.st==='out'&&R3.finT==null&&c-V.endT>=.75){R3.finT=-1;let bi=-1,bd=16;g.mons.forEach((mo,i)=>{const d=hyp(mo.x-CAM.x,mo.y-CAM.y);if(d<bd){bd=d;bi=i}});
+    // just outside the bars, roughly where you're looking
+    const q=g.m.cage;let spot=null;if(bi>=0)for(const da of [0,.35,-.35,.7,-.7]){const a=LOOK.yaw+da,dx=Math.cos(a),dy=Math.sin(a);
+      const tx=dx>0?(q.x+q.w-CAM.x)/dx:dx<0?(q.x-CAM.x)/dx:1e9,ty=dy>0?(q.y+q.h-CAM.y)/dy:dy<0?(q.y-CAM.y)/dy:1e9,te=Math.min(tx,ty)+1.1;
+      const lp=landPoint(g.m,CAM.x,CAM.y,CAM.x+dx*te,CAM.y+dy*te);if(!inCage(g.m,lp[0],lp[1])&&hyp(lp[0]-CAM.x,lp[1]-CAM.y)>te-.25){spot=lp;break}}
+    if(spot){R3.finT=c;R3.finM=bi;R3.finP=spot;
+      snd('roar',.9,0,.92,{x:spot[0],y:spot[1]});snd('sting',.8,0,1,null,{wet:.1});if(!RMO){V.shake=Math.max(V.shake,.45);R3.hit=Math.max(R3.hit,.35)}}}
+  // as the cage rises you look down at it
+  if(R3.finT!=null&&R3.finT>=0&&!RMO&&self&&me===self){const k=clamp((c-R3.finT-.15)/.8,0,1),e3=k*k*(3-2*k),P2=R3.finP;pitch=lerp(pitch,-.62,e3);LOOK.pitch=pitch;
+    yaw+=angD(yaw,Math.atan2(P2[1]-CAM.y,P2[0]-CAM.x))*Math.min(1,e3*1.6);LOOK.yaw=yaw}if(G&&g.phase==='intro')R3.fade=Math.max(R3.fade,clamp(1-(3-g.introT)/2.4,0,1));
   const sct=R3.scareT==null||!G||g!==G||!self||self.st!=='down'||now()-(R3.scareW||0)>3000?99:c-R3.scareT;let fov=76;
   if(sct<.95&&G&&self&&me===self){const mo=g.mons[R3.scareM]||g.mons[0],o=mo&&Wd.mons[g.mons.indexOf(mo)];
     if(mo&&!RMO){const v3=new THREE.Vector3(mo.x,1.95,mo.y);if(o&&o.userData.head)o.userData.head.getWorldPosition(v3);
@@ -1289,10 +1303,13 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
   // the Listener
   g.mons.forEach((mo,i)=>{const o=Wd.mons[i];if(!o)return;const u=o.userData,e=V.ent.get('m'+mo.i),scare=sct<.95&&R3.scareM===i;
     let gone=false;if(scare)u.wasScare=1;else if(u.wasScare){u.wasScare=0;V.ent.delete('m'+mo.i);gone=true}
-    let a=e&&!gone?Math.min(1,e.k*Math.exp(-(c-e.t)/1.35)):0;if(scare)a=clamp((.95-sct)/.2,0,1);setModelOp(o,a);
-    if(G&&e&&c-e.t<.06&&a>.4&&!scare){const dm=hyp(mo.x-me.x,mo.y-me.y);if(c-(R3.monSeen==null?-99:R3.monSeen)>7&&dm<11){if(!RMO)R3.hit=Math.max(R3.hit,.5);snd('sting',lerp(.95,.45,clamp((dm-2)/9,0,1)))}R3.monSeen=c}
+    let a=e&&!gone?Math.min(1,e.k*Math.exp(-(c-e.t)/1.35)):0;if(scare)a=clamp((.95-sct)/.2,0,1);
+    const fin=R3.finT!=null&&R3.finT>=0&&i===R3.finM;if(fin){a=clamp(1-(c-R3.finT-.9)/1.4,0,1);
+      if(!u.finDone){u.finDone=1;const P2=R3.finP;o.position.set(P2[0],0,P2[1]);o.rotation.y=-Math.atan2(CAM.y-P2[1],CAM.x-P2[0]);animMonster(o,mo,dt,c,true,true,null)}}
+    setModelOp(o,a);
+    if(G&&e&&c-e.t<.06&&a>.4&&!scare&&!fin){const dm=hyp(mo.x-me.x,mo.y-me.y);if(c-(R3.monSeen==null?-99:R3.monSeen)>7&&dm<11){if(!RMO)R3.hit=Math.max(R3.hit,.5);snd('sting',lerp(.95,.45,clamp((dm-2)/9,0,1)))}R3.monSeen=c}
     // between glimpses it stays frozen where you last saw it, mid-twitch
-    if(scare||(e&&e.t!==u.revT)){const el=u.revC==null?dt:Math.max(dt,c-u.revC);u.revT=e?e.t:u.revT;u.revC=c;
+    if(!fin&&(scare||(e&&e.t!==u.revT))){const el=u.revC==null?dt:Math.max(dt,c-u.revC);u.revT=e?e.t:u.revT;u.revC=c;
       if(!scare&&G&&hyp(mo.x-me.x,mo.y-me.y)<5&&Math.random()<.3)snd('crack',.55,0,.8+Math.random()*.4,{x:mo.x,y:mo.y});o.position.set(mo.x,0,mo.y);o.rotation.y=-mo.face;
       if(scare){let dx=mo.x-CAM.x,dy=mo.y-CAM.y;if(RMO){dx=Math.cos(LOOK.yaw);dy=Math.sin(LOOK.yaw)}const dl=hyp(dx,dy)||1,dd=RMO?2.2:1.45,lp=landPoint(g.m,CAM.x,CAM.y,CAM.x+dx/dl*dd,CAM.y+dy/dl*dd);o.position.set(lp[0],0,lp[1]);o.rotation.y=-Math.atan2(-dy,-dx)}
       animMonster(o,mo,scare?dt:el,c,!scare,scare,G&&hyp(mo.x-CAM.x,mo.y-CAM.y)<14?{x:CAM.x,y:CAM.y}:null)}});
