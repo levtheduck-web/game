@@ -528,6 +528,8 @@ function present(g,s,own){if(!V||g!==G||document.hidden)return;const me=viewer(g
   // on all fours its feet land in pairs
   if(s.n==='mstep'&&s.r>=6){const v2=vol*.65,r2=rate*1.06,ps={x:s.x,y:s.y};setTimeout(()=>{if(G===g)snd('mstep',v2*(fx.occl?.8:1),pan,r2,ps,fx)},95)}
   if(s.src>=4&&d<8)V.shake=Math.max(V.shake,(s.n==='mstep'?.18:.5)*(1-d/8)*(RMO?.25:1));
+  // its shriek and roar make the picture flinch, more the closer it is
+  if(s.src>=4&&(s.n==='hunt'||s.n==='roar')&&d<14&&R3&&!RMO)R3.hit=Math.max(R3.hit||0,.42*(1-d/14)*(occl?.6:1));
   if(!mine&&s.r>=1.4&&d>1.2&&(s.src>=4||s.src===-2||(s.src>=0&&s.src<4))){V.marks.push({x:s.x,y:s.y,col:SCOL[s.src>=4?4:s.src===-2?5:s.src],t:V.clock,k:clamp(s.r/10,.35,1)});if(V.marks.length>14)V.marks.shift()}
   if(s.r>=1.4)addWave(g,s)}
 function addWave(g,s){const m=g.m,W=m.W,R=s.r,n=Math.round(clamp(R*(THREE?26:22),48,THREE?440:360)),col=s.src>=4?4:s.src===-2?5:s.src<0?6:s.src;
@@ -733,7 +735,7 @@ function secCards(el,sel,pick,un){el.innerHTML=SECTORS.map((s,i)=>{const lock=i>
   if(pick)el.querySelectorAll('.sec').forEach(d=>d.onclick=()=>{const i=+d.dataset.i;if(i<un){uiSnd();pick(i)}})}
 function openSectors(){SEL=Math.min(SEL,PROG.un-1);secCards($('ss-secs'),SEL,i=>{SEL=i;openSectors()},PROG.un);show('s-sectors')}
 function startSolo(sec){netClose();MODE='solo';SEL=sec;beginGame(makeGame(sec,(Math.random()*1e9)|0,[{seat:0,name:myName()||'You',cid:MY_CID,local:true}],'host'))}
-function beginGame(g){G=g;DEMO=null;V=makeView(g);CAM.init=false;LOOK.pitch=-.05;{const me=g.ps.find(p=>p.local),c=g.m.rooms[g.m.liftRoom];if(me)LOOK.yaw=Math.atan2(c.cy-me.y,c.cx-me.x)}if(R3){R3.specYaw=null;R3.monSeen=null;R3.scareT=null;R3.finT=null;R3.hit=0;R3.fade=0;R3.flights.length=0}PAUSED=false;g.phase='intro';g.introT=3;show(null);hudDirty=true;auWake();checkRotate();
+function beginGame(g){G=g;DEMO=null;V=makeView(g);CAM.init=false;LOOK.pitch=-.05;{const me=g.ps.find(p=>p.local),c=g.m.rooms[g.m.liftRoom];if(me)LOOK.yaw=Math.atan2(c.cy-me.y,c.cx-me.x)}if(R3){R3.specYaw=null;R3.monSeen=null;R3.scareT=null;R3.finT=null;R3.down=0;R3.hit=0;R3.fade=0;R3.flights.length=0}PAUSED=false;g.phase='intro';g.introT=3;show(null);hudDirty=true;auWake();checkRotate();
   // the first thing you hear: your own breath, which shows the room you start in
   setTimeout(()=>{if(G===g)snd('heart',.7,0,.85,null,{wet:0})},250);setTimeout(()=>{if(G===g)snd('heart',.5,0,.85,null,{wet:0})},1100);
   setTimeout(()=>{if(G===g){const me=g.ps.find(p=>p.local);if(me&&g.role!=='guest')hostSound(g,{x:me.x,y:me.y,r:6,n:'gasp',src:me.seat,v:.5});else if(me)present(g,{x:me.x,y:me.y,r:6,n:'gasp',src:me.seat,v:.5},true)}},400)}
@@ -762,7 +764,7 @@ const fmtT=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 function checkRotate(){const portrait=TOUCHUI&&innerHeight>innerWidth;$('rotate').classList.toggle('hidden',!(portrait&&G));if(portrait&&G&&MODE==='solo'&&!SCR)PAUSED='rot';if(!portrait&&PAUSED==='rot')PAUSED=false}
 addEventListener('resize',checkRotate);addEventListener('orientationchange',checkRotate);
 // title backdrop: an empty sector with sounds going off in it
-function startDemo(){if(SMOKE)return;const g=makeGame(0,(Math.random()*1e9)|0,[{seat:0,name:'',cid:'demo',local:false}],'sim');g.demoT=2;g.demoCol=Math.random()*4|0;DEMO=g;V=makeView(g);CAM.init=false;if(R3){R3.scareT=null;R3.finT=null;R3.hit=0;R3.fade=0}
+function startDemo(){if(SMOKE)return;const g=makeGame(0,(Math.random()*1e9)|0,[{seat:0,name:'',cid:'demo',local:false}],'sim');g.demoT=2;g.demoCol=Math.random()*4|0;DEMO=g;V=makeView(g);CAM.init=false;if(R3){R3.scareT=null;R3.finT=null;R3.down=0;R3.hit=0;R3.fade=0}
   const r=g.m.rooms[g.m.spawnRoom];g.ps[0].x=r.cx+.5;g.ps[0].y=r.cy+.5;const mo=g.mons[0];if(mo){mo.st='wander';mo.path=[]}}
 function demoStep(dt){const g=DEMO;if(!g||!V)return;const me=g.ps[0];
   if(!g.path||!g.path.length){const r=g.m.rooms[Math.random()*g.m.rooms.length|0];g.path=findPath(g.m,me.x,me.y,r.x+.5+Math.random()*(r.w-1),r.y+.5+Math.random()*(r.h-1))||[]}
@@ -814,13 +816,15 @@ function spriteTex(a,b,soft){const c=document.createElement('canvas');c.width=c.
   else{g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.35,'rgba(255,255,255,.9)');g.addColorStop(.6,'rgba(255,255,255,.25)');g.addColorStop(1,'rgba(255,255,255,0)')}
   x.fillStyle=g;x.fillRect(0,0,64,64);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t}
 // glow, grain, a little lens fringe, the red of dread, and the fade when the lift takes you up
-const GRADE={uniforms:{tDiffuse:{value:null},uT:{value:0},uGrain:{value:.02},uVig:{value:.68},uCA:{value:0},uRed:{value:0},uHit:{value:0},uFade:{value:0},uNear:{value:0},uPulse:{value:0},uMot:{value:1}},
+const GRADE={uniforms:{tDiffuse:{value:null},uT:{value:0},uGrain:{value:.02},uVig:{value:.68},uCA:{value:0},uRed:{value:0},uHit:{value:0},uFade:{value:0},uNear:{value:0},uPulse:{value:0},uMot:{value:1},uDown:{value:0}},
   vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader:`uniform sampler2D tDiffuse;uniform float uT,uGrain,uVig,uCA,uRed,uHit,uFade,uNear,uPulse,uMot;varying vec2 vUv;
+  fragmentShader:`uniform sampler2D tDiffuse;uniform float uT,uGrain,uVig,uCA,uRed,uHit,uFade,uNear,uPulse,uMot,uDown;varying vec2 vUv;
     float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
     void main(){vec2 c=vUv-.5;float r=length(c);vec2 o=c*(uCA+(uHit*.006+uNear*.0022)*uMot);
       float tr=step(.86,h(vec2(floor(vUv.y*18.),floor(uT*12.))))*(h(vec2(floor(vUv.y*70.),floor(uT*24.)))-.5)*(.014*smoothstep(.45,1.,uNear)+.03*uHit)*uMot;vec2 u2=vUv+vec2(tr,0.);
       vec3 col=vec3(texture2D(tDiffuse,u2+o).r,texture2D(tDiffuse,u2).g,texture2D(tDiffuse,u2-o).b);
+      // bleeding out: the world doubles and drifts
+      vec2 dv=mix(vec2(.7,.35),vec2(sin(uT*.9),cos(uT*.7)),uMot)*.0065*uDown;col=mix(col,texture2D(tDiffuse,u2+dv).rgb,.42*uDown);
       float lum=dot(col,vec3(.299,.587,.114));col=mix(col,vec3(lum),uNear*.4);
       col*=1.-(uVig+uNear*.22+uPulse*uNear*.14)*smoothstep(.26-uNear*.08,.9,r);
       col+=vec3(.05,0.,0.)*uRed*smoothstep(.2,.8,r)+vec3(.09,0.,0.)*uHit*(.4+r);
@@ -1282,7 +1286,8 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
   if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix()}
   // with it close and you holding still, you can hardly breathe
   let nearK=G&&self&&self.st==='ok'&&!g.ended&&V.near<9?clamp(1-(V.near-1)/8,0,1):0;
-  if(G&&self&&self.st==='down'&&me===self&&!g.ended)nearK=Math.max(nearK,.45+.55*clamp(1-self.bleed/T.bleed,0,1));
+  const downK=G&&self&&self.st==='down'&&me===self&&!g.ended?.55+.45*clamp(1-self.bleed/T.bleed,0,1):0;R3.down=lerp(R3.down||0,downK,Math.min(1,dt*1.5));
+  if(downK)nearK=Math.max(nearK,.45+.55*clamp(1-self.bleed/T.bleed,0,1));
   const breath=self&&self===me&&self.mv==='still'&&!RMO?Math.sin(c*2.1)*.006*(1+nearK*1.5):0;
   const sh=V.shake*(sct<.95&&!RMO?.07:.03);cam.position.set(CAM.x+(Math.random()-.5)*sh,R3.eye+bob+breath+(ending&&me.st==='out'?rise:0)+(Math.random()-.5)*sh,CAM.y+(Math.random()-.5)*sh);
   cam.rotation.set(pitch,-yaw-Math.PI/2,R3.roll+Math.sin(R3.bob*.5)*bob*.4);
@@ -1330,7 +1335,7 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
   R3.hit=Math.max(0,R3.hit-dt*1.2);const red=V.near<9?clamp(1-V.near/9,0,1)*(.45+.55*V.pulse):0;
   const useFX=R3.comp&&gfxHi();
   R3.uPx.value=innerHeight*(useFX?Math.min(1.25,devicePixelRatio||1):R3.renderer.getPixelRatio())/(2*Math.tan(cam.fov*Math.PI/360));
-  if(useFX){const gu=R3.grade.uniforms;gu.uT.value=c;gu.uRed.value=red;gu.uHit.value=R3.hit;gu.uFade.value=R3.fade;gu.uNear.value=nearK;gu.uMot.value=RMO?0:1;R3.uNear.value=RMO?0:nearK;gu.uPulse.value=V.pulse;R3.comp.render(dt)}
+  if(useFX){const gu=R3.grade.uniforms;gu.uT.value=c;gu.uRed.value=red;gu.uHit.value=R3.hit;gu.uFade.value=R3.fade;gu.uNear.value=nearK;gu.uMot.value=RMO?0:1;gu.uDown.value=R3.down;R3.uNear.value=RMO?0:nearK;gu.uPulse.value=V.pulse;R3.comp.render(dt)}
   else{R3.uNear.value=RMO?0:nearK;R3.renderer.render(R3.scene,cam)}
   // overlay: names over friends you can see
   const proj=(x,y,h)=>{const v=new THREE.Vector3(x,h,y).project(cam);return v.z<1&&v.z>-1&&Math.abs(v.x)<1.2&&Math.abs(v.y)<1.2?[(v.x*.5+.5)*VW,(-v.y*.5+.5)*VH]:null};
