@@ -3,6 +3,7 @@
 // roster and its canvas art only ever live in one place.
 
 const GAMES=[
+  {name:'OVERSTRIDE',         file:'overstride.html',            emoji:'👟',color:['#c8432b','#c9ff3b'],category:'multiplayer',tags:['new','hot','mp'],blurb:'A first-person foot race with gear. Sprint, jump hurdles, slide under bars, and buy upgrades like Sonic Boots, a time-slowing Chrono Spine and a grapple arm. Race friends online or work up the career.'},
   {name:'PING',               file:'ping.html',                  emoji:'🔊',color:['#000000','#7fd6c8'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Co-op horror in total darkness, in first person. You only see what your sounds bounce off, and the thing down there hears every one of them, even your real voice if you turn on your mic. Clap to light the room for your friends, or stay quiet and stay alive. 2-4 online or solo'},
   {name:'Night Market',       file:'night-market.html',          emoji:'🏮',color:['#17122b','#e2453c'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Run a food stall with your friends next door. Cook in first person, then sneak into their back yards and mess with their stuff. 2-8 online or solo'},
   {name:'Low Tide',           file:'low-tide.html',              emoji:'🏰',color:['#efd9a7','#1f8a8a'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Build a sandcastle with your friends before the tide comes in. Dig a moat, pat the walls, wet the sand, and keep the flag dry while every tide comes in higher. 2 to 6 friends online, or solo with CPU helpers'},
@@ -118,6 +119,13 @@ const DRAW={
   if(!ok&&document.fonts){(window.__ltRedraw=window.__ltRedraw||[]).push(()=>DRAW['low-tide'](c));
     if(!window.__ltFontReq){window.__ltFontReq=1;const l=document.createElement('link');l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family=Shrikhand&display=swap';
       l.onload=()=>document.fonts.load("30px Shrikhand").then(f=>{if(f&&f.length){window.__ltFontOK=1;const q=window.__ltRedraw||[];window.__ltRedraw=[];q.forEach(fn=>{try{fn()}catch(e){}})}}).catch(()=>{});document.head.appendChild(l)}}
+},
+'overstride':(c)=>{
+  // a red running track in perspective, lane lines running to the horizon, runners ahead
+  _GV(c,0,0,320,90,'#1f2a6b','#e46a5a','#ffc988');_F(c,0,88,320,112,'#b8402b');
+  for(let i=0;i<=8;i++){const xb=-120+i*70,xt=150+i*2.5;_L(c,xt,90,xb,200,'#f3efe6',i%8?1.5:3)}
+  for(const [x,y,s,col] of [[150,104,.5,'#2b6bff'],[168,110,.7,'#2fbf71'],[132,118,.9,'#f6c400']]){_C(c,x,y-14*s,4*s,'#2a1a10');_F(c,x-4*s,y-10*s,8*s,10*s,col);_F(c,x-4*s,y,3*s,9*s,'#111');_F(c,x+1*s,y,3*s,9*s,'#111')}
+  c.save();c.translate(160,160);c.transform(1,0,-.18,1,0,0);c.font='900 44px Impact, Anton, sans-serif';c.textAlign='center';c.fillStyle='#c8432b';c.fillText('OVERSTRIDE',4,4);c.fillStyle='#c9ff3b';c.fillText('OVERSTRIDE',0,0);c.restore();
 },
 'carry-the-couch':(c)=>{
   // top-down floor plan on kraft: two movers carry a mustard couch out through a doorway towards the van
@@ -1234,7 +1242,7 @@ const THUMB_IMGS = {};
 // Which games actually have a painted thumbs/<gid>.png. Asking for every game's file
 // meant ~43 failed downloads (404s) on every hub and play-page visit. Add a gid here
 // when a new shot goes into thumbs/.
-const THUMB_FILES = new Set(['five-nights-at-monkes','moving-mountains','gridlock','haymaker','tank-war-3d','frontline','rocket-roadster','mog-academy','soap-rocket']);
+const THUMB_FILES = new Set(['overstride','five-nights-at-monkes','moving-mountains','gridlock','haymaker','tank-war-3d','frontline','rocket-roadster','mog-academy','soap-rocket']);
 function drawThumb(ctx, g){
   const gid = g.file.replace('.html','');
   (DRAW[gid] || DRAW.fallback)(ctx, g);
