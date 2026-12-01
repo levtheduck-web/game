@@ -1157,7 +1157,11 @@ function buildWorld(g){disposeWorld();
   const marker=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(Array.from({length:24},(_,i)=>new THREE.Vector3(Math.cos(i/24*TAU)*.28,.02,Math.sin(i/24*TAU)*.28))),
     new THREE.LineBasicMaterial({color:0xe8e2d0,transparent:true,opacity:.3,depthWrite:false}));root.add(marker);
   R3.scene.add(root);
-  R3.world={g,v:V,root,tex:[ftex,ftex2,gtex,ctex],cage,panel,marker,dust,corpses:cpm,items:new Map(),mons:[],ps:new Map()};
+  // footprints: wet ones out of the water, bloody ones after it has fed (lit by the floor like any prop)
+  const PV=PRINT_MAX*16,prg=new THREE.BufferGeometry(),prp=new Float32Array(PV*3),prb=new Float32Array(PV),prf=new Float32Array(PV).fill(-1);
+  prg.setAttribute('position',new THREE.BufferAttribute(prp,3));prg.setAttribute('aBl',new THREE.BufferAttribute(prb,1));prg.setAttribute('aFi',new THREE.BufferAttribute(prf,1));prg.setDrawRange(0,0);
+  const prl=new THREE.LineSegments(prg,propMat(ftex,ftex2,gtex,W,H));prl.frustumCulled=false;root.add(prl);
+  R3.world={g,v:V,root,tex:[ftex,ftex2,gtex,ctex],cage,panel,marker,dust,corpses:cpm,items:new Map(),mons:[],ps:new Map(),prints:{geo:prg,pos:prp,bl:prb,n:0,used:0},trk:new Map()};
   for(const mo of g.mons){const o=monsterModel(mo.i,mo.kind);root.add(o);R3.world.mons.push(o)}}
 
 // decorations: pipes along the walls, valves, junction boxes, dead lamps, chains, drains and barrels (all line drawings)
@@ -1495,6 +1499,7 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
   for(const [id,o] of Wd.items)if(!seen.has(id)){Wd.root.remove(o);o.traverse(q=>{if(q.geometry)q.geometry.dispose();if(q.material)q.material.dispose()});Wd.items.delete(id)}
   Wd.corpses.forEach((o,i)=>{const t=V.cMem.get(i);setModelOp(o,t==null?0:memA(c-t,40)*.7);const u=o.userData;
     if(t!=null&&t!==u.revT){const gap=u.revT==null?0:t-u.revT;u.revT=t;if(gap>6){if(Math.random()<.3)corpseLook(o,CAM);else if(u.looking){u.head.rotation.copy(u.h0);u.looking=0}}}});
+  if(G&&!g.ended)stepPrints(g,Wd);
   if(G&&self&&self===me&&!g.ended){R3.cmT=(R3.cmT==null?6:R3.cmT)-dt;if(R3.cmT<=0){R3.cmT=4;moveCorpse(g,Wd,c)}}
   // the Listener
   g.mons.forEach((mo,i)=>{const o=Wd.mons[i];if(!o)return;const u=o.userData,e=V.ent.get('m'+mo.i),scare=sct<.95&&R3.scareM===i;
@@ -1551,6 +1556,19 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
   // too slow? drop to low graphics once
   if(G&&!g.ended&&gfxHi()&&!SET.gfxPicked){R3.slowT=(R3.slowT||0)+dt;R3.slowN=(R3.slowN||0)+1;if(R3.slowT>6){const fps=R3.slowN/R3.slowT;R3.slowT=R3.slowN=0;
     if(fps<28){SET.gfx='low';saveSet();sizeGL();syncGfx();toast('Switched to low graphics so it runs smoother. Change it in the pause menu.')}}}}
+// Footprints. Players walking out of water leave a few wet prints; the Listener leaves clawed ones in blood after it feeds,
+// and wet ones out of the water. Each print is a little line drawing on the floor, seen only when a ring lights it.
+const PRINT_MAX=500;
+const BOOTP=(()=>{const o=[];for(let k=0;k<8;k++){const a0=k/8*TAU,a1=(k+1)/8*TAU,e=a=>[Math.cos(a)*.13+(Math.cos(a)>0?.02:0),Math.sin(a)*.05*(Math.cos(a)>0?1.1:.85)];o.push(e(a0),e(a1))}o.push([-.07,-.04],[-.07,.04]);return o})();
+const CLAW=(()=>{const o=[[-.08,-.06],[.02,-.07],[.02,-.07],[.05,0],[.05,0],[.02,.07],[.02,.07],[-.08,.06],[-.08,.06],[-.08,-.06]];for(const a of [-.38,0,.38])o.push([.06,Math.sin(a)*.05],[.06+Math.cos(a)*.26,Math.sin(a)*.3]);return o})();
+function addPrint(Wd,x,y,a,shape,bl){const P=Wd.prints,S=shape,nv=S.length;if(nv>16)return;const i0=(P.n%PRINT_MAX)*16,ca=Math.cos(a),sa=Math.sin(a);
+  for(let k=0;k<16;k++){const q=i0+k,s=S[Math.min(k,nv-1)],ok=k<nv;P.pos[q*3]=ok?x+s[0]*ca-s[1]*sa:x;P.pos[q*3+1]=.012;P.pos[q*3+2]=ok?y+s[0]*sa+s[1]*ca:y;P.bl[q]=bl}
+  P.n++;P.used=Math.min(PRINT_MAX,P.n);P.geo.attributes.position.needsUpdate=true;P.geo.attributes.aBl.needsUpdate=true;P.geo.setDrawRange(0,P.used*16)}
+function stepPrints(g,Wd){const m=g.m,list=[];for(const mo of g.mons)list.push(['m'+mo.i,mo.x,mo.y,mo.face,true,mo.st==='feed']);for(const p of g.ps)if(p.st==='ok')list.push(['p'+p.seat,p.x,p.y,p.a,false,false]);
+  for(const [k,x,y,a,mon,feed] of list){let t=Wd.trk.get(k);if(!t){t={x,y,acc:0,side:1,wet:0,blood:0};Wd.trk.set(k,t)}const d=hyp(x-t.x,y-t.y);t.x=x;t.y=y;if(d>2)continue;
+    const tl=tileAt(m,x,y);if(tl===5)t.wet=mon?14:7;if(feed)t.blood=28;t.acc+=d;const stride=mon?.85:.7;if(t.acc<stride)continue;t.acc=0;
+    if(tl!==0||(t.wet<=0&&t.blood<=0))continue;const bl=t.blood>0?1:0;if(t.blood>0)t.blood--;else t.wet--;t.side=-t.side;
+    const ox=-Math.sin(a)*t.side*(mon?.16:.11),oy=Math.cos(a)*t.side*(mon?.16:.11);addPrint(Wd,x+ox,y+oy,a,mon?CLAW:BOOTP,bl)}}
 // Between glimpses, a body you found a while ago may not be where you left it: nearer to you, never seen moving.
 // Its blood stays where it was. Each player's bodies move on their own, so friends will not agree where they are.
 function moveCorpse(g,Wd,c){const m=g.m,cps=corpses(m);if(!cps.length)return;const i=Math.random()*cps.length|0,cp=cps[i],o=Wd.corpses[i];if(!cp||!o)return;
