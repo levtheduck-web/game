@@ -103,6 +103,14 @@ body.touch #hud .inv{top:70px;bottom:auto}
 @media (max-height:520px){h1{font-size:clamp(40px,13vh,72px);margin:6px 0 2px}.card{padding:16px 22px 14px}.sub{font-size:12px;margin-bottom:10px;line-height:1.45}.btn{padding:9px 14px;margin:6px 0;font-size:15px}.btn.big{font-size:16px;padding:11px 14px}.btn small{font-size:11px}.code{font-size:40px}.scr{padding:10px 16px}}
 #s-result.lost .card{border-color:#3a1512;background-color:rgba(18,3,3,.94);box-shadow:0 0 80px rgba(120,0,0,.35)}
 #s-result.lost h2{color:#e8c9c2;text-shadow:0 0 14px rgba(255,40,30,.35)}
+#note{position:fixed;left:50%;bottom:17%;z-index:12;pointer-events:none;width:min(430px,84vw);transform:translateX(-50%) rotate(var(--rot,-1deg));transition:opacity .45s,transform .45s}
+#note.shut{opacity:0;transform:translateX(-50%) translateY(16px) rotate(calc(var(--rot,-1deg) - 2deg))}
+#note .paper{font-family:'Special Elite',monospace;font-size:17px;line-height:1.55;color:#2b2318;padding:22px 26px 24px;
+  background:radial-gradient(circle at 86% 14%,rgba(105,6,3,.6) 0 5%,rgba(105,6,3,.25) 9%,transparent 15%),radial-gradient(circle at 91% 24%,rgba(105,6,3,.45) 0 2%,transparent 3.5%),
+  radial-gradient(ellipse at 8% 96%,rgba(55,35,15,.45),transparent 45%),radial-gradient(ellipse at 60% 40%,rgba(255,250,230,.12),transparent 60%),linear-gradient(172deg,#c9bd9f,#b3a582 55%,#988a69);
+  filter:brightness(.74) contrast(1.06) sepia(.15);box-shadow:0 14px 50px rgba(0,0,0,.85);
+  clip-path:polygon(0 4%,7% 0,38% 2%,71% 0,100% 3%,98% 38%,100% 96%,64% 100%,31% 97%,0 100%,2% 56%)}
+@media (max-height:520px){#note{bottom:26%}#note .paper{font-size:14px;padding:14px 18px}}
 pre#smokeout{position:fixed;inset:0;z-index:99;overflow:auto;background:#000;color:#cfc;font-size:12px;padding:12px;white-space:pre-wrap}
 </style>
 </head>
@@ -125,8 +133,10 @@ pre#smokeout{position:fixed;inset:0;z-index:99;overflow:auto;background:#000;col
   <button class="tb" id="t-throw" style="right:24px;bottom:110px">THROW</button>
   <button class="tb" id="t-use" style="right:24px;bottom:24px">USE</button>
   <button class="tb" id="t-swap" style="right:110px;bottom:126px;width:56px;height:56px;font-size:11px">SWAP</button>
+  <button class="tb" id="t-hold" style="right:186px;bottom:40px;width:62px;height:62px;font-size:11px">HOLD</button>
 </div>
 <div id="toast" style="opacity:0"></div>
+<div id="note" class="shut"><div class="paper" id="note-tx"></div></div>
 
 <div class="scr" id="s-title">
   <div class="sonar"><i></i><i></i><i></i></div>
@@ -186,7 +196,7 @@ pre#smokeout{position:fixed;inset:0;z-index:99;overflow:auto;background:#000;col
     <p>Find the <b>fuses</b>, plug them into the lift panel, pull the lever, and get everyone into the lift cage before it leaves. Pulling the lever is very loud.</p>
     <p>Your friends see what your sounds light up if they're close enough to hear them. A clap shows the whole room to everybody nearby, and tells the Listener exactly where you are.</p>
     <p><b>Microphone:</b> turn it on and your real voice counts. Talk quietly and only the space right next to you lights up. Shout and the whole room does, and it comes running. Whisper to your friends.</p>
-    <p><b>Tricks:</b> standing still is silent. Sneaking is almost silent. A rock or a bottle thrown across the room pulls it away from you. Its footsteps light up red, so you can see it coming when it runs.</p>
+    <p><b>Tricks:</b> standing still is almost silent: it can hear you breathing from right next to it, so hold your breath when it is that close. Not for long. Your heart starts to pound, and letting go is a gasp. Sneaking is almost silent. A rock or a bottle thrown across the room pulls it away from you. Its footsteps light up red, so you can see it coming when it runs.</p>
     <div class="keys">
       <span>mouse</span><span>look around (click the game first)</span>
       <span>WASD</span><span>move (walk)</span>
@@ -196,7 +206,8 @@ pre#smokeout{position:fixed;inset:0;z-index:99;overflow:auto;background:#000;col
       <span>F or right click</span><span>clap</span>
       <span>left click</span><span>throw a rock or bottle where you look (look down to throw shorter)</span>
       <span>Q</span><span>switch rock / bottle</span>
-      <span>E</span><span>pick up, plug in a fuse, pull the lever, hold to revive</span>
+      <span>E</span><span>pick up, plug in a fuse, pull the lever, hold to revive, read what the dead wrote</span>
+      <span>hold C</span><span>hold your breath</span>
       <span>M</span><span>sound on / off</span>
       <span>Esc</span><span>pause</span>
       <span>phone</span><span>stick on the left: push a little to sneak, all the way to run. Drag on the right to look.</span>
@@ -269,13 +280,19 @@ const T={
   mon:{wander:1.2,go:2.6,hunt:4.2,catchR:.72,listen:2.8,feed:3,guard:5,huntNear:7,huntLoud:12.5},   // after it catches someone it feeds, then guards the body, listening
   bleed:45,revive:2.4,reviveR:1.4,useR:1.25,
   liftCount:12,agitEvery:70,agitMax:4,
-  maxRocks:4,maxBottles:2
+  maxRocks:4,maxBottles:2,
+  // your breathing is a real sound while you keep still or sneak; holding your breath stops it until your heart gives you away
+  breath:{r:.85,nervous:1.25,every:3.2,heart0:3.2,max:9,gasp0:1.3,gaspK:.42,cd:1.4},   // a short hold lets go quietly; past heart0 your heart pounds and letting go is a gasp
+  // the pale one never hears: it sees rings of light with a clear line to them, and anyone standing lit inside one
+  seer:{min:3,range:3,rangeK:1,lit:9,look:3.5},   // faint rings (sneaking, your heart) are too dim for it
+  // the Listener copies a sound it has heard from you, from where it waits; it walks right past people keeping still
+  mimic:{cd:50,first:40,min:7,max:24,mem:90,wait:6},pass:{cd:70,first:45,min:.95,max:1.55}
 };
 const SECTORS=[
   {id:0,name:'Intake',desc:'Small. Two fuses. Learn how it hears.',w:38,h:28,rooms:7,fuses:2,mons:1,bottles:3,rocks:8,grate:0,spd:1},
   {id:1,name:'Pump Hall',desc:'Metal grating rings out. Three fuses.',w:46,h:34,rooms:10,fuses:3,mons:1,bottles:4,rocks:10,grate:.35,spd:1.05},
   {id:2,name:'Settling Tanks',desc:'Long halls, and it is quicker now.',w:54,h:38,rooms:12,fuses:3,mons:1,bottles:5,rocks:12,grate:.25,spd:1.1},
-  {id:3,name:'Sump 9',desc:'Four fuses. There are two of them.',w:60,h:44,rooms:14,fuses:4,mons:2,bottles:6,rocks:14,grate:.3,spd:.9}
+  {id:3,name:'Sump 9',desc:'Four fuses. The second one down here does not hear. It sees light.',kinds:['ear','eye'],w:60,h:44,rooms:14,fuses:4,mons:2,bottles:6,rocks:14,grate:.3,spd:.9}
 ];
 const PCOL=['#e8e2d0','#7fd6c8','#f0b35a','#e58aa8'];
 const MCOL='#ff3b2f',LCOL='#ffd36b',WCOL='#8b97a6';
@@ -294,6 +311,9 @@ function auInit(){if(AU.ctx||NOAUDIO)return;const AC=window.AudioContext||window
   if(AU.ctx.createWaveShaper){const pre=AU.ctx.createGain(),ws=AU.ctx.createWaveShaper(),N=4096,cv=new Float32Array(N),t=.6;pre.gain.value=.5;
     for(let i=0;i<N;i++){const x=(i/(N-1)*2-1)*2,a=Math.abs(x);cv[i]=Math.sign(x)*(a<=t?a:t+(1-t)*Math.tanh((a-t)/(1-t)))}
     ws.curve=cv;ws.oversample='2x';AU.ceil=ws;AU.lp.connect(pre);pre.connect(ws);ws.connect(AU.ctx.destination)}else AU.lp.connect(AU.ctx.destination);auVol();
+  // what the game is playing right now, so the microphone can tell the game's own sound (from your speakers) apart from you
+  AU.outAn=AU.ctx.createAnalyser();AU.outAn.fftSize=2048;AU.outBuf=new Float32Array(2048);   // ~43 ms: no gaps between readings even at low frame rates
+  (AU.ceil||AU.lp).connect(AU.outAn);
   // the echo of a real concrete basement (a recorded impulse response), fed a little of every sound in the world
   if(AU.ctx.createConvolver){AU.verb=AU.ctx.createConvolver();AU.verbIn=AU.ctx.createGain();AU.verbIn.connect(AU.verb);AU.verb.connect(AU.out);
     fetch('sfx/ping-ir.m4a').then(r=>r.ok?r.arrayBuffer():Promise.reject(r.status)).then(ab=>new Promise((ok,no)=>{const p=AU.ctx.decodeAudioData(ab,ok,no);if(p&&p.catch)p.catch(no)})).then(b=>{AU.verb.buffer=b}).catch(()=>{AU.verbIn=null})}
@@ -302,7 +322,8 @@ function auVol(){if(AU.ctx)AU.out.gain.setTargetAtTime(SET.sound?SET.vol:0,AU.ct
 function auWake(){auInit();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume()}
 for(const ev of ['pointerdown','pointerup','touchend','click','keydown'])document.addEventListener(ev,auWake,true);
 // fx: {occl: behind a wall (muffled), wet: how much of it echoes}
-function snd(name,v,pan,rate,pos,fx){if(!AU.buf||!SET.sound||AU.ctx.state!=='running')return;if(SGROUP[name])name=SGROUP[name][Math.random()*SGROUP[name].length|0];const L=SMAP[name];if(!L)return;
+const SALIAS={breath:'gasp',heldgasp:'gasp',hbeat:'heart'};
+function snd(name,v,pan,rate,pos,fx){if(!AU.buf||!SET.sound||AU.ctx.state!=='running')return;if(SALIAS[name])name=SALIAS[name];if(SGROUP[name])name=SGROUP[name][Math.random()*SGROUP[name].length|0];const L=SMAP[name];if(!L)return;
   const c=AU.ctx,r=rate||1,s=c.createBufferSource();s.buffer=AU.buf;s.playbackRate.value=r;const g=c.createGain();g.gain.value=clamp(v==null?1:v,0,1.5);
   let o=g;if(fx&&fx.occl){const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=760;o.connect(f);o=f}
   if(pos&&R3&&c.createPanner){const p=c.createPanner();p.panningModel='HRTF';p.distanceModel='linear';p.rolloffFactor=0;p.refDistance=1;p.maxDistance=1e4;
@@ -389,10 +410,11 @@ function makeGame(sec,seed,seats,role){
   const sp=m.rooms[m.spawnRoom];
   seats.forEach((s,i)=>{const x=sp.cx+.5+(i%2?1:-1)*(i>1?1.2:.6),y=sp.cy+.5+(i>1?1:0);
     g.ps.push({seat:s.seat,name:s.name,cid:s.cid,local:!!s.local,bot:s.bot||null,x:solidAt(m,x,y)?sp.cx+.5:x,y:solidAt(m,x,y)?sp.cy+.5:y,a:0,mv:'still',st:'ok',bleed:0,rev:0,
-      rocks:2,bottles:0,fuse:0,sel:'rock',stepAcc:0,clapCd:0,useWas:0,in:{mx:0,my:0,mode:'walk',u:0},seen:now()})});
+      rocks:2,bottles:0,fuse:0,sel:'rock',stepAcc:0,clapCd:0,useWas:0,held:0,brT:1+i*.7,hbT:0,brCd:0,in:{mx:0,my:0,mode:'walk',u:0,hold:0},seen:now()})});
   g.stats={};for(const p of g.ps)g.stats[p.seat]={cl:0,th:0,ca:0,rv:0,fz:0};
   const R=rng(seed+sec*31+7);
-  for(let k=0;k<S.mons;k++){const r=m.rooms[m.lairs[k%m.lairs.length]];const sp=freeSpot(m,r.cx,r.cy);g.mons.push({i:k,x:sp[0],y:sp[1],st:'wander',path:[],tx:0,ty:0,tPri:0,tAge:99,stT:0,stepT:0,clickT:4+R()*5,face:0,spd:0,R:rng(seed*3+k)})}
+  for(let k=0;k<S.mons;k++){const r=m.rooms[m.lairs[k%m.lairs.length]];const sp=freeSpot(m,r.cx,r.cy);g.mons.push({i:k,kind:(S.kinds||[])[k]||'ear',x:sp[0],y:sp[1],st:'wander',path:[],tx:0,ty:0,tPri:0,tAge:99,stT:0,stepT:0,clickT:4+R()*5,face:0,spd:0,R:rng(seed*3+k),
+    mimCd:T.mimic.first+R()*30,passCd:T.pass.first+R()*30,mem:null,mq:[],pass:0})}
   return g}
 function P(g,seat){return g.ps.find(p=>p.seat===seat)}
 // the walkable cell nearest to (cx,cy), as a cell centre
@@ -401,9 +423,10 @@ function freeSpot(m,cx,cy){if(!solid(m,cx,cy))return [cx+.5,cy+.5];for(let r=1;r
 // ═══════════════════════════════ SOUNDS IN THE WORLD ═══════════════════════════════
 // s = {x,y,r,n (sprite name or group), src (seat 0-3, 4+i monster i, -1 world, -2 lift), v}
 function hostSound(g,s){
-  if(s.n==='clap'&&g.stats&&g.stats[s.src])g.stats[s.src].cl++;
-  if((s.src>=0&&s.src<4)||s.src===-2)for(const mo of g.mons)monHear(g,mo,s);
-  g.ev.push(['s',r2(s.x),r2(s.y),r2(s.r),s.n,s.src,r2(s.v==null?1:s.v)]);
+  if(s.n==='clap'&&g.stats&&g.stats[s.src]&&!s.mim)g.stats[s.src].cl++;
+  // its own copies of your sounds are not news to it (or to the other one)
+  if(!s.mim)for(const mo of g.mons){if(mo.kind==='eye'){if(s.src<4&&s.r>=T.seer.min)seeLight(g,mo,s)}else if((s.src>=0&&s.src<4)||s.src===-2)monHear(g,mo,s)}
+  const ev=['s',r2(s.x),r2(s.y),r2(s.r),s.n,s.src,r2(s.v==null?1:s.v)];if(s.mim)ev.push(1);g.ev.push(ev);
   present(g,s,false)}
 // a sound made by a player this machine moves
 function playerSound(g,p,n,r,v){const s={x:p.x,y:p.y,r,n,src:p.seat,v};
@@ -415,8 +438,8 @@ function moveCircle(m,o,dx,dy,r){const tryAt=(x,y)=>!(solidAt(m,x-r,y-r)||solidA
   if(tryAt(o.x+dx,o.y))o.x+=dx;if(tryAt(o.x,o.y+dy))o.y+=dy}
 // runs only on the machine that owns this player (its own browser, or the host for CPU bots)
 function stepPlayer(g,p,dt){
-  if(p.clapCd>0)p.clapCd-=dt;
-  if(p.st!=='ok'){p.mv='still';return}
+  if(p.clapCd>0)p.clapCd-=dt;if(p.brCd>0)p.brCd-=dt;
+  if(p.st!=='ok'){p.mv='still';p.held=0;return}
   const I=p.in;let mx=I.mx,my=I.my;const l=hyp(mx,my);if(l>1){mx/=l;my/=l}
   const mode=l<.05?'still':I.mode;p.mv=mode;const M=T.mv[mode];
   if(l>.05){moveCircle(g.m,p,mx*M.spd*dt,my*M.spd*dt,PR);if(I.ax==null&&I.yaw==null)p.a=Math.atan2(my,mx)}
@@ -424,7 +447,18 @@ function stepPlayer(g,p,dt){
   if(I.ax!=null)p.a=Math.atan2(I.ay-p.y,I.ax-p.x);
   if(mode!=='still'){p.stepAcc+=dt;if(p.stepAcc>=M.every){p.stepAcc=0;const grate=g.m.grid[Math.floor(p.y)*g.m.W+Math.floor(p.x)]===3;
       playerSound(g,p,grate?'pipe':'step',M.r*(grate?T.grate:1),mode==='sneak'?.25:mode==='walk'?.55:.9)}}
-  else p.stepAcc=Math.min(p.stepAcc,T.mv.walk.every*.6)}
+  else p.stepAcc=Math.min(p.stepAcc,T.mv.walk.every*.6);
+  breathe(g,p,dt,mode)}
+// Your breathing is a real sound, tiny, only heard from right beside you. Hold it (C) and it stops,
+// but after a few seconds your heart starts to pound loud enough to hear, and letting go is a gasp.
+function nearMon(g,p){let d=99;for(const mo of g.mons)d=Math.min(d,hyp(mo.x-p.x,mo.y-p.y));return d}
+function breathe(g,p,dt,mode){const B=T.breath,I=p.in;
+  if(p.held>0){const k=clamp((p.held-B.heart0)/(B.max-B.heart0),0,1);
+    if(!I.hold||mode==='run'||p.held>=B.max){const over=p.held-B.heart0;if(over>0)playerSound(g,p,'heldgasp',B.gasp0+over*B.gaspK*(p.held>=B.max?1.15:1),clamp(.3+over*.09,.3,.85));else playerSound(g,p,'breath',B.nervous,.2);p.held=0;p.brCd=over>0?B.cd:.4;p.brT=over>0?1.1:2;return}
+    p.held+=dt;if(p.held>B.heart0){p.hbT-=dt;if(p.hbT<=0){p.hbT=lerp(.95,.42,k);playerSound(g,p,'hbeat',lerp(.8,1.9,k),.3+.45*k)}}return}
+  if(I.hold&&mode!=='run'&&p.brCd<=0){p.held=.001;p.hbT=.5;return}
+  if(mode!=='still'&&mode!=='sneak'){p.brT=Math.max(p.brT,.8);return}
+  p.brT-=dt;if(p.brT<=0){const nv=nearMon(g,p)<4.5||p.brCd>0;p.brT=(nv?2.1:B.every)+Math.random()*1.2;playerSound(g,p,'breath',nv?B.nervous:B.r,nv?.2:.11)}}
 function doClap(g,p){if(p.st!=='ok'||p.clapCd>0)return false;p.clapCd=T.clapCd;playerSound(g,p,'clap',T.clapR,1);return true}
 // throw: guests ask the host, the host flies it
 function wantThrow(g,p,tx,ty){if(p.st!=='ok')return;const k=p.sel==='bottle'&&p.bottles>0?'bottle':p.rocks>0?'rock':p.bottles>0?'bottle':null;if(!k)return;
@@ -468,23 +502,52 @@ function monHear(g,mo,s){if(mo.st==='feed')return;const d=hyp(s.x-mo.x,s.y-mo.y)
   const pri=s.r/(d+2);if(mo.tAge<2.5&&pri<mo.tPri*.6)return;
   const hunt=d<T.mon.huntNear||s.r>=T.mon.huntLoud;const was=mo.st;
   const path=findPath(g.m,mo.x,mo.y,s.x,s.y);if(!path)return;
-  mo.path=path;mo.tx=s.x;mo.ty=s.y;mo.tPri=pri;mo.tAge=0;mo.st=hunt?'hunt':'go';
+  mo.path=path;mo.tx=s.x;mo.ty=s.y;mo.tPri=pri;mo.tAge=0;mo.st=hunt?'hunt':'go';mo.pass=0;mo.tVoice=s.n==='voice';
+  if(s.src>=0&&s.src<4&&(s.n==='clap'||s.n==='step'))mo.mem={n:s.n,src:s.src,t:g.t};
   if(hunt&&was!=='hunt')hostSound(g,{x:mo.x,y:mo.y,r:7,n:'hunt',src:4+mo.i,v:.9});
   else if(!hunt&&(was==='wander'||was==='listen')&&mo.R()<.5)hostSound(g,{x:mo.x,y:mo.y,r:4,n:'growl',src:4+mo.i,v:.6})}
-function stepMon(g,mo,dt){const S=SECTORS[g.sec],m=g.m;mo.tAge+=dt;
+// The pale one: deaf, but it sees every ring of light that has a clear line to it, and anyone standing lit inside one.
+function seeLight(g,mo,s){if(mo.st==='feed')return;const m=g.m,d=hyp(s.x-mo.x,s.y-mo.y);
+  if(d>s.r*T.seer.rangeK+T.seer.range||!los(m,mo.x,mo.y,s.x,s.y))return;
+  let tgt=null,bd=T.seer.lit;for(const p of g.ps){if(p.st!=='ok')continue;const dp=hyp(p.x-s.x,p.y-s.y),dm=hyp(p.x-mo.x,p.y-mo.y);
+    if(dp<=s.r&&dm<bd&&(dp<.5||los(m,s.x,s.y,p.x,p.y))&&los(m,mo.x,mo.y,p.x,p.y)){bd=dm;tgt=p}}
+  const tx=tgt?tgt.x:s.x,ty=tgt?tgt.y:s.y,pri=(tgt?20:s.r)/(hyp(tx-mo.x,ty-mo.y)+2);if(mo.tAge<2.5&&pri<mo.tPri*.6)return;
+  const path=findPath(m,mo.x,mo.y,tx,ty);if(!path)return;const was=mo.st;
+  mo.path=path;mo.tx=tx;mo.ty=ty;mo.tPri=pri;mo.tAge=0;mo.st=tgt?'hunt':'go';mo.tVoice=false;
+  if(tgt&&was!=='hunt')hostSound(g,{x:mo.x,y:mo.y,r:7,n:'hunt',src:4+mo.i,v:.9})}
+const segD=(px,py,ax,ay,bx,by)=>{const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy,t=l?clamp(((px-ax)*dx+(py-ay)*dy)/l,0,1):0;return hyp(px-ax-dx*t,py-ay-dy*t)};
+// a close call: a route that brushes past someone keeping still, near enough to hear it breathe, never close enough to catch them
+function passPath(g,mo){const m=g.m;
+  for(const p of g.ps){if(p.st!=='ok'||(p.mv!=='still'&&p.mv!=='sneak')||inCage(m,p.x,p.y))continue;const dx=p.x-mo.x,dy=p.y-mo.y,d=hyp(dx,dy);if(d<3.5||d>13)continue;const ux=dx/d,uy=dy/d;
+    for(const side of [mo.R()<.5?1:-1,0])for(const off of [1.25,1.5])for(const ext of [3.5,5.5]){const sd=side||-1,tx=p.x+ux*ext-uy*sd*off,ty=p.y+uy*ext+ux*sd*off;if(solidAt(m,tx,ty))continue;
+      const path=findPath(m,mo.x,mo.y,tx,ty);if(!path||!path.length||path.length>36)continue;let mn=99,ax=mo.x,ay=mo.y;for(const n of path){mn=Math.min(mn,segD(p.x,p.y,ax,ay,n[0],n[1]));ax=n[0];ay=n[1]}
+      if(mn>=T.pass.min&&mn<=T.pass.max)return path}}
+  return null}
+// a fake: something it heard from you, played back from where it stands and waits
+function mimicTry(g,mo){if(g.sec<1||mo.kind==='eye'||!mo.mem||g.t-mo.mem.t>T.mimic.mem)return false;
+  let nd=99,seen=false;for(const p of g.ps)if(p.st==='ok'){const d=hyp(p.x-mo.x,p.y-mo.y);if(d<nd)nd=d;if(los(g.m,mo.x,mo.y,p.x,p.y)&&d<12)seen=true}
+  if(nd<T.mimic.min||nd>T.mimic.max||seen)return false;
+  const M=mo.mem,src=M.src,base={x:mo.x,y:mo.y,src,mim:1};
+  if(M.n==='clap')mo.mq=[{t:.05,s:{...base,n:'clap',r:T.clapR*.85,v:1}},{t:.55,s:{...base,n:'clap',r:T.clapR*.85,v:1}}];
+  else{mo.mq=[];for(let k=0;k<5;k++)mo.mq.push({t:k?T.mv.walk.every:.05,s:{...base,n:'step',r:T.mv.walk.r,v:.55}})}
+  mo.st='listen';mo.stT=T.mimic.wait;mo.path=[];mo.tAge=0;mo.tPri=0;mo.mimCd=T.mimic.cd+mo.R()*40;return true}
+function stepMon(g,mo,dt){const S=SECTORS[g.sec],m=g.m;mo.tAge+=dt;mo.mimCd-=dt;mo.passCd-=dt;
+  if(mo.mq.length){if(mo.st!=='listen')mo.mq.length=0;else{mo.stT=Math.max(mo.stT,1.5);mo.mq[0].t-=dt;if(mo.mq[0].t<=0){const q=mo.mq.shift();hostSound(g,q.s)}}}
   const agS=1+.04*g.agit;let spd=0;
   if(mo.st==='feed'){mo.stT-=dt;if(mo.stT<=0){mo.st='listen';mo.stT=T.mon.guard;mo.path=[];hostSound(g,{x:mo.x,y:mo.y,r:8,n:'click',src:4+mo.i,v:.7})}}
   else if(mo.st==='listen'){mo.stT-=dt;if(mo.stT<=0){mo.st='wander';mo.path=[]}}
-  else{spd=(mo.st==='hunt'?T.mon.hunt:mo.st==='go'?T.mon.go:T.mon.wander)*S.spd*agS;
-    if(!mo.path.length){if(mo.st==='wander'){const r=m.rooms[mo.R.int(0,m.rooms.length-1)];mo.path=findPath(m,mo.x,mo.y,r.x+mo.R()*r.w,r.y+mo.R()*r.h)||[]}
-      else{mo.st='listen';mo.stT=T.mon.listen;hostSound(g,{x:mo.x,y:mo.y,r:8,n:'click',src:4+mo.i,v:.7})}}
+  else if(mo.st==='wander'&&mo.mimCd<=0&&!mo.pass&&mimicTry(g,mo)){}
+  else{spd=(mo.st==='hunt'?T.mon.hunt:mo.st==='go'?T.mon.go:T.mon.wander)*S.spd*agS*(mo.kind==='eye'&&mo.st==='wander'?.8:1)*(mo.pass&&mo.st==='wander'?.7:1);
+    if(!mo.path.length){mo.pass=0;if(mo.st==='wander'){const pp=mo.kind!=='eye'&&mo.passCd<=0?passPath(g,mo):null;
+        if(pp){mo.path=pp;mo.pass=1;mo.passCd=T.pass.cd+mo.R()*40}else{const r=m.rooms[mo.R.int(0,m.rooms.length-1)];mo.path=findPath(m,mo.x,mo.y,r.x+mo.R()*r.w,r.y+mo.R()*r.h)||[];if(mo.passCd<=0)mo.passCd=8}}
+      else{mo.st='listen';mo.stT=mo.kind==='eye'?T.seer.look:mo.tVoice?4.6:T.mon.listen;hostSound(g,{x:mo.x,y:mo.y,r:mo.kind==='eye'?5:8,n:'click',src:4+mo.i,v:.7})}}
     let left=spd*dt;while(left>0&&mo.path.length){const n=mo.path[0];const dx=n[0]-mo.x,dy=n[1]-mo.y,d=hyp(dx,dy);mo.face=Math.atan2(dy,dx);
       if(d<=left){mo.x=n[0];mo.y=n[1];mo.path.shift();left-=d}else{mo.x+=dx/d*left;mo.y+=dy/d*left;left=0}}}
   mo.spd=spd;
   // its own footsteps: soft while it wanders, heavy when it runs at something
-  if(spd>0){mo.stepT-=dt;if(mo.stepT<=0){mo.stepT=mo.st==='hunt'?.36:mo.st==='go'?.5:.75;hostSound(g,{x:mo.x,y:mo.y,r:mo.st==='hunt'?6:mo.st==='go'?4.5:2.6,n:'mstep',src:4+mo.i,v:mo.st==='wander'?.45:.85})}}
-  // it clicks now and then, which shows the room around it
-  if(mo.st==='wander'){mo.clickT-=dt;if(mo.clickT<=0){mo.clickT=7+mo.R()*6;hostSound(g,{x:mo.x,y:mo.y,r:8,n:'click',src:4+mo.i,v:.6})}}
+  if(spd>0){mo.stepT-=dt;if(mo.stepT<=0){mo.stepT=mo.st==='hunt'?.36:mo.st==='go'?.5:mo.pass?1:.75;hostSound(g,{x:mo.x,y:mo.y,r:mo.pass&&mo.st==='wander'?1.2:mo.st==='hunt'?6:mo.st==='go'?4.5:2.6,n:'mstep',src:4+mo.i,v:mo.pass?.3:mo.st==='wander'?.45:.85})}}
+  // it clicks now and then, which shows the room around it (never while it slips past somebody)
+  if(mo.st==='wander'&&!mo.pass){mo.clickT-=dt;if(mo.clickT<=0){mo.clickT=7+mo.R()*6;hostSound(g,{x:mo.x,y:mo.y,r:8,n:'click',src:4+mo.i,v:.6})}}
   for(const p of g.ps)if(p.st==='ok'&&hyp(p.x-mo.x,p.y-mo.y)<T.mon.catchR){downPlayer(g,p,mo);mo.st='feed';mo.stT=T.mon.feed;mo.path=[];break}}
 
 // ═══════════════════════════════ HOST TICK ═══════════════════════════════
@@ -524,7 +587,9 @@ function present(g,s,own){if(!V||g!==G||document.hidden)return;const me=viewer(g
   const mine=s.src===me.seat;const hearR=s.r*1.6+2;if(!mine&&d>hearR)return;
   // play it
   const vol=(s.v==null?1:s.v)*(mine?1:Math.pow(clamp(1-d/hearR,0,1),.8)*.95+.05);const pan=clamp((s.x-me.x)/12,-.85,.85);
-  const rate=s.n==='mstep'?.95+Math.random()*.1:s.n==='step'?.94+Math.random()*.12:1;const occl=!mine&&d>1.5&&!los(g.m,me.x,me.y,s.x,s.y),fx={occl,wet:mine?.16:clamp(.18+d/40,.18,.5)+(occl?.15:0)};snd(s.n,vol*(occl?.8:1),pan,rate,mine?null:{x:s.x,y:s.y},fx);
+  let rate=s.n==='mstep'?.95+Math.random()*.1:s.n==='step'?.94+Math.random()*.12:s.n==='breath'?.8+Math.random()*.08:s.n==='heldgasp'?.9+Math.random()*.06:s.n==='hbeat'?.9:1;
+  if(s.mim)rate*=.87;   // the tell: its copy is a little low
+  const occl=!mine&&d>1.5&&!los(g.m,me.x,me.y,s.x,s.y),fx={occl,wet:mine?.16:clamp(.18+d/40,.18,.5)+(occl?.15:0)};snd(s.n,vol*(occl?.8:1),pan,rate,mine?null:{x:s.x,y:s.y},fx);
   // on all fours its feet land in pairs
   if(s.n==='mstep'&&s.r>=6){const v2=vol*.65,r2=rate*1.06,ps={x:s.x,y:s.y};setTimeout(()=>{if(G===g)snd('mstep',v2*(fx.occl?.8:1),pan,r2,ps,fx)},95)}
   if(s.src>=4&&d<8)V.shake=Math.max(V.shake,(s.n==='mstep'?.18:.5)*(1-d/8)*(RMO?.25:1));
@@ -544,7 +609,7 @@ function addWave(g,s){const m=g.m,W=m.W,R=s.r,n=Math.round(clamp(R*(THREE?26:22)
   faces.sort((a,b)=>a[0]-b[0]);
   // things the ring passes over
   const ents=[];const me=viewer(g);
-  for(const mo of g.mons){const d=hyp(mo.x-s.x,mo.y-s.y);if(d<=R&&(d<.5||los(m,s.x,s.y,mo.x,mo.y)))ents.push([d,'m',mo.i])}
+  for(const mo of g.mons){const d=hyp(mo.x-s.x,mo.y-s.y);if(s.mim&&d<1.2)continue;if(d<=R&&(d<.5||los(m,s.x,s.y,mo.x,mo.y)))ents.push([d,'m',mo.i])}
   for(const p of g.ps){if(p===me)continue;const d=hyp(p.x-s.x,p.y-s.y);if(p.st!=='dead'&&p.st!=='out'&&d<=R&&(d<.5||los(m,s.x,s.y,p.x,p.y)))ents.push([d,'p',p.seat])}
   for(const it of g.items){const d=hyp(it.x-s.x,it.y-s.y);if(d<=R&&los(m,s.x,s.y,it.x,it.y))ents.push([d,'i',it.id])}
   if(THREE)corpses(m).forEach((cp,i)=>{const d=hyp(cp.x-s.x,cp.y-s.y);if(d<=R&&los(m,s.x,s.y,cp.x,cp.y))ents.push([d,'c',i])});
@@ -573,9 +638,8 @@ function viewStep(g,dt){V.clock+=dt;const c=V.clock;V.shake=Math.max(0,V.shake-d
       if(hyp(fx-me.x,fy-me.y)<.95){const q=(y*W+x)*4+s;V.FM[q]=Math.max(V.FM[q],c-6);V.fdata[q*4+3]=V.FM[q];V.fdirty=true}}}}
   // heartbeat: the closer it is, the faster
   let nd=99,nm=null;if(me&&me.st==='ok'&&!g.ended)for(const mo of g.mons){const d=hyp(mo.x-me.x,mo.y-me.y);if(d<nd){nd=d;nm=mo}}
-  if(nm&&nd<7&&nm.st!=='hunt'){V.breathT=(V.breathT==null?1.2:V.breathT)-dt;if(V.breathT<=0){V.breathT=3+Math.random()*2.8;
-    const n=nm.st==='listen'&&Math.random()<.6?(Math.random()<.5?'sniff':'inhale'):'mbreath';snd(n,lerp(.75,.2,clamp((nd-1)/6,0,1)),0,.9+Math.random()*.12,{x:nm.x,y:nm.y},{wet:.14,occl:!los(g.m,me.x,me.y,nm.x,nm.y)})}}
-  if(nm&&nd<4.5&&me.mv==='still'){V.myBreathT=(V.myBreathT==null?1.8:V.myBreathT)-dt;if(V.myBreathT<=0){V.myBreathT=2.4+Math.random()*1.4;snd('gasp',.16,0,.82+Math.random()*.08,null,{wet:.04})}}
+  if(nm&&nd<7&&nm.st!=='hunt'){V.breathT=(V.breathT==null?1.2:V.breathT)-dt;if(nd<2.6)V.breathT=Math.min(V.breathT,2.2);if(V.breathT<=0){V.breathT=nd<2.6?1.5+Math.random()*.9:3+Math.random()*2.8;const eye=nm.kind==='eye';
+    const n=eye?'inhale':nm.st==='listen'&&Math.random()<.6?(Math.random()<.5?'sniff':'inhale'):'mbreath';snd(n,lerp(nd<2.6?.95:.75,.2,clamp((nd-1)/6,0,1)),0,eye?.68+Math.random()*.06:.9+Math.random()*.12,{x:nm.x,y:nm.y},{wet:nd<2.6?.06:.14,occl:!los(g.m,me.x,me.y,nm.x,nm.y)})}}
   if(G&&g===G&&!g.ended&&me){V.ambT=(V.ambT==null?12+Math.random()*10:V.ambT)-dt;if(V.ambT<=0){V.ambT=20+Math.random()*26;
     const AMB=['amb_groan','amb_creak','amb_knock','amb_scrape','amb_moan','amb_impact','amb_groan','amb_knock','amb_creak','amb_whisper'],n=AMB[Math.random()*AMB.length|0];
     const a=Math.random()*Math.PI*2,d=n==='amb_whisper'?2.5+Math.random()*2:12+Math.random()*14;snd(n,n==='amb_whisper'?.3:.34+Math.random()*.26,clamp(Math.cos(a),-.8,.8),.9+Math.random()*.18,{x:me.x+Math.cos(a)*d,y:me.y+Math.sin(a)*d},{wet:n==='amb_whisper'?.08:.6})}}
@@ -626,7 +690,7 @@ function render2d(){cx.setTransform(DPR,0,0,DPR,0,0);cx.fillStyle='#000';cx.fill
     if(!e)continue;const a=e.k*Math.exp(-(c-e.t)/1.3);if(a<.03)continue;drawPlayer(p,X(p.x),Y(p.y),Math.min(1,a),S)}
   // the Listener (only when a sound shows it)
   for(const mo of g.mons){const e=V.ent.get('m'+mo.i);if(!e)continue;const a=e.k*Math.exp(-(c-e.t)/1.2);if(a<.03)continue;if(mo.seenT!==e.t){mo.seenT=e.t;mo.sx=mo.x;mo.sy=mo.y;mo.sf=mo.face}
-    drawMon({face:mo.sf},X(mo.sx),Y(mo.sy),Math.min(1,a),S,c)}
+    drawMon({face:mo.sf,kind:mo.kind},X(mo.sx),Y(mo.sy),Math.min(1,a),S,c)}
   // you
   const self=g.ps.find(p=>p.local);if(self&&self===me)drawPlayer(self,X(self.x),Y(self.y),1,S,true);
   // aim line
@@ -649,15 +713,15 @@ function drawPlayer(p,x,y,a,S,self){const col=PCOL[p.seat%4];cx.strokeStyle=hexA
   cx.beginPath();cx.arc(x,y,PR*S,0,7);cx.stroke();cx.beginPath();cx.moveTo(x+Math.cos(p.a)*PR*S,y+Math.sin(p.a)*PR*S);cx.lineTo(x+Math.cos(p.a)*(PR+.22)*S,y+Math.sin(p.a)*(PR+.22)*S);cx.stroke();
   if(p.fuse){cx.fillStyle=hexA(LCOL,a);cx.fillRect(x-2,y-2,4,4)}
   if(!self){cx.fillStyle=hexA(col,a*.75);cx.font='11px IBM Plex Mono';cx.textAlign='center';cx.fillText(p.name,x,y-PR*S-7)}}
-function drawMon(mo,x,y,a,S,c){const r=.48*S;cx.strokeStyle=hexA(MCOL,a);cx.lineWidth=1.8;cx.beginPath();
+function drawMon(mo,x,y,a,S,c){const r=.48*S,MC=mo.kind==='eye'?ECOL:MCOL;cx.strokeStyle=hexA(MC,a);cx.lineWidth=1.8;cx.beginPath();
   const n=13;for(let i=0;i<=n;i++){const ang=mo.face+i/n*Math.PI*2;const rr=r*(i%2?.62:1)*(1+.06*Math.sin(c*9+i));const px=x+Math.cos(ang)*rr*(i===0||i===n?1.35:1),py=y+Math.sin(ang)*rr;if(i)cx.lineTo(px,py);else cx.moveTo(px,py)}cx.stroke();
-  cx.fillStyle=hexA(MCOL,a*.14);cx.fill()}
+  cx.fillStyle=hexA(MC,a*.14);cx.fill()}
 
 // ═══════════════════════════════ INPUT ═══════════════════════════════
 const KEYS={};const MOUSE={x:0,y:0,wx:0,wy:0,in:false};
 function keyName(e){const c=e.code||'';if(/^Key[A-Z]$/.test(c))return c.slice(3).toLowerCase();if(c==='Space')return ' ';if(c==='ShiftLeft'||c==='ShiftRight')return 'shift';return (e.key||'').toLowerCase()}
 let UTAP=0;
-addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;const k=keyName(e);KEYS[k]=true;if(k==='e'&&!e.repeat)UTAP=1;
+addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;const k=keyName(e);KEYS[k]=true;if(k==='e'&&!e.repeat&&!noteKey())UTAP=1;
   if(k==='escape'){if(now()-(LOOK.unlockT||0)<500)return;if(G&&!G.ended){if(SCR==='s-pause')resumeGame();else if(!SCR)pauseGame()}return}
   if(k==='m'){SET.sound=!SET.sound;saveSet();auVol();syncSound();toast('Sound '+(SET.sound?'on':'off'))}
   if(!G||SCR)return;const me=G.ps.find(p=>p.local);if(!me)return;
@@ -688,17 +752,18 @@ addEventListener('pointermove',e=>{if(e.pointerId!==LOOK.tid)return;lookBy((e.cl
 addEventListener('pointerup',e=>{if(e.pointerId===LOOK.tid)LOOK.tid=null});addEventListener('pointercancel',e=>{if(e.pointerId===LOOK.tid)LOOK.tid=null});
 addEventListener('pointermove',e=>{if(e.pointerId!==STICK.id)return;let dx=e.clientX-STICK.ox,dy=e.clientY-STICK.oy;const l=hyp(dx,dy),mx=60;if(l>mx){dx*=mx/l;dy*=mx/l}STICK.x=dx/mx;STICK.y=dy/mx});
 const endStick=e=>{if(e.pointerId===STICK.id){STICK.id=null;STICK.x=STICK.y=0}};addEventListener('pointerup',endStick);addEventListener('pointercancel',endStick);
-let TUSE=0;
+let TUSE=0,THOLD=0;
 $('t-clap').addEventListener('pointerdown',e=>{e.stopPropagation();const me=G&&G.ps.find(p=>p.local);if(me)doClap(G,me)});
 $('t-throw').addEventListener('pointerdown',e=>{e.stopPropagation();const me=G&&G.ps.find(p=>p.local);if(!me)return;if(R3&&R3.ok){const t=lookTarget(me);wantThrow(G,me,t[0],t[1])}else wantThrow(G,me,me.x+Math.cos(me.a)*8,me.y+Math.sin(me.a)*8)});
-$('t-use').addEventListener('pointerdown',e=>{e.stopPropagation();TUSE=1;UTAP=1});$('t-use').addEventListener('pointerup',()=>TUSE=0);$('t-use').addEventListener('pointerleave',()=>TUSE=0);
+$('t-use').addEventListener('pointerdown',e=>{e.stopPropagation();if(noteKey())return;TUSE=1;UTAP=1});$('t-use').addEventListener('pointerup',()=>TUSE=0);$('t-use').addEventListener('pointerleave',()=>TUSE=0);
+{const h=$('t-hold'),up=()=>THOLD=0;h.addEventListener('pointerdown',e=>{e.stopPropagation();THOLD=1});h.addEventListener('pointerup',up);h.addEventListener('pointerleave',up);h.addEventListener('pointercancel',up)}
 $('t-swap').addEventListener('pointerdown',e=>{e.stopPropagation();const me=G&&G.ps.find(p=>p.local);if(me){me.sel=me.sel==='rock'?'bottle':'rock';hudDirty=true}});
 function readInput(me,dt){const I=me.in,fp=!!(R3&&R3.ok);let mx=0,my=0;
   if(KEYS.a||(!fp&&KEYS.arrowleft))mx--;if(KEYS.d||(!fp&&KEYS.arrowright))mx++;if(KEYS.w||KEYS.arrowup)my--;if(KEYS.s||KEYS.arrowdown)my++;
   if(fp){const turn=(KEYS.arrowright?1:0)-(KEYS.arrowleft?1:0);if(turn)LOOK.yaw+=turn*2.4*(dt||.016)*SENSM[SET.mouse].k}
   let mode=KEYS.shift?'sneak':KEYS[' ']?'run':'walk';
   if(STICK.id!=null){const l=hyp(STICK.x,STICK.y);if(l>.12){mx=STICK.x/l;my=STICK.y/l;mode=l<.55?'sneak':l<.93?'walk':'run'}}
-  const l=hyp(mx,my);if(l>0){mx/=l;my/=l}I.mx=mx;I.my=my;I.mode=mode;I.u=(KEYS.e||TUSE||UTAP)?1:0;
+  const l=hyp(mx,my);if(l>0){mx/=l;my/=l}I.mx=mx;I.my=my;I.mode=mode;I.u=(KEYS.e||TUSE||UTAP)?1:0;I.hold=(KEYS.c||THOLD)?1:0;
   if(R3&&R3.ok){// first person: the stick and WASD are relative to where you look
     const fx=Math.cos(LOOK.yaw),fy=Math.sin(LOOK.yaw);const f=-my,st=mx;I.mx=fx*f-fy*st;I.my=fy*f+fx*st;I.yaw=LOOK.yaw;I.ax=null;I.ay=null;return}
   if(MOUSE.in&&!TOUCHUI){mouseWorld();I.ax=MOUSE.wx;I.ay=MOUSE.wy}else{I.ax=null;I.ay=null}}
@@ -714,16 +779,44 @@ function hud(g){const me=g.ps.find(p=>p.local);if(!me)return;const S=SECTORS[g.s
     const it=g.items.filter(i=>hyp(i.x-me.x,i.y-me.y)<T.useR&&V.itMem.has(i.id)).sort((a,b)=>hyp(a.x-me.x,a.y-me.y)-hyp(b.x-me.x,b.y-me.y))[0];const pd=hyp(g.m.panel.x-me.x,g.m.panel.y-me.y)<T.useR+.4;const key=TOUCHUI?'USE':'E';
     if(nearDown)pr='Hold '+key+' to pick up '+nearDown.name;
     else if(it)pr=key+'  pick up the '+it.k;
-    else if(pd&&!L.armed)pr=me.fuse&&L.filled<L.need?key+'  plug in the fuse':L.filled>=L.need?key+'  pull the lever (loud!)':'Panel: '+L.filled+' / '+L.need+' fuses';}
+    else if(pd&&!L.armed)pr=me.fuse&&L.filled<L.need?key+'  plug in the fuse':L.filled>=L.need?key+'  pull the lever (loud!)':'Panel: '+L.filled+' / '+L.need+' fuses';
+    else if(!NOTE.open&&noteNear(g,me)>=0)pr=key+'  read what they wrote';}
   else if(me.st==='down')pr='You are down. Your friends have '+Math.ceil(me.bleed)+' s to reach you.';
   else if(me.st==='out')pr='You made it to the lift.';else if(me.st==='dead')pr='You bled out. Watching your team'+(g.ps.length>2?' (Tab to switch)':'')+'.';
-  $('h-prompt').textContent=pr;
+  noteTick(g,me);$('h-prompt').textContent=pr;
   $('h-inv').innerHTML='<div class="'+(me.sel==='rock'?'on':'off')+'">ROCKS '+me.rocks+'</div><div class="'+(me.sel==='bottle'?'on':'off')+'">BOTTLES '+me.bottles+'</div>'+(me.fuse?'<div class="fz">FUSE</div>':'');
   const big=$('h-big'),stall=MODE==='guest'&&!g.ended&&now()-LAST_SNAP>2500;
   if(g.phase==='intro'||stall){big.classList.remove('off');const h=stall?'Waiting for the host':esc(S.name);if(big.innerHTML!==h)big.innerHTML=h}else big.classList.add('off');
   // watching a friend after you are out of it
   const vw=viewer(g),wl=$('h-watch');wl.textContent=vw&&vw!==me&&!g.ended?'WATCHING '+vw.name.toUpperCase():'';}
 $('h-watch').addEventListener('pointerdown',()=>{SPECT++;hudDirty=true});
+
+// ═══════════════════════════════ WHAT THE DEAD WROTE ═══════════════════════════════
+// One scrap on each body, by sector and body. Read with E next to a body you have seen.
+const NOTES=[
+ ["If you are reading this you got the same call I did. Do not shout for help down here. It answers."],
+ ["It has no eyes. I stood a metre from it for a whole minute and it never found me. Then I breathed out.",
+  "Marco clapped twice from the tank room. Our signal. I nearly went. Marco has been lying next to me since Tuesday.",
+  "The grating rings like a bell. Walk on the concrete. Whatever you do, do not run on the grating."],
+ ["Hold your breath when it gets close. Not too long. Your heart gets loud, and it hears that too.",
+  "Count the claps. If one comes back a little low, it is not your friend. Clap back and look: if nobody is standing there, go the other way.",
+  "Whoever moved Pete, put him back. He was by the door when I sat down. Now he is by me.",
+  "It does not eat us all at once. It keeps us. I think it wants us to keep calling for each other."],
+ ["There is a second one below the sump. It is not deaf. It is the opposite.",
+  "The pale one does not hear a thing. It watches for anything that lights up. Even the drips. Do not stand by the drips.",
+  "Keep a wall between you and the pale one. It cannot see around corners. Talk all you like behind a wall.",
+  "They pulled the lever at four and the cage went up empty. If you hear it ticking, run for it and do not look back."]];
+const NOTE={open:false,i:-1};
+// the body next to you whose note you can read (only one you have seen in the last minute)
+function noteNear(g,me){if(!R3||!R3.ok||!V||!me||me.st!=='ok')return -1;const cps=corpses(g.m);let bi=-1,bd=1.4;
+  cps.forEach((cp,i)=>{const t=V.cMem.get(i);if(t==null||V.clock-t>60)return;const d=hyp(cp.x-me.x,cp.y-me.y);if(d<bd){bd=d;bi=i}});return bi}
+function hasUse(g,me){const L=g.lift;return g.ps.some(q=>q!==me&&q.st==='down'&&hyp(q.x-me.x,q.y-me.y)<T.reviveR)||g.items.some(i=>hyp(i.x-me.x,i.y-me.y)<T.useR&&V&&V.itMem.has(i.id))||
+  (hyp(g.m.panel.x-me.x,g.m.panel.y-me.y)<T.useR+.4&&!L.armed&&(me.fuse||L.filled>=L.need))}
+function noteOpen(g,i){const set=NOTES[g.sec]||NOTES[0],tx=set[i%set.length];$('note-tx').textContent=tx;NOTE.open=true;NOTE.i=i;const el=$('note');el.style.setProperty('--rot',((i*37%7)-3)*.6+'deg');el.classList.remove('shut');snd('ui',.22,0,.7,null,{wet:.3});hudDirty=true}
+function noteClose(){if(!NOTE.open)return;NOTE.open=false;NOTE.i=-1;$('note').classList.add('shut');hudDirty=true}
+// E (or USE): read a note when nothing else is in reach; again to put it down
+function noteKey(){if(NOTE.open){noteClose();return true}if(!G||SCR||G.ended)return false;const me=G.ps.find(p=>p.local);if(!me||hasUse(G,me))return false;const i=noteNear(G,me);if(i<0)return false;noteOpen(G,i);return true}
+function noteTick(g,me){if(!NOTE.open)return;const cp=corpses(g.m)[NOTE.i];if(!G||g.ended||SCR||!me||me.st!=='ok'||!cp||hyp(cp.x-me.x,cp.y-me.y)>2)noteClose()}
 
 // ═══════════════════════════════ SCREENS ═══════════════════════════════
 let SCR='s-title',MODE='menu',G=null,DEMO=null,PAUSED=false;
@@ -735,18 +828,18 @@ function secCards(el,sel,pick,un){el.innerHTML=SECTORS.map((s,i)=>{const lock=i>
   if(pick)el.querySelectorAll('.sec').forEach(d=>d.onclick=()=>{const i=+d.dataset.i;if(i<un){uiSnd();pick(i)}})}
 function openSectors(){SEL=Math.min(SEL,PROG.un-1);secCards($('ss-secs'),SEL,i=>{SEL=i;openSectors()},PROG.un);show('s-sectors')}
 function startSolo(sec){netClose();MODE='solo';SEL=sec;beginGame(makeGame(sec,(Math.random()*1e9)|0,[{seat:0,name:myName()||'You',cid:MY_CID,local:true}],'host'))}
-function beginGame(g){G=g;DEMO=null;V=makeView(g);CAM.init=false;LOOK.pitch=-.05;{const me=g.ps.find(p=>p.local),c=g.m.rooms[g.m.liftRoom];if(me)LOOK.yaw=Math.atan2(c.cy-me.y,c.cx-me.x)}if(R3){R3.specYaw=null;R3.monSeen=null;R3.scareT=null;R3.finT=null;R3.down=0;R3.hit=0;R3.fade=0;R3.flights.length=0}PAUSED=false;g.phase='intro';g.introT=3;show(null);hudDirty=true;auWake();checkRotate();
+function beginGame(g){noteClose();G=g;DEMO=null;V=makeView(g);CAM.init=false;LOOK.pitch=-.05;{const me=g.ps.find(p=>p.local),c=g.m.rooms[g.m.liftRoom];if(me)LOOK.yaw=Math.atan2(c.cy-me.y,c.cx-me.x)}if(R3){R3.specYaw=null;R3.monSeen=null;R3.scareT=null;R3.finT=null;R3.down=0;R3.hit=0;R3.fade=0;R3.flights.length=0}PAUSED=false;g.phase='intro';g.introT=3;show(null);hudDirty=true;auWake();checkRotate();
   // the first thing you hear: your own breath, which shows the room you start in
   setTimeout(()=>{if(G===g)snd('heart',.7,0,.85,null,{wet:0})},250);setTimeout(()=>{if(G===g)snd('heart',.5,0,.85,null,{wet:0})},1100);
   setTimeout(()=>{if(G===g){const me=g.ps.find(p=>p.local);if(me&&g.role!=='guest')hostSound(g,{x:me.x,y:me.y,r:6,n:'gasp',src:me.seat,v:.5});else if(me)present(g,{x:me.x,y:me.y,r:6,n:'gasp',src:me.seat,v:.5},true)}},400)}
 function pauseGame(){if(!G)return;PAUSED=MODE==='solo';$('pa-note').textContent=PAUSED?'Everything is waiting.':'Online, it keeps moving.';show('s-pause')}
 function resumeGame(){PAUSED=false;show(null);requestLock()}
-function leaveGame(){const m=MODE;G=null;PAUSED=false;if(m==='host'){net.send({t:'lob'});openLobby();return}if(m==='guest'){netClose();MODE='menu';show('s-title');startDemo();return}MODE='menu';show('s-title');startDemo()}
+function leaveGame(){noteClose();const m=MODE;G=null;PAUSED=false;if(m==='host'){net.send({t:'lob'});openLobby();return}if(m==='guest'){netClose();MODE='menu';show('s-title');startDemo();return}MODE='menu';show('s-title');startDemo()}
 let LASTRES=null;
 function onGameEnd(res){LASTRES=res;const g=G;
   if(g&&MODE==='host'){for(let i=g.evN|0;i<g.ev.length;i++){const e=g.ev[i];if(e[0]!=='s')localEvent(g,e)}net.send(packSnap(g));g.evN=0;net.send({t:'end',res,sec:g.sec})}
   endShow(res,g?g.sec:SEL)}
-function endShow(res,sec){const g=G;if(g)try{hud(g)}catch(e){}if(g&&V&&R3&&R3.ok){V.endT=V.clock;setTimeout(()=>{if(G===g)showResult(res,sec)},res.why==='lift'?3300:1700)}else showResult(res,sec)}
+function endShow(res,sec){noteClose();const g=G;if(g)try{hud(g)}catch(e){}if(g&&V&&R3&&R3.ok){V.endT=V.clock;setTimeout(()=>{if(G===g)showResult(res,sec)},res.why==='lift'?3300:1700)}else showResult(res,sec)}
 function showResult(res,sec){LASTRES=res;LASTRES.sec=sec;const S=SECTORS[sec];
   if(res.win){if(!PROG.best[sec]||res.out>PROG.best[sec])PROG.best[sec]=res.out;PROG.un=Math.max(PROG.un,Math.min(SECTORS.length,sec+2));saveProg();try{window.GBSave&&GBSave.save&&GBSave.save()}catch(e){}
     try{const tot=Object.keys(PROG.best).length;if(window.GLITCHBOX&&GLITCHBOX.score)GLITCHBOX.score(tot)}catch(e){}}
@@ -991,7 +1084,7 @@ function buildWorld(g){disposeWorld();
     new THREE.LineBasicMaterial({color:0xe8e2d0,transparent:true,opacity:.3,depthWrite:false}));root.add(marker);
   R3.scene.add(root);
   R3.world={g,v:V,root,tex:[ftex,ftex2,gtex,ctex],cage,panel,marker,dust,corpses:cpm,items:new Map(),mons:[],ps:new Map()};
-  for(const mo of g.mons){const o=monsterModel(mo.i);root.add(o);R3.world.mons.push(o)}}
+  for(const mo of g.mons){const o=monsterModel(mo.i,mo.kind);root.add(o);R3.world.mons.push(o)}}
 
 // decorations: pipes along the walls, valves, junction boxes, dead lamps, chains, drains and barrels (all line drawings)
 function buildProps(g){const m=g.m,W=m.W,R=rng(g.seed*13+g.sec*101+5),P=[],F=[],BL=[],barrels=new Set();let bl=0;
@@ -1107,7 +1200,8 @@ function lineIn(M,parent,pts){const l=new THREE.Line(new THREE.BufferGeometry().
 function setModelOp(M,a){const k=M.userData.mats;M.visible=a>.008;k.fill.opacity=Math.min(.94,a*1.7);k.pts.uniforms.uA.value=a;k.line.opacity=a*.75;if(M.userData.glow)M.userData.glow.material.opacity=a*.32}
 
 // The Listener: too tall, starved, no eyes. A face full of holes, two huge ears, a jaw that hangs open, claws to its knees.
-function monsterModel(i){const M=newModel(MCOL,91+i*7,{size:.024}),u=M.userData;M.scale.setScalar(1.08);
+const ECOL='#cdd6e4';
+function monsterModel(i,kind){const eye=kind==='eye',M=newModel(eye?ECOL:MCOL,91+i*7,{size:.024}),u=M.userData;u.kind=kind||'ear';M.scale.setScalar(eye?1.2:1.08);
   const hips=new THREE.Group();hips.position.y=1.04;M.add(hips);u.hips=hips;
   part(M,hips,new THREE.SphereGeometry(.14,9,6).scale(1,.7,1.3),900,{ang:50});
   u.legs=[];for(const sz of [-1,1]){const th=limb(M,hips,.06,.04,.44,650);th.pivot.position.set(0,-.02,sz*.14);
@@ -1116,19 +1210,20 @@ function monsterModel(i){const M=newModel(MCOL,91+i*7,{size:.024}),u=M.userData;
     u.legs.push({th,sh,ft,sz})}
   const spine=new THREE.Group();spine.position.y=.06;hips.add(spine);u.spine=spine;
   const prof=[[.08,0],[.12,.1],[.1,.28],[.15,.46],[.19,.6],[.18,.72],[.12,.84],[.06,.9]].map(p=>new THREE.Vector2(p[0],p[1]));
-  u.torso=part(M,spine,new THREE.LatheGeometry(prof,11).scale(.7,1,1),1100,{ang:55});
+  u.torso=part(M,spine,new THREE.LatheGeometry(prof,11).scale(eye?.5:.7,1,eye?.8:1),1100,{ang:55});
   for(let k=0;k<6;k++){const y=.38+k*.07,r=.19-Math.abs(k-2.5)*.012,pts=[];for(let j=0;j<=16;j++){const a=-Math.PI*.6+j/16*Math.PI*1.2;pts.push([Math.cos(a)*r*.72,y-Math.abs(Math.sin(a))*.035,Math.sin(a)*r])}lineIn(M,spine,pts)}
   for(let k=0;k<11;k++){const L=.07+u.rng()*.11;part(M,spine,new THREE.ConeGeometry(.015,L,4).rotateZ(Math.PI/2+(u.rng()-.5)*.6).rotateX((u.rng()-.5)*.5).translate(-.12-L*.4+(k>7?.04:0),.08+k*.075,0),900,{ang:30})}
   // skin split down the belly, stretched over ribs that show through
   {const pts=[];for(let j=0;j<=14;j++){const y=.2+j*.045;pts.push([.105+Math.sin(j*1.7)*.008,y,Math.sin(j*2.3)*.012])}lineIn(M,spine,pts)}
   for(let k=0;k<4;k++){const y=.18+k*.06,pts=[];for(let j=0;j<=10;j++){const a=-Math.PI*.45+j/10*Math.PI*.9;pts.push([Math.cos(a)*.11,y-Math.abs(Math.sin(a))*.03,Math.sin(a)*.14])}lineIn(M,spine,pts)}
   u.arms=[];for(const sz of [-1,1]){const sh=new THREE.Group();sh.position.set(0,.8,sz*.19);spine.add(sh);
-    const up=limb(M,sh,.034,.026,.62,650),fo=limb(M,up.end,.026,.018,.66,650);const hand=new THREE.Group();fo.end.add(hand);
+    const up=limb(M,sh,.034,.026,eye?.7:.62,650),fo=limb(M,up.end,.026,.018,eye?.76:.66,650);const hand=new THREE.Group();fo.end.add(hand);
     part(M,hand,new THREE.BoxGeometry(.045,.09,.07).translate(0,-.045,0),900);const fingers=[];
     for(let k=0;k<4;k++){const f=limb(M,hand,.009,.002,.5+u.rng()*.12,1600,4);f.pivot.position.set(.012,-.085,(k-1.5)*.022);f.pivot.rotation.x=(k-1.5)*.08;fingers.push(f)}
     u.arms.push({sh,up,fo,hand,fingers,sz})}
   const neckBase=new THREE.Group();neckBase.position.y=.86;spine.add(neckBase);const nk=limb(M,neckBase,.034,.05,.42,800);nk.pivot.rotation.z=Math.PI-.55;u.neck=nk;
   const head=new THREE.Group();nk.end.add(head);u.head=head;
+  if(eye){eyeHead(M,u,head);return M}
   part(M,head,new THREE.SphereGeometry(.15,14,10).scale(1.55,1.05,.9).translate(.1,.06,0),1500,{ang:65});
   for(let k=0;k<15;k++){const a=-1.05+k*.15,L=.05+u.rng()*.06;part(M,head,new THREE.ConeGeometry(.009,L,3).rotateX(Math.PI).rotateZ((u.rng()-.5)*.5).translate(.1+Math.cos(a)*.2,-.005-L*.5,Math.sin(a)*.12),1800,{ang:20})}
   for(let k=0;k<11;k++){const a=-.9+k*.18,L=.035+u.rng()*.035;part(M,head,new THREE.ConeGeometry(.007,L,3).rotateX(Math.PI).rotateZ(.3+(u.rng()-.5)*.4).translate(.08+Math.cos(a)*.15,-.005-L*.5,Math.sin(a)*.09),1800,{ang:20})}
@@ -1145,6 +1240,17 @@ function monsterModel(i){const M=newModel(MCOL,91+i*7,{size:.024}),u=M.userData;
     part(M,inner,new THREE.ShapeGeometry(ear,10),2600,{ang:10});
     for(const v of [[.02,.48],[-.12,.27],[-.05,.38]])lineIn(M,inner,[[0,.02,0],[v[0]*.5,v[1]*.5,0],[v[0],v[1],0]]);u.ears.push({eg,inner,sz})}
   return M}
+// The pale one has no ears and no real mouth: a long blank skull with a face of eyes, and a slit that opens down the middle.
+function eyeHead(M,u,head){part(M,head,new THREE.SphereGeometry(.15,16,12).scale(1.25,1.55,.85).translate(.08,.12,0),1400,{ang:65});
+  const ER=rng(4242),ex=.08,ey=.12,ax=.1875,ay=.2325,az=.1275;
+  for(let k=0;k<30;k++){const a=(ER()-.5)*1.7,b=(ER()-.42)*1.5,r=.007+ER()*ER()*.026,s=1.03;
+    const x=ex+Math.cos(a)*Math.cos(b)*ax*s,y=ey+Math.sin(b)*ay*s,z=Math.sin(a)*Math.cos(b)*az*s;
+    part(M,head,new THREE.SphereGeometry(r,8,6).translate(x,y,z),9000,{ang:60});
+    if(r>.014){const pts=[];for(let j=0;j<=12;j++){const t=j/12*TAU;pts.push([x+.004,y+Math.cos(t)*r*1.6,z+Math.sin(t)*r*1.35])}lineIn(M,head,pts)}}
+  const jaw=new THREE.Group();jaw.position.set(.2,.05,0);head.add(jaw);u.jaw=jaw;
+  lineIn(M,jaw,[[.06,.1,0],[.07,0,.012],[.062,-.09,0]]);lineIn(M,jaw,[[.06,.1,0],[.07,0,-.012],[.062,-.09,0]]);
+  for(let k=0;k<8;k++){const y=.08-k*.022;for(const sz of [-1,1])part(M,jaw,new THREE.ConeGeometry(.004,.022,3).rotateX(sz*Math.PI/2).translate(.068,y,sz*.006),2500,{ang:20})}
+  u.ears=[]}
 // turn a head about the world's vertical axis until its face (local +x) points at (tx,ty), at most lim radians
 function headLook(o,head,tx,ty,lim){o.updateMatrixWorld(true);const hq=new THREE.Quaternion(),pq=new THREE.Quaternion(),hp=new THREE.Vector3();
   head.getWorldQuaternion(hq);head.parent.getWorldQuaternion(pq);head.getWorldPosition(hp);const f=new THREE.Vector3(1,0,0).applyQuaternion(hq);
@@ -1153,9 +1259,9 @@ function headLook(o,head,tx,ty,lim){o.updateMatrixWorld(true);const hq=new THREE
 // snap: called once per glimpse, so every glimpse catches it mid-twitch in a new pose; scare: lunging at you
 function animMonster(o,mo,dt,c,snap,scare,look){const u=o.userData;if(u.lx==null){u.lx=mo.x;u.ly=mo.y}
   const sp=hyp(mo.x-u.lx,mo.y-u.ly)/Math.max(dt,1e-3);u.lx=mo.x;u.ly=mo.y;u.sp=snap?Math.min(sp,6):lerp(u.sp||0,Math.min(sp,6),.12);
-  const st=scare?'scare':mo.st,gal=st==='hunt';   // hunting, it drops onto all fours
+  const st=scare?'scare':mo.st,gal=st==='hunt'&&u.kind!=='eye';   // hunting, the Listener drops onto all fours; the pale one stalks upright
   u.ph=(u.ph||0)+u.sp*dt*(gal?2.1:2.5);const k=clamp(u.sp/2.2,0,1),f=snap?1:.12;
-  const lean=st==='scare'?-1.05:gal?-1.32:st==='feed'?-1.2:st==='listen'?-.06:st==='go'?-.45:-.34;u.lean=lerp(u.lean==null?lean:u.lean,lean,f);
+  const lean=st==='scare'?-1.05:gal?-1.32:st==='hunt'?-.62:st==='feed'?-1.2:st==='listen'?-.06:st==='go'?-.45:-.34;u.lean=lerp(u.lean==null?lean:u.lean,lean,f);
   const crouch=st==='feed'?.5:gal?.3:st==='scare'?.14:st==='listen'?.04:.03;u.cr=lerp(u.cr||0,crouch,f);
   u.hips.position.y=1.04-u.cr+Math.abs(Math.sin(u.ph))*(gal?.08:.05)*k;u.spine.rotation.z=u.lean;u.spine.rotation.x=Math.sin(u.ph)*.08*k+(snap?(Math.random()-.5)*.14:0);
   u.torso.scale.set(1,1+.025*Math.sin(c*2.1),1);
@@ -1297,7 +1403,8 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
   let nearK=G&&self&&self.st==='ok'&&!g.ended&&V.near<9?clamp(1-(V.near-1)/8,0,1):0;
   const downK=G&&self&&self.st==='down'&&me===self&&!g.ended?.55+.45*clamp(1-self.bleed/T.bleed,0,1):0;R3.down=lerp(R3.down||0,downK,Math.min(1,dt*1.5));
   if(downK)nearK=Math.max(nearK,.45+.55*clamp(1-self.bleed/T.bleed,0,1));
-  const breath=self&&self===me&&self.mv==='still'&&!RMO?Math.sin(c*2.1)*.006*(1+nearK*1.5):0;
+  const holdK=G&&self&&me===self&&self.held>0&&!g.ended?clamp(self.held/T.breath.max,0,1):0;R3.hold=lerp(R3.hold||0,holdK>0?.3+.7*holdK:0,Math.min(1,dt*(holdK>0?6:3)));nearK=Math.max(nearK,R3.hold*.85);
+  const breath=self&&self===me&&self.mv==='still'&&!RMO&&!(self.held>0)?Math.sin(c*2.1)*.006*(1+nearK*1.5):0;
   const sh=V.shake*(sct<.95&&!RMO?.07:.03);cam.position.set(CAM.x+(Math.random()-.5)*sh,R3.eye+bob+breath+(ending&&me.st==='out'?rise:0)+(Math.random()-.5)*sh,CAM.y+(Math.random()-.5)*sh);
   cam.rotation.set(pitch,-yaw-Math.PI/2,R3.roll+Math.sin(R3.bob*.5)*bob*.4);
   if(LOOK.top){cam.position.set(me.x,LOOK.top,me.y);cam.rotation.set(-Math.PI/2,0,0)}
@@ -1314,6 +1421,7 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
   for(const [id,o] of Wd.items)if(!seen.has(id)){Wd.root.remove(o);o.traverse(q=>{if(q.geometry)q.geometry.dispose();if(q.material)q.material.dispose()});Wd.items.delete(id)}
   Wd.corpses.forEach((o,i)=>{const t=V.cMem.get(i);setModelOp(o,t==null?0:memA(c-t,40)*.7);const u=o.userData;
     if(t!=null&&t!==u.revT){const gap=u.revT==null?0:t-u.revT;u.revT=t;if(gap>6){if(Math.random()<.3)corpseLook(o,CAM);else if(u.looking){u.head.rotation.copy(u.h0);u.looking=0}}}});
+  if(G&&self&&self===me&&!g.ended){R3.cmT=(R3.cmT==null?6:R3.cmT)-dt;if(R3.cmT<=0){R3.cmT=4;moveCorpse(g,Wd,c)}}
   // the Listener
   g.mons.forEach((mo,i)=>{const o=Wd.mons[i];if(!o)return;const u=o.userData,e=V.ent.get('m'+mo.i),scare=sct<.95&&R3.scareM===i;
     let gone=false;if(scare)u.wasScare=1;else if(u.wasScare){u.wasScare=0;V.ent.delete('m'+mo.i);gone=true}
@@ -1353,7 +1461,8 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
     cx.fillStyle=hexA(PCOL[p.seat%4],Math.min(1,a));cx.fillText(p.st==='down'?p.name+' is down':p.name,s[0],s[1])}
   if(G&&self&&self===me&&self.st==='ok'&&!g.ended&&!SCR){let tg=null;const dn=g.ps.find(q=>q!==self&&q.st==='down'&&hyp(q.x-self.x,q.y-self.y)<T.reviveR);
     if(dn)tg=[dn.x,dn.y,.35,PCOL[dn.seat%4]];else{const it=g.items.filter(q=>hyp(q.x-self.x,q.y-self.y)<T.useR&&V.itMem.has(q.id)).sort((a,b)=>hyp(a.x-self.x,a.y-self.y)-hyp(b.x-self.x,b.y-self.y))[0];
-      if(it)tg=[it.x,it.y,.08,it.k==='fuse'?LCOL:'#e8e2d0'];else if(hyp(g.m.panel.x-self.x,g.m.panel.y-self.y)<T.useR+.4&&!g.lift.armed&&(self.fuse||g.lift.filled>=g.lift.need))tg=[g.m.panel.x,g.m.panel.y,1.3,LCOL]}
+      if(it)tg=[it.x,it.y,.08,it.k==='fuse'?LCOL:'#e8e2d0'];else if(hyp(g.m.panel.x-self.x,g.m.panel.y-self.y)<T.useR+.4&&!g.lift.armed&&(self.fuse||g.lift.filled>=g.lift.need))tg=[g.m.panel.x,g.m.panel.y,1.3,LCOL];
+      else if(!NOTE.open){const ni=noteNear(g,self);if(ni>=0){const cp=corpses(g.m)[ni];tg=[cp.x,cp.y,cp.pose==='sit'?.55:.25,'#b9ae95']}}}
     if(tg){const s=proj(tg[0],tg[1],tg[2]);if(s){const r=15+2*Math.sin(c*5);cx.strokeStyle=hexA(tg[3],.85);cx.lineWidth=1.5;
       for(const [sx,sy] of [[-1,-1],[1,-1],[1,1],[-1,1]]){cx.beginPath();cx.moveTo(s[0]+sx*r,s[1]+sy*(r-6));cx.lineTo(s[0]+sx*r,s[1]+sy*r);cx.lineTo(s[0]+sx*(r-6),s[1]+sy*r);cx.stroke()}}}}
   for(const p of g.ps){if(p.st!=='down'||!(p.rev>0))continue;if(p===me){cx.strokeStyle=hexA(PCOL[p.seat%4],.9);cx.lineWidth=4;cx.beginPath();cx.arc(VW/2,VH/2,34,-Math.PI/2,-Math.PI/2+p.rev*TAU);cx.stroke();
@@ -1368,37 +1477,68 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
   // too slow? drop to low graphics once
   if(G&&!g.ended&&gfxHi()&&!SET.gfxPicked){R3.slowT=(R3.slowT||0)+dt;R3.slowN=(R3.slowN||0)+1;if(R3.slowT>6){const fps=R3.slowN/R3.slowT;R3.slowT=R3.slowN=0;
     if(fps<28){SET.gfx='low';saveSet();sizeGL();syncGfx();toast('Switched to low graphics so it runs smoother. Change it in the pause menu.')}}}}
+// Between glimpses, a body you found a while ago may not be where you left it: nearer to you, never seen moving.
+// Its blood stays where it was. Each player's bodies move on their own, so friends will not agree where they are.
+function moveCorpse(g,Wd,c){const m=g.m,cps=corpses(m);if(!cps.length)return;const i=Math.random()*cps.length|0,cp=cps[i],o=Wd.corpses[i];if(!cp||!o)return;
+  const t=V.cMem.get(i);if(t==null||c-t<20||(cp.moves|0)>=3||Math.random()>.4)return;
+  const d0=hyp(cp.x-CAM.x,cp.y-CAM.y);if(d0<6||d0>24)return;
+  for(let k=0;k<40;k++){const a=Math.random()*TAU,r=1.5+Math.random()*3,x=Math.floor(cp.x+Math.cos(a)*r),y=Math.floor(cp.y+Math.sin(a)*r);
+    if(x<1||y<1||x>=m.W-1||y>=m.H-1||m.grid[y*m.W+x]!==0||m.dist&&m.dist[y*m.W+x]<0)continue;const nd=hyp(x+.5-CAM.x,y+.5-CAM.y);if(nd>d0-1.2||nd<4.5)continue;
+    if(cps.some((q,j)=>j!==i&&hyp(q.x-x-.5,q.y-y-.5)<2)||hyp(m.panel.x-x-.5,m.panel.y-y-.5)<1.6||inCage(m,x+.5,y+.5))continue;
+    const ox=cp.x,oy=cp.y,ws=[[0,-1],[1,0],[0,1],[-1,0]].filter(d=>solid(m,x+d[0],y+d[1]));
+    if(ws.length&&Math.random()<.6){const w=ws[Math.random()*ws.length|0];cp.x=x+.5+w[0]*.18;cp.y=y+.5+w[1]*.18;cp.face=Math.atan2(-w[1],-w[0]);cp.pose='sit'}
+    else{cp.x=x+.5;cp.y=y+.5;cp.face=Math.atan2(CAM.y-cp.y,CAM.x-cp.x)+(Math.random()-.5)*.5;cp.pose='lie'}
+    cp.moves=(cp.moves|0)+1;Wd.root.remove(o);disposeObj(o);const n=corpseModel(cp,i);Wd.root.add(n);Wd.corpses[i]=n;V.cMem.delete(i);if(NOTE.open&&NOTE.i===i)noteClose();
+    if(hyp(ox-CAM.x,oy-CAM.y)<18)snd('amb_scrape',.24,0,.78+Math.random()*.1,{x:ox,y:oy},{occl:!los(m,CAM.x,CAM.y,ox,oy),wet:.55});
+    return}}
 const angD=(a,b)=>{let d=b-a;while(d>Math.PI)d-=Math.PI*2;while(d<-Math.PI)d+=Math.PI*2;return d};
 function syncGfx(){$('pa-gfx').textContent='Graphics: '+(gfxHi()?'high':'low');$('pa-mouse').textContent='Look speed: '+SENSM[SET.mouse].n;$('pa-arrows').textContent='Sound arrows: '+(SET.arrows?'on':'off')}
 
 // ═══════════════════════════════ MICROPHONE ═══════════════════════════════
 // Your real voice is a sound in the game. Only the loudness is used: nothing is recorded, stored or sent.
 // Loudness above your room's background noise becomes a ring (whisper ~2 m, talking ~5 m, shouting 12+ m).
-const MIC={on:false,stream:null,an:null,buf:null,db:-100,floor:-58,peak:-99,emitT:0,err:''};
+const MIC={on:false,stream:null,an:null,buf:null,db:-100,raw:-100,floor:-58,peak:-99,emitT:0,err:'',cpl:6,outEnv:-100,outHold:0,bleed:-100};
 const SENS=[{n:'low',d:17},{n:'medium',d:11},{n:'high',d:6}];
 if(SET.micSens==null)SET.micSens=1;
-const micOver=()=>MIC.db-(MIC.floor+SENS[SET.micSens].d);
+const micThr=()=>MIC.floor+SENS[SET.micSens].d-9*(MIC.hush||0);   // hush: it is close and listening, so even your breath is loud enough
+const micOver=()=>MIC.db-micThr();
 const micRadius=over=>over<=0?0:clamp(2+over*.42,2,15);
 async function micStart(){if(MIC.pending||MIC.on)return MIC.on;MIC.err='';
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){MIC.err='This browser has no microphone access.';syncMic();return false}
   MIC.pending=true;syncMic();try{const AC=window.AudioContext||window.webkitAudioContext;if(!MIC.ctx)MIC.ctx=AU.ctx||new AC();if(MIC.ctx.state==='suspended')MIC.ctx.resume();
     const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false}});
     if(MIC.stream)MIC.stream.getTracks().forEach(t=>t.stop());MIC.stream=st;st.getAudioTracks().forEach(t=>t.addEventListener('ended',()=>{if(MIC.stream===st)micStop()}));const src=MIC.ctx.createMediaStreamSource(st);const an=MIC.ctx.createAnalyser();an.fftSize=1024;src.connect(an);const mute=MIC.ctx.createGain();mute.gain.value=0;an.connect(mute);mute.connect(MIC.ctx.destination);MIC.mute=mute;MIC.src=src;MIC.an=an;MIC.buf=new Float32Array(an.fftSize);
-    MIC.on=true;MIC.floor=-58;MIC.calib=1.2;SET.mic=true;saveSet();syncMic();return true}
+    MIC.on=true;MIC.floor=-58;MIC.calib=1.2;MIC.cpl=6;MIC.outEnv=-100;MIC.outHold=0;MIC.bleed=-100;SET.mic=true;saveSet();syncMic();return true}
   catch(e){MIC.err=e&&e.name==='NotAllowedError'?'The browser blocked the microphone. Allow it in the address bar and try again.':"Couldn't open a microphone.";SET.mic=false;saveSet();syncMic();return false}
   finally{MIC.pending=false;syncMic()}}
 function micStop(){if(MIC.stream)MIC.stream.getTracks().forEach(t=>t.stop());try{MIC.src&&MIC.src.disconnect();MIC.mute&&MIC.mute.disconnect()}catch(e){}MIC.stream=MIC.an=MIC.src=null;MIC.on=false;SET.mic=false;saveSet();syncMic()}
 function micRead(dt){if(!MIC.an)return;MIC.an.getFloatTimeDomainData(MIC.buf);let s=0;for(let i=0;i<MIC.buf.length;i++)s+=MIC.buf[i]*MIC.buf[i];
-  const db=20*Math.log10(Math.sqrt(s/MIC.buf.length)+1e-9);MIC.db=db;micFloor(db,dt)}
+  const raw=20*Math.log10(Math.sqrt(s/MIC.buf.length)+1e-9);MIC.raw=raw;
+  // The game's own sounds come out of your speakers and back into the mic. They must not count as you:
+  // learn how loud the game reaches the mic (cpl: mic level minus game output level, rising fast and falling slowly,
+  // so it sits at the loudest the game has reached the mic), then take that much back out before anything counts.
+  const out=outRead(dt);let db=raw;MIC.bleed=-100;
+  if(MIC.outEnv>-90){if(out>-50&&out>MIC.outEnv-6){const x=raw-out;if(x>MIC.cpl){if(x<MIC.cpl+12)MIC.cpl+=(x-MIC.cpl)*Math.min(1,dt*3)}else MIC.cpl-=(MIC.cpl-x)*Math.min(1,dt*.4);MIC.cpl=clamp(MIC.cpl,-50,12)}
+    MIC.bleed=MIC.outEnv+MIC.cpl+8;const pw=Math.pow(10,raw/10)-Math.pow(10,MIC.bleed/10);db=pw>1e-10?10*Math.log10(pw):-100}
+  // the room's background noise is learned from what the mic really hears (it drops fast in any quiet gap)
+  MIC.db=db;micFloor(raw,dt)}
+// how loud the game's output is now; the envelope holds a moment (speaker and mic delay, room echo) then falls
+// (measured like the mic: the loudest 1024-sample stretch of the last 2048, so a short clap isn't averaged away)
+function outRead(dt){if(!AU.outAn||!SET.sound||!AU.ctx||AU.ctx.state!=='running'){MIC.outEnv=-100;return -100}const b=AU.outBuf;AU.outAn.getFloatTimeDomainData(b);
+  const cs=AU.outCs||(AU.outCs=new Float64Array(b.length+1));for(let i=0;i<b.length;i++)cs[i+1]=cs[i]+b[i]*b[i];let mx=0;for(let k=0;k+1024<=b.length;k+=128)mx=Math.max(mx,cs[k+1024]-cs[k]);
+  const o=10*Math.log10(mx/1024+1e-18),hold=.3+clamp((AU.ctx.outputLatency||0)+(AU.ctx.baseLatency||0),0,.5);
+  if(o>=MIC.outEnv){MIC.outEnv=o;MIC.outHold=hold}else if(MIC.outHold>0)MIC.outHold-=dt;else MIC.outEnv=Math.max(o,MIC.outEnv-40*dt);
+  MIC.outEnv=Math.max(MIC.outEnv,-100);return o}
 // the background level follows quiet moments quickly and creeps up slowly, so a fan or a hum stops counting
-function micFloor(db,dt){if(MIC.calib>0){MIC.calib-=dt;MIC.floor=MIC.calib>1.1?db:Math.min(MIC.floor,db)+(db-MIC.floor)*Math.min(1,dt*2);return}
+function micFloor(db,dt){if(MIC.calib>0){MIC.calib-=dt;MIC.floor=clamp(MIC.calib>1.1?db:Math.min(MIC.floor,db)+(db-MIC.floor)*Math.min(1,dt*2),-90,-25);return}
   if(db<MIC.floor)MIC.floor=lerp(MIC.floor,db,Math.min(1,dt*3));else MIC.floor+=Math.min(db-MIC.floor,dt*(db<MIC.floor+SENS[SET.micSens].d?1.2:1));MIC.floor=clamp(MIC.floor,-90,-25)}
-function micTick(g,me,dt){if(!MIC.on)return;micRead(dt);const over=micOver();MIC.peak=Math.max(MIC.peak,over);MIC.emitT-=dt;
+function micTick(g,me,dt){if(!MIC.on)return;micRead(dt);
+  let h=0;if(me&&me.st==='ok')for(const mo of g.mons)if(mo.kind!=='eye'&&(mo.st==='listen'||mo.st==='go')&&hyp(mo.x-me.x,mo.y-me.y)<6)h=1;MIC.hush=lerp(MIC.hush||0,h,Math.min(1,dt*(h?4:1)));const over=micOver();MIC.peak=Math.max(MIC.peak,over);MIC.emitT-=dt;
   if(MIC.emitT<=0){if(MIC.peak>0&&me&&me.st==='ok'&&g.phase==='play'&&!SCR){playerSound(g,me,'voice',micRadius(MIC.peak),0);MIC.lastR=micRadius(MIC.peak);MIC.lastT=now()}MIC.emitT=.3;MIC.peak=-99}}
 function syncMic(){const t='Microphone: '+(MIC.pending?'asking...':MIC.on?'on':'off');$('b-mic').firstChild.textContent=t;$('pa-mic').textContent=t;$('pa-sens').textContent='Mic sensitivity: '+SENS[SET.micSens].n;
   if(MIC.err){toast(MIC.err);MIC.err=''}}
 function micHud(){const el=$('h-mic');el.classList.toggle('hidden',!MIC.on||!G);if(!MIC.on||!G)return;
-  const lo=-80,hi=-10,pc=v=>clamp((v-lo)/(hi-lo),0,1)*100;$('h-miclv').style.width=pc(MIC.db)+'%';$('h-micth').style.left=pc(MIC.floor+SENS[SET.micSens].d)+'%';
+  const lo=-80,hi=-10,pc=v=>clamp((v-lo)/(hi-lo),0,1)*100;$('h-miclv').style.width=pc(MIC.db)+'%';$('h-micth').style.left=pc(micThr())+'%';$('h-micth').style.boxShadow=MIC.hush>.5?'0 0 6px 1px #ff3b2f':'';
   const fresh=MIC.lastT&&now()-MIC.lastT<400;$('h-micw').textContent=fresh?(MIC.lastR>11?'· LOUD':MIC.lastR>5?'· heard':'· quiet'):'';$('h-miclv').style.background=fresh&&MIC.lastR>11?'#ff3b2f':'#e8e2d0'}
 
 // ═══════════════════════════════ ONLINE ═══════════════════════════════
@@ -1468,7 +1608,7 @@ function guestSnap(g,s){g.t=s.tm;g.agit=s.ag;g.lift.filled=s.lf[0];g.lift.armed=
   const me=g.ps.find(p=>p.local);
   for(const e of s.ev)netEvent(g,e,me)}
 function netEvent(g,e,me){
-  if(e[0]==='s'){if(me&&e[5]===me.seat&&['step','pipe','clap','throw','voice'].includes(e[4]))return;present(g,{x:e[1],y:e[2],r:e[3],n:e[4],src:e[5],v:e[6]},false)}
+  if(e[0]==='s'){if(me&&e[5]===me.seat&&!e[7]&&['step','pipe','clap','throw','voice','breath','hbeat','heldgasp'].includes(e[4]))return;present(g,{x:e[1],y:e[2],r:e[3],n:e[4],src:e[5],v:e[6],mim:e[7]?1:0},false)}
   else localEvent(g,e)}
 function localEvent(g,e){const p=P(g,e[1]);
   if(e[0]==='dn'&&p){toast(p.local?'It got you.':p.name+' is down!');if(p.local)snd('sting',1);if(p.local&&R3){R3.hit=RMO?.4:1;if(V){V.shake=RMO?.25:1;R3.scareT=V.clock;R3.scareW=now();R3.monSeen=V.clock;let bi=0,bd=1e9;g.mons.forEach((m,i)=>{const d=hyp(m.x-p.x,m.y-p.y);if(d<bd){bd=d;bi=i}});R3.scareM=bi}}}
@@ -1506,7 +1646,7 @@ function handleNet(m){switch(m.t){
   // from guests, to the host
   case 'p':if(MODE==='host'&&G){const p=G.ps.find(q=>q.cid===m.cid);if(!p||p.local)break;p.seen=now();if(p.dropped)undrop(G,p);
     if(p.st==='ok'){const nx=+m.x,ny=+m.y;if(isFinite(nx)&&isFinite(ny)&&!solidAt(G.m,nx,ny)){p.x=nx;p.y=ny}}p.a=+m.a||0;p.mv=MVN[m.mv|0]||'still';p.in.u=m.u?1:0;if(m.u)p.in.uq=1}break;
-  case 'snd':if(MODE==='host'&&G){const p=G.ps.find(q=>q.cid===m.cid);if(!p||p.st!=='ok')break;const ok={step:9,pipe:15,clap:T.clapR,throw:2,voice:15};const n=String(m.n);if(!(n in ok))break;
+  case 'snd':if(MODE==='host'&&G){const p=G.ps.find(q=>q.cid===m.cid);if(!p||p.st!=='ok')break;const ok={step:9,pipe:15,clap:T.clapR,throw:2,voice:15,breath:T.breath.nervous,hbeat:1.9,heldgasp:T.breath.gasp0+(T.breath.max-T.breath.heart0)*T.breath.gaspK*1.15};const n=String(m.n);if(!(n in ok))break;
     if(n==='clap'){if(p.clapCd>0)break;p.clapCd=T.clapCd*.8}
     hostSound(G,{x:p.x,y:p.y,r:clamp(+m.r||0,0,ok[n]),n,src:p.seat,v:clamp(+m.v||0,0,1)})}break;
   case 'thr':if(MODE==='host'&&G){const p=G.ps.find(q=>q.cid===m.cid);if(!p||p.st!=='ok')break;const k=m.k==='bottle'?'bottle':'rock';doThrow(G,p,k,+m.tx||p.x,+m.ty||p.y,true)}break;
@@ -1552,7 +1692,7 @@ function frame(){const t=now();let dt=Math.min(.05,(t-last)/1000);last=t;
   if(G&&!G.ended){const g=G;const me=g.ps.find(p=>p.local);
     if(g.phase==='intro'){g.introT-=dt;if(g.introT<=0)g.phase='play'}
     const paused=PAUSED&&MODE==='solo';
-    if(me&&!paused){if(!SCR&&g.phase==='play')readInput(me,dt);else{me.in.mx=me.in.my=0;me.in.u=0}}
+    if(me&&!paused){if(!SCR&&g.phase==='play')readInput(me,dt);else{me.in.mx=me.in.my=0;me.in.u=0;me.in.hold=0}}
     if(!paused)micTick(g,me,dt);
     if(!paused){if(g.role==='guest'){if(me)stepPlayer(g,me,dt);guestInterp(g,dt);guestSend(g)}else{hostStep(g,dt);UTAP=0;for(let i=g.evN|0;i<g.ev.length;i++){const e=g.ev[i];if(e[0]!=='s')localEvent(g,e)}g.evN=g.ev.length;if(MODE==='host')hostSend(g);else{g.ev.length=0;g.evN=0}}
       if(V)viewStep(g,dt)}
@@ -1564,7 +1704,7 @@ function frame(){const t=now();let dt=Math.min(.05,(t-last)/1000);last=t;
 
 // ═══════════════════════════════ SELF-TEST (#smoke) ═══════════════════════════════
 // CPU players for the tests: a careful one that sneaks and throws, and a loud one that runs and claps.
-function botThink(g,p,dt,style){const I=p.in;I.ax=null;I.u=0;if(p.st!=='ok'){I.mx=I.my=0;return}
+function botThink(g,p,dt,style){const I=p.in;I.ax=null;I.u=0;I.hold=0;if(p.st!=='ok'){I.mx=I.my=0;return}
   const B=p.bot;B.t=(B.t||0)+dt;B.cd=(B.cd||0)-dt;
   const mo=g.mons.slice().sort((a,b)=>hyp(a.x-p.x,a.y-p.y)-hyp(b.x-p.x,b.y-p.y))[0];const md=mo?hyp(mo.x-p.x,mo.y-p.y):99;
   // pick a goal
@@ -1581,15 +1721,15 @@ function botThink(g,p,dt,style){const I=p.in;I.ax=null;I.u=0;if(p.st!=='ok'){I.m
   let mode=style==='careful'?'sneak':'run';
   if(style==='careful'){
     // like a careful person: walk while the heartbeat is quiet, sneak once it starts
-    mode=md>11?'walk':'sneak';B.why=mode;
+    mode=md>11&&!g.mons.some(o=>o.kind==='eye'&&hyp(o.x-p.x,o.y-p.y)<15&&los(g.m,o.x,o.y,p.x,p.y))?'walk':'sneak';B.why=mode;   // the pale one can't see a sneaking ring
     const appr=B.lastMd!=null&&md<B.lastMd-.002;B.lastMd=md;
     if(mo&&mo.st!=='feed'&&md<7.5){
       if(B.cd<=0&&(p.rocks||p.bottles)&&md<6.5){let best=null;
         for(let k=0;k<16;k++){const ang=k/16*Math.PI*2;const lp=landPoint(g.m,p.x,p.y,p.x+Math.cos(ang)*10,p.y+Math.sin(ang)*10);const db=hyp(lp[0]-p.x,lp[1]-p.y),dm=hyp(lp[0]-mo.x,lp[1]-mo.y);
           if(db<5.5)continue;const sc=db-.6*dm;if(!best||sc>best[0])best=[sc,lp]}
         if(best){const k=p.bottles&&md<4.5?'bottle':p.rocks?'rock':'bottle';p.sel=k;doThrow(g,p,k,best[1][0],best[1][1]);B.cd=2.5;B.why='throw'}}
-      if(md<3.4&&appr){const ax=p.x-mo.x,ay=p.y-mo.y,al=hyp(ax,ay)||1;I.mx=ax/al;I.my=ay/al;I.mode='sneak';B.why='dodge';B.path=null;return}
-      I.mx=I.my=0;B.path=null;B.why='freeze';return}
+      if(md<3.4&&appr){const ax=p.x-mo.x,ay=p.y-mo.y,al=hyp(ax,ay)||1;I.mx=ax/al;I.my=ay/al;I.mode='sneak';B.why='dodge';B.path=null;B.hold=md<2.6&&p.held<T.breath.max-.5;I.hold=B.hold?1:0;return}
+      I.mx=I.my=0;B.path=null;B.why='freeze';B.hold=(B.hold?md<4:md<2.6)&&p.held<T.breath.max-.5;I.hold=B.hold?1:0;return}
     if(L.armed)mode='walk'}
   else{if(B.cd<=0){doClap(g,p);B.cd=3.5}}
   if(!goal){I.mx=I.my=0;return}
@@ -1704,6 +1844,55 @@ function smoke(){const out=[];let pass=0,fail=0;const ok=(c,msg)=>{if(c)pass++;e
    monHear(g6,mo6,{x:spot[0]+4,y:spot[1],r:micRadius(30),n:'voice',src:0});ok(mo6.st==='hunt','it hears you shout and comes running');
    mo6.st='wander';mo6.tAge=99;monHear(g6,mo6,{x:spot[0]+4,y:spot[1],r:micRadius(1),n:'voice',src:0});ok(mo6.st==='wander','a whisper 4 m away goes unheard')}
   // the strategy is real: careful crews beat loud crews
+  // ── breathing ──
+  {const g3=makeGame(0,11,[{seat:0,name:'A',cid:'a'},{seat:1,name:'B',cid:'b'}],'sim'),m3=g3.m,a=g3.ps[0],mo3=g3.mons[0];g3.ps[1].st='out';
+   let sp=null;for(const r of m3.rooms)for(let y=r.y;y<r.y+r.h&&!sp;y++)for(let x=r.x;x<r.x+r.w-2&&!sp;x++)if(!solid(m3,x,y)&&!solid(m3,x+1,y)&&!solid(m3,x+2,y))sp=[x+.5,y+.5];
+   a.x=sp[0];a.y=sp[1];mo3.x=a.x+1.4;mo3.y=a.y;mo3.st='listen';mo3.stT=3;mo3.tAge=99;
+   const evs=n=>g3.ev.filter(e=>e[0]==='s'&&e[4]===n&&e[5]===0);
+   a.brT=0;breathe(g3,a,1/30,'still');ok(evs('breath').length===1&&mo3.st==='hunt','breathing 1.4 m from it while it listens gives you away');
+   mo3.st='listen';mo3.path=[];g3.ev.length=0;a.in.hold=1;for(let i=0;i<60;i++)breathe(g3,a,1/30,'still');
+   ok(!evs('breath').length&&!evs('hbeat').length&&mo3.st==='listen','holding your breath: no sound at all for the first seconds');
+   a.in.hold=0;breathe(g3,a,1/30,'still');ok(!evs('heldgasp').length&&evs('breath').length===1,'a short hold lets go with a normal breath, not a gasp');
+   g3.ev.length=0;a.brCd=0;a.in.hold=1;for(let i=0;i<30*6;i++)breathe(g3,a,1/30,'still');ok(evs('hbeat').length>=2,'hold too long and your heart pounds ('+evs('hbeat').length+' beats)');
+   a.in.hold=0;breathe(g3,a,1/30,'still');const gp=evs('heldgasp')[0];ok(gp&&gp[3]>T.breath.gasp0,'letting go after that is a gasp ('+(gp?gp[3]:'none')+' m)');
+   g3.ev.length=0;a.brCd=0;a.in.hold=1;for(let i=0;i<30*10;i++)breathe(g3,a,1/30,'still');ok(evs('heldgasp').length===1&&a.held===0,'you can only hold it '+T.breath.max+' s')}
+  // ── the fake: its copy of your clap ──
+  {let done=false,why='no layout';for(let sd=1;sd<40&&!done;sd++){const g4=makeGame(1,sd,[{seat:0,name:'A',cid:'a'}],'sim'),m4=g4.m,mo4=g4.mons[0],a=g4.ps[0];g4.t=200;
+     let far=null;for(let y=1;y<m4.H-1&&!far;y++)for(let x=1;x<m4.W-1&&!far;x++){if(solid(m4,x,y))continue;const d=hyp(x+.5-mo4.x,y+.5-mo4.y);if(d>9&&d<18&&!los(m4,mo4.x,mo4.y,x+.5,y+.5))far=[x+.5,y+.5]}
+     if(!far)continue;a.x=far[0];a.y=far[1];mo4.mem={n:'clap',src:0,t:g4.t-5};mo4.mimCd=0;mo4.st='wander';mo4.path=[[mo4.x,mo4.y]];
+     for(let i=0;i<45;i++){stepMon(g4,mo4,1/30);g4.t+=1/30}
+     const cl=g4.ev.filter(e=>e[0]==='s'&&e[4]==='clap');done=true;
+     ok(cl.length===2&&cl.every(e=>e[5]===0&&e[7]===1&&hyp(e[1]-mo4.x,e[2]-mo4.y)<.1),'it plays your own clap back twice, from where it waits ('+cl.length+')');
+     ok(mo4.st==='listen'&&!g4.stats[0].cl,'its copies are not news to it, and do not count as your claps');
+     const g5=makeGame(1,sd,[{seat:0,name:'A',cid:'a'}],'sim');g5.t=200;const mo5=g5.mons[0];mo5.mem={n:'clap',src:0,t:g5.t-5};mo5.mimCd=0;g5.ps[0].x=mo5.x+2;g5.ps[0].y=mo5.y;ok(!mimicTry(g5,mo5),'it never fakes a sound with you close by')}
+   if(!done)ok(false,'mimic test: '+why)}
+  // ── the pale one ──
+  {const g6=makeGame(3,21,[{seat:0,name:'A',cid:'a'}],'sim'),m6=g6.m,eye=g6.mons.find(o=>o.kind==='eye'),a=g6.ps[0];
+   ok(eye&&g6.mons.filter(o=>o.kind==='ear').length===1,'Sump 9: one Listener and one pale one');
+   let sp=null;for(const r of m6.rooms)for(let y=r.y;y<r.y+r.h&&!sp;y++)for(let x=r.x;x<r.x+r.w-7&&!sp;x++){let c=true;for(let k=0;k<=7;k++)if(solid(m6,x+k,y))c=false;if(c)sp=[x+.5,y+.5]}
+   const rs=()=>{eye.st='wander';eye.path=[];eye.tAge=99;eye.tPri=0;eye.x=sp[0];eye.y=sp[1];a.x=sp[0]+7;a.y=sp[1];a.st='ok'};
+   rs();a.x=sp[0]-30;hostSound(g6,{x:sp[0]+6,y:sp[1],r:T.mv.walk.r,n:'step',src:-1});ok(eye.st==='go','it sees a ring of light in the open and goes to it');
+   rs();a.x=sp[0]-30;hostSound(g6,{x:sp[0]+3,y:sp[1],r:T.mv.sneak.r,n:'step',src:0});ok(eye.st==='wander','a sneaking ring is too faint for it');
+   rs();a.x=sp[0]-30;let wall=null;for(let dx=2;dx<9&&!wall;dx++)for(let dy=-6;dy<=6&&!wall;dy++){const x=sp[0]+dx,y=sp[1]+dy;if(!solidAt(m6,x,y)&&!los(m6,sp[0],sp[1],x,y))wall=[x,y]}
+   if(wall){hostSound(g6,{x:wall[0],y:wall[1],r:T.clapR,n:'clap',src:0});ok(eye.st==='wander','it is deaf: a clap behind a wall means nothing to it')}else ok(true,'deaf test (skipped)');
+   rs();hostSound(g6,{x:sp[0]+5.5,y:sp[1],r:4.5,n:'drip',src:-1});ok(eye.st==='hunt'&&hyp(eye.tx-a.x,eye.ty-a.y)<.1,'a drip that lights you up shows you to it');
+   rs();a.x=sp[0]+3;a.y=sp[1];hostSound(g6,{x:a.x,y:a.y,r:1.2,n:'breath',src:0});ok(eye.st==='wander','it does not hear you breathe')}
+  // ── close calls ──
+  {let tried=0,okc=0,minD=99,maxMin=0;for(let sd=1;sd<60&&tried<6;sd++){const g7=makeGame(0,sd,[{seat:0,name:'A',cid:'a'}],'sim'),m7=g7.m,mo7=g7.mons[0],a=g7.ps[0];
+     let sp=null;for(const r of m7.rooms){const d=hyp(r.cx-mo7.x,r.cy-mo7.y);if(d>5&&d<11&&!solid(m7,r.cx,r.cy)){sp=[r.cx+.5,r.cy+.5];break}}if(!sp)continue;a.x=sp[0];a.y=sp[1];a.mv='still';
+     const path=passPath(g7,mo7);if(!path)continue;tried++;mo7.path=path;mo7.pass=1;mo7.st='wander';let mn=99;
+     for(let i=0;i<30*20&&mo7.path.length;i++){stepMon(g7,mo7,1/30);mn=Math.min(mn,hyp(mo7.x-a.x,mo7.y-a.y))}
+     if(a.st==='ok'&&mo7.st==='wander')okc++;minD=Math.min(minD,mn);maxMin=Math.max(maxMin,mn)}
+   ok(tried>=3&&okc===tried,'close calls: it walks right past someone keeping still and never catches them ('+okc+'/'+tried+')');
+   ok(minD>=T.pass.min-.01&&maxMin<=T.pass.max+.01,'  ...passing '+minD.toFixed(2)+' to '+maxMin.toFixed(2)+' m away, close enough to hear you breathe');
+   const g8=makeGame(0,3,[{seat:0,name:'A',cid:'a'}],'sim');const mo8=g8.mons[0];let quiet=true;mo8.pass=1;mo8.st='wander';mo8.path=g8.m.rooms.map(r=>findPath(g8.m,mo8.x,mo8.y,r.cx+.5,r.cy+.5)||[]).filter(p=>p.length>4)[0]||[];g8.ps[0].x=-50;
+   for(let i=0;i<90&&mo8.pass;i++)stepMon(g8,mo8,1/30);let bad='';for(const e of g8.ev)if(e[0]==='s'&&e[3]>=1.4){quiet=false;bad=e.join(',')}ok(quiet,'while it slips past, its steps make no light '+bad)}
+  // ── what the dead wrote ──
+  {let most=[0,0,0,0];for(let sec=0;sec<SECTORS.length;sec++)for(let sd=1;sd<=25;sd++){const m=genMap(sec,sd);most[sec]=Math.max(most[sec],corpses(m).length)}
+   ok(most.every((n,i)=>NOTES[i].length>=n),'every body has its own note ('+most.join(',')+' bodies, '+NOTES.map(n=>n.length).join(',')+' notes)');
+   const txt=NOTES.flat().join(' ')+SECTORS.map(x=>x.desc).join(' ')+document.getElementById('s-help').textContent;ok(!/—|–/.test(txt),'no long dashes in what players read')}
+  {const g9=makeGame(1,4,[{seat:0,name:'A',cid:'a'}],'sim');hostSound(g9,{x:3,y:3,r:9,n:'clap',src:0,mim:1});hostSound(g9,{x:3,y:3,r:9,n:'clap',src:0});
+   ok(g9.ev[0][7]===1&&g9.ev[1].length===7,'online: a fake is flagged for guests, a real sound is not')}
   const N=/long/.test(HASH)?24:12;const res={};
   for(const style of ['careful','loud'])for(const n of [1,2]){let w=0,tt=0;for(let s=1;s<=N;s++){const r=simRun(0,1000+s,Array(n).fill(style),420);if(r.win)w++;tt+=r.t}res[style+n]=w;out.push('     sector 1, '+n+' x '+style+': '+w+'/'+N+' escaped, avg '+Math.round(tt/N)+' s')}
   if(/trace/.test(HASH))for(let s=1;s<=N;s++){const lg=[];const r=simRun(0,1000+s,['careful','careful'],420,lg);out.push('  seed '+s+(r.win?' WIN ':' lost ')+r.t+'s  '+lg.join(' | '))}
