@@ -816,7 +816,7 @@ function spriteTex(a,b,soft){const c=document.createElement('canvas');c.width=c.
   else{g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.35,'rgba(255,255,255,.9)');g.addColorStop(.6,'rgba(255,255,255,.25)');g.addColorStop(1,'rgba(255,255,255,0)')}
   x.fillStyle=g;x.fillRect(0,0,64,64);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t}
 // glow, grain, a little lens fringe, the red of dread, and the fade when the lift takes you up
-const GRADE={uniforms:{tDiffuse:{value:null},uT:{value:0},uGrain:{value:.02},uVig:{value:.68},uCA:{value:0},uRed:{value:0},uHit:{value:0},uFade:{value:0},uNear:{value:0},uPulse:{value:0},uMot:{value:1},uDown:{value:0}},
+const GRADE={uniforms:{tDiffuse:{value:null},uT:{value:0},uGrain:{value:.034},uVig:{value:.68},uCA:{value:0},uRed:{value:0},uHit:{value:0},uFade:{value:0},uNear:{value:0},uPulse:{value:0},uMot:{value:1},uDown:{value:0}},
   vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`uniform sampler2D tDiffuse;uniform float uT,uGrain,uVig,uCA,uRed,uHit,uFade,uNear,uPulse,uMot,uDown;varying vec2 vUv;
     float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
@@ -825,8 +825,12 @@ const GRADE={uniforms:{tDiffuse:{value:null},uT:{value:0},uGrain:{value:.02},uVi
       vec3 col=vec3(texture2D(tDiffuse,u2+o).r,texture2D(tDiffuse,u2).g,texture2D(tDiffuse,u2-o).b);
       // bleeding out: the world doubles and drifts
       vec2 dv=mix(vec2(.7,.35),vec2(sin(uT*.9),cos(uT*.7)),uMot)*.0065*uDown;col=mix(col,texture2D(tDiffuse,u2+dv).rgb,.42*uDown);
-      float lum=dot(col,vec3(.299,.587,.114));col=mix(col,vec3(lum),uNear*.4);
-      col*=1.-(uVig+uNear*.22+uPulse*uNear*.14)*smoothstep(.26-uNear*.08,.9,r);
+      float lum=dot(col,vec3(.299,.587,.114));col=mix(col,vec3(lum),.22+uNear*.4);
+      // a cold, sick grade: blacks crushed and tinted blue-green, highlights bled toward bone
+      col=max(col-.012,0.)*1.04;col=mix(col,col*vec3(.78,.95,1.02),smoothstep(.35,0.,lum));col=mix(col,col*vec3(1.05,.98,.86),smoothstep(.3,.9,lum));
+      col*=1.-(uVig+.06*sin(uT*.6)*uMot+uNear*.22+uPulse*uNear*.14)*smoothstep(.22-uNear*.08,.88,r);
+      // old film: dust flecks on the lens
+      float dust=step(.9985,h(floor(vUv*vec2(420.,240.))+floor(uT*9.)*vec2(7.,3.)))*uMot;col+=vec3(.16,.15,.13)*dust*(1.-r);
       col+=vec3(.05,0.,0.)*uRed*smoothstep(.2,.8,r)+vec3(.09,0.,0.)*uHit*(.4+r);
       float n=h(vUv*vec2(1731.,977.)+fract(uT*7.3)*91.)-.5;col+=n*uGrain*(1.+uNear*1.6)*(.22+col*1.2);
       gl_FragColor=vec4(max(col,0.)*(1.-uFade),1.);}`};
@@ -1114,22 +1118,27 @@ function monsterModel(i){const M=newModel(MCOL,91+i*7,{size:.024}),u=M.userData;
   const prof=[[.08,0],[.12,.1],[.1,.28],[.15,.46],[.19,.6],[.18,.72],[.12,.84],[.06,.9]].map(p=>new THREE.Vector2(p[0],p[1]));
   u.torso=part(M,spine,new THREE.LatheGeometry(prof,11).scale(.7,1,1),1100,{ang:55});
   for(let k=0;k<6;k++){const y=.38+k*.07,r=.19-Math.abs(k-2.5)*.012,pts=[];for(let j=0;j<=16;j++){const a=-Math.PI*.6+j/16*Math.PI*1.2;pts.push([Math.cos(a)*r*.72,y-Math.abs(Math.sin(a))*.035,Math.sin(a)*r])}lineIn(M,spine,pts)}
-  for(let k=0;k<9;k++)part(M,spine,new THREE.ConeGeometry(.016,.09,4).rotateZ(Math.PI/2).translate(-.14+(k>6?.04:0),.12+k*.09,0),900,{ang:30});
+  for(let k=0;k<11;k++){const L=.07+u.rng()*.11;part(M,spine,new THREE.ConeGeometry(.015,L,4).rotateZ(Math.PI/2+(u.rng()-.5)*.6).rotateX((u.rng()-.5)*.5).translate(-.12-L*.4+(k>7?.04:0),.08+k*.075,0),900,{ang:30})}
+  // skin split down the belly, stretched over ribs that show through
+  {const pts=[];for(let j=0;j<=14;j++){const y=.2+j*.045;pts.push([.105+Math.sin(j*1.7)*.008,y,Math.sin(j*2.3)*.012])}lineIn(M,spine,pts)}
+  for(let k=0;k<4;k++){const y=.18+k*.06,pts=[];for(let j=0;j<=10;j++){const a=-Math.PI*.45+j/10*Math.PI*.9;pts.push([Math.cos(a)*.11,y-Math.abs(Math.sin(a))*.03,Math.sin(a)*.14])}lineIn(M,spine,pts)}
   u.arms=[];for(const sz of [-1,1]){const sh=new THREE.Group();sh.position.set(0,.8,sz*.19);spine.add(sh);
     const up=limb(M,sh,.034,.026,.62,650),fo=limb(M,up.end,.026,.018,.66,650);const hand=new THREE.Group();fo.end.add(hand);
     part(M,hand,new THREE.BoxGeometry(.045,.09,.07).translate(0,-.045,0),900);const fingers=[];
-    for(let k=0;k<4;k++){const f=limb(M,hand,.009,.003,.42,1600,4);f.pivot.position.set(.012,-.085,(k-1.5)*.022);fingers.push(f)}
+    for(let k=0;k<4;k++){const f=limb(M,hand,.009,.002,.5+u.rng()*.12,1600,4);f.pivot.position.set(.012,-.085,(k-1.5)*.022);f.pivot.rotation.x=(k-1.5)*.08;fingers.push(f)}
     u.arms.push({sh,up,fo,hand,fingers,sz})}
   const neckBase=new THREE.Group();neckBase.position.y=.86;spine.add(neckBase);const nk=limb(M,neckBase,.034,.05,.42,800);nk.pivot.rotation.z=Math.PI-.55;u.neck=nk;
   const head=new THREE.Group();nk.end.add(head);u.head=head;
   part(M,head,new THREE.SphereGeometry(.15,14,10).scale(1.55,1.05,.9).translate(.1,.06,0),1500,{ang:65});
-  for(let k=0;k<11;k++){const a=-1+k*.2;part(M,head,new THREE.ConeGeometry(.01,.06,3).rotateX(Math.PI).translate(.1+Math.cos(a)*.2,-.02,Math.sin(a)*.12),1800,{ang:20})}
+  for(let k=0;k<15;k++){const a=-1.05+k*.15,L=.05+u.rng()*.06;part(M,head,new THREE.ConeGeometry(.009,L,3).rotateX(Math.PI).rotateZ((u.rng()-.5)*.5).translate(.1+Math.cos(a)*.2,-.005-L*.5,Math.sin(a)*.12),1800,{ang:20})}
+  for(let k=0;k<11;k++){const a=-.9+k*.18,L=.035+u.rng()*.035;part(M,head,new THREE.ConeGeometry(.007,L,3).rotateX(Math.PI).rotateZ(.3+(u.rng()-.5)*.4).translate(.08+Math.cos(a)*.15,-.005-L*.5,Math.sin(a)*.09),1800,{ang:20})}
   {const pts=[];for(let j=0;j<=20;j++){const a=-1.05+j/20*2.1;pts.push([.1+Math.cos(a)*.205,.005-Math.cos(a)*.01,Math.sin(a)*.125])}lineIn(M,head,pts)}
   // the jaw hangs from a hinge at the back of the mouth
   const jaw=new THREE.Group();jaw.position.set(-.04,-.01,0);head.add(jaw);u.jaw=jaw;
   part(M,jaw,new THREE.SphereGeometry(.12,10,6,0,TAU,Math.PI*.5,Math.PI*.42).scale(1.45,.9,.85).translate(.14,.01,0),900,{ang:65});
-  for(let k=0;k<11;k++){const a=-1+k*.2;part(M,jaw,new THREE.ConeGeometry(.009,.05,3).translate(.14+Math.cos(a)*.19,-.045,Math.sin(a)*.115),1800,{ang:20})}
+  for(let k=0;k<15;k++){const a=-1.05+k*.15,L=.04+u.rng()*.05;part(M,jaw,new THREE.ConeGeometry(.008,L,3).rotateZ((u.rng()-.5)*.5).translate(.14+Math.cos(a)*.19,-.065+L*.5,Math.sin(a)*.115),1800,{ang:20})}
   const holes=[[.33,.1,.05,.022],[.33,.11,-.05,.022],[.35,.05,0,.017],[.31,.15,0,.016],[.32,.04,.09,.014],[.32,.04,-.09,.014],[.3,.16,.08,.012],[.3,.16,-.08,.012],[.34,.13,.02,.01],[.34,.13,-.02,.01]];
+  {const HR=rng(777);for(let k=0;k<26;k++){const z=(HR()-.5)*.2,y=.02+HR()*.17;if(holes.some(h=>hyp(h[1]-y,h[2]-z)<h[3]+.012))continue;holes.push([.335-Math.abs(z)*.25,y,z,.004+HR()*.007])}}
   for(const hl of holes){const pts=[];for(let j=0;j<=10;j++){const a=j/10*TAU;pts.push([hl[0],hl[1]+Math.cos(a)*hl[3],hl[2]+Math.sin(a)*hl[3]])}lineIn(M,head,pts)}
   const ear=new THREE.Shape();ear.moveTo(0,0);ear.quadraticCurveTo(.12,.24,.05,.52);ear.quadraticCurveTo(-.01,.34,-.15,.25);ear.quadraticCurveTo(-.07,.09,0,0);
   u.ears=[];for(const sz of [-1,1]){const eg=new THREE.Group();eg.position.set(0,.13,sz*.11);eg.rotation.set(sz*.4,0,.32);head.add(eg);const inner=new THREE.Group();inner.rotation.y=sz*Math.PI/2;eg.add(inner);
