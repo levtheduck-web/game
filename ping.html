@@ -618,7 +618,7 @@ let V=null;  // view state for the current game
 function makeView(g){const m=g.m,n=m.W*m.H*4;return {FL:new Float32Array(n),FT:new Float32Array(n).fill(-99),FC:new Uint8Array(n),FM:new Float32Array(n).fill(-999),FD:new Float32Array(n),
   waves:[],marks:[],ent:new Map(),itMem:new Map(),cMem:new Map(),panelMem:-999,cageMem:-999,clock:0,shake:0,heartT:0,pulse:0,seenMon:-99,...texArrays(m)}}
 // what the 3D view samples: one RGBA float per wall face, and a floor grid of FR dots per metre (arrival time, brightness, colour*100+range, memory time)
-const FR=4,TW=256;
+const FR=4,TW=256,AIRN=10;
 function texArrays(m){const nf=m.W*m.H*4,th=Math.ceil(nf/TW),fd=new Float32Array(TW*th*4);for(let i=0;i<TW*th;i++){fd[i*4]=-99;fd[i*4+3]=-999}
   const fw=m.W*FR,fh=m.H*FR,gd=new Float32Array(fw*fh*4);for(let i=0;i<fw*fh;i++){gd[i*4]=-99;gd[i*4+3]=-999}return {fdata:fd,fsrc:new Float32Array(TW*th*4),fth:th,gdata:gd,fw,fh,gstamp:new Int32Array(fw*fh),wid:0,fdirty:true,gdirty:true}}
 function viewer(g){const me=g.ps.find(p=>p.local);if(!me)return null;if(me.st==='ok'||me.st==='down')return me;
@@ -949,6 +949,22 @@ function init3d(){const renderer=new THREE.WebGLRenderer({canvas:$('gl'),antiali
   R3={ok:true,renderer,scene,cam,world:null,cols:SCOL.map(h=>new THREE.Color(h)),uT:{value:0},uMemK:{value:.028},uExp:{value:.4},uPx:{value:600},uNear:{value:0},hit:0,fade:0,
     uWv:{value:Array.from({length:16},()=>new THREE.Vector4())},uWc:{value:Array.from({length:16},()=>new THREE.Vector4())},uWn:{value:0}};
   R3.dot=spriteTex(.0,.5);R3.glow=spriteTex(.0,.5,true);R3.flights=[];scene.add(cam);
+  // the sound itself, in the air: a thin shimmering wall that spreads out and stops exactly where each ray of it hit something
+  R3.air=[];const ag=new THREE.CylinderGeometry(1,1,1,96,1,true).translate(0,.5,0);
+  for(let i=0;i<AIRN;i++){const dt=new THREE.DataTexture(new Float32Array(512*4),512,1,THREE.RGBAFormat,THREE.FloatType);dt.needsUpdate=true;
+    const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
+      uniforms:{uT:R3.uT,uD:{value:dt},uN:{value:1},uC:{value:new THREE.Vector4()},uK:{value:new THREE.Vector4()},uCol:{value:new THREE.Color()},uExp:R3.uExp},
+      vertexShader:`varying vec3 vW;varying vec3 vN;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*w;}`,
+      fragmentShader:`precision highp sampler2D;uniform sampler2D uD;uniform float uN;uniform vec4 uC;uniform vec4 uK;uniform vec3 uCol;uniform float uT;uniform float uExp;varying vec3 vW;varying vec3 vN;
+        void main(){vec2 d=vW.xz-uC.xy;float a=atan(d.y,d.x);if(a<0.)a+=6.2831853;float idx=floor(a/6.2831853*uN);float stop=texture2D(uD,vec2((idx+.5)/512.,.5)).r;
+          float r=uC.z;if(r>stop+.04)discard;
+          vec3 V=normalize(cameraPosition-vW);float f=1.-abs(dot(normalize(vN),V));f=f*f*f;
+          float band=.75+.25*sin(vW.y*22.-uT*18.+a*5.);float h=smoothstep(.15,1.,vW.y)*smoothstep(2.6,1.7,vW.y);
+          float k=uK.x*pow(1.-clamp(r/uC.w,0.,1.),1.6)*h*(.03+f*.9)*band*(1.-smoothstep(stop-.25,stop+.04,r)*.6);
+          gl_FragColor=vec4(uCol*k*uExp*1.3,1.);
+          #include <colorspace_fragment>
+        }`});
+    const me=new THREE.Mesh(ag,mat);me.frustumCulled=false;me.visible=false;me.renderOrder=6;scene.add(me);R3.air.push({mesh:me,tex:dt,w:null})}
   if(FX)setupFX();sizeGL();addEventListener('resize',sizeGL);
   if(V&&(G||DEMO))CAM.init=false}
 function sizeGL(){if(!R3)return;const pr=gfxHi()?Math.min(1.5,devicePixelRatio||1):1;R3.renderer.setPixelRatio(pr);R3.renderer.setSize(innerWidth,innerHeight,false);
@@ -1470,6 +1486,9 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
   // the rings in flight, for the floor's sweep line
   const ws=V.waves.filter(w=>(c-w.t0)*T.wave<w.R+.5).slice(gfxHi()?-16:-6);R3.uWn.value=ws.length;
   ws.forEach((w,i)=>{R3.uWv.value[i].set(w.x,w.y,w.t0,w.R);R3.uWc.value[i].set(w.col,w.inten,0,0)});
+  {const aw=gfxHi()?ws.filter(w=>w.R>=2.5).slice(-AIRN):[];R3.air.forEach((s,i)=>{const w=aw[i];if(!w){s.mesh.visible=false;s.w=null;return}const r=(c-w.t0)*T.wave;if(r<.05||r>w.R){s.mesh.visible=false;return}
+      if(s.w!==w){s.w=w;const a=s.tex.image.data;for(let k=0;k<w.n;k++)a[k*4]=w.dists[k];s.tex.needsUpdate=true;const u=s.mesh.material.uniforms;u.uN.value=w.n;u.uCol.value.copy(R3.cols[w.col]);u.uK.value.set(clamp(w.R/10,.35,1.2)*w.inten,0,0,0)}
+      const u=s.mesh.material.uniforms;u.uC.value.set(w.x,w.y,r,w.R);s.mesh.position.set(w.x,0,w.y);s.mesh.scale.set(r,2.7,r);s.mesh.visible=true})}
   // camera
   const self=g.ps.find(p=>p.local);let me=viewer(g)||g.ps[0];const ending=g.ended&&V.endT!=null;if(ending&&self&&self.st==='out')me=self;
   let yaw=LOOK.yaw,pitch=LOOK.pitch,roll=0;
