@@ -119,6 +119,9 @@ body.touch #hud .inv{top:70px;bottom:auto}
   background:radial-gradient(circle at 92% 18%,rgba(105,6,3,.45) 0 4%,transparent 9%),radial-gradient(ellipse at 8% 96%,rgba(55,35,15,.4),transparent 45%),linear-gradient(172deg,#c9bd9f,#b3a582 55%,#988a69);
   filter:brightness(.72) sepia(.15);clip-path:polygon(0 4%,8% 0,45% 3%,75% 0,100% 4%,99% 50%,100% 95%,60% 100%,25% 97%,0 100%,1% 50%)}
 .nt-none{font-size:12px;color:#4a463e;border:1px dashed #2a2824;padding:9px 14px;margin:0 0 8px}
+.meds{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.med{font-size:10px;letter-spacing:.1em;padding:2px 6px;border:1px solid #2a2824;color:#4a463e;text-transform:uppercase}
+.med.on{border-color:#8a7a52;color:#e0c98a;background:rgba(224,201,138,.06)}.med.new{animation:medin 1.2s ease-out}@keyframes medin{0%{box-shadow:0 0 0 0 rgba(224,201,138,.8)}100%{box-shadow:0 0 0 10px rgba(224,201,138,0)}}
+#rs-med{margin:4px 0 10px}
 pre#smokeout{position:fixed;inset:0;z-index:99;overflow:auto;background:#000;color:#cfc;font-size:12px;padding:12px;white-space:pre-wrap}
 </style>
 </head>
@@ -251,6 +254,7 @@ pre#smokeout{position:fixed;inset:0;z-index:99;overflow:auto;background:#000;col
     <div class="lbl" id="rs-sec" style="margin-top:0"></div>
     <h2 id="rs-title"></h2>
     <div class="sub" id="rs-note"></div>
+    <div id="rs-med"></div>
     <div id="rs-list"></div>
     <button class="btn big" id="rs-next">Next sector</button>
     <button class="btn" id="rs-retry">Try again</button>
@@ -309,11 +313,11 @@ const T={
   mimic:{cd:50,first:40,min:7,max:24,mem:90,wait:6},pass:{cd:70,first:45,min:.95,max:1.55}
 };
 const SECTORS=[
-  {id:0,name:'Intake',clocks:0,desc:'Small. Two fuses. Learn how it hears.',w:38,h:28,rooms:7,fuses:2,mons:1,bottles:3,rocks:8,grate:0,spd:1},
-  {id:1,name:'Pump Hall',clocks:1,desc:'Metal grating rings out. Three fuses.',w:46,h:34,rooms:10,fuses:3,mons:1,bottles:4,rocks:10,grate:.35,spd:1.05},
-  {id:2,name:'Settling Tanks',clocks:1,desc:'Long halls, and it is quicker now.',w:54,h:38,rooms:12,fuses:3,mons:1,bottles:5,rocks:12,grate:.25,spd:1.1},
-  {id:3,name:'Sump 9',clocks:2,desc:'Four fuses. The second one down here does not hear. It sees light.',kinds:['ear','eye'],w:60,h:44,rooms:14,fuses:4,mons:2,bottles:6,rocks:14,grate:.3,spd:.9},
-  {id:4,name:'The Cistern',clocks:2,desc:'Flooded. Wading is loud, and a rock in the water is gone. Both of them are down here.',w:56,h:42,rooms:13,fuses:4,mons:2,kinds:['ear','eye'],bottles:5,rocks:13,grate:.1,spd:.9,water:.4}
+  {id:0,name:'Intake',par:150,clocks:0,desc:'Small. Two fuses. Learn how it hears.',w:38,h:28,rooms:7,fuses:2,mons:1,bottles:3,rocks:8,grate:0,spd:1},
+  {id:1,name:'Pump Hall',par:240,clocks:1,desc:'Metal grating rings out. Three fuses.',w:46,h:34,rooms:10,fuses:3,mons:1,bottles:4,rocks:10,grate:.35,spd:1.05},
+  {id:2,name:'Settling Tanks',par:300,clocks:1,desc:'Long halls, and it is quicker now.',w:54,h:38,rooms:12,fuses:3,mons:1,bottles:5,rocks:12,grate:.25,spd:1.1},
+  {id:3,name:'Sump 9',par:360,clocks:2,desc:'Four fuses. The second one down here does not hear. It sees light.',kinds:['ear','eye'],w:60,h:44,rooms:14,fuses:4,mons:2,bottles:6,rocks:14,grate:.3,spd:.9},
+  {id:4,name:'The Cistern',par:420,clocks:2,desc:'Flooded. Wading is loud, and a rock in the water is gone. Both of them are down here.',w:56,h:42,rooms:13,fuses:4,mons:2,kinds:['ear','eye'],bottles:5,rocks:13,grate:.1,spd:.9,water:.4}
 ];
 const PCOL=['#e8e2d0','#7fd6c8','#f0b35a','#e58aa8'];
 const MCOL='#ff3b2f',LCOL='#ffd36b',WCOL='#8b97a6';
@@ -873,7 +877,7 @@ const SCREENS=['s-title','s-online','s-lobby','s-sectors','s-help','s-notes','s-
 function show(id){SCR=id;if(id==='s-title')syncNotesBtn();if(id&&document.pointerLockElement){LOOK.selfUnlock=true;try{document.exitPointerLock()}catch(e){}}if($('h-xh'))$('h-xh').classList.toggle('hidden',!(G&&!id&&R3&&R3.ok));if($('h-mic'))$('h-mic').classList.toggle('hidden',!(G&&MIC.on));for(const s of SCREENS)$(s).classList.toggle('hidden',s!==id);const inGame=!!G&&!id;$('hud').classList.toggle('hidden',!G||id==='s-result');$('pausebtn').classList.toggle('hidden',!G||!!id);$('touch').classList.toggle('hidden',!(TOUCHUI&&inGame))}
 function syncSound(){const t='Sound: '+(SET.sound?'on':'off')+' (M)';$('b-sound').textContent=t;$('pa-sound').textContent=t}
 let SEL=0,helpBack='s-title';
-function secCards(el,sel,pick,un){el.innerHTML=SECTORS.map((s,i)=>{const lock=i>=un;return '<div class="sec'+(i===sel?' sel':'')+(lock?' lock':'')+'" data-i="'+i+'"><div class="no">SECTOR '+(i+1)+(PROG.best[i]?' · CLEARED':'')+'</div><div class="nm">'+(lock?'locked':esc(s.name))+'</div><div class="ds">'+(lock?'Clear the one before it.':esc(s.desc))+'</div></div>'}).join('');
+function secCards(el,sel,pick,un){el.innerHTML=SECTORS.map((s,i)=>{const lock=i>=un;return '<div class="sec'+(i===sel?' sel':'')+(lock?' lock':'')+'" data-i="'+i+'"><div class="no">SECTOR '+(i+1)+(PROG.best[i]?' · CLEARED':'')+'</div><div class="nm">'+(lock?'locked':esc(s.name))+'</div><div class="ds">'+(lock?'Clear the one before it.':esc(s.desc))+'</div>'+(lock?'':medRow((PROG.med||{})[i]||{},null,i))+'</div>'}).join('');
   if(pick)el.querySelectorAll('.sec').forEach(d=>d.onclick=()=>{const i=+d.dataset.i;if(i<un){uiSnd();pick(i)}})}
 function openSectors(){SEL=Math.min(SEL,PROG.un-1);secCards($('ss-secs'),SEL,i=>{SEL=i;openSectors()},PROG.un);show('s-sectors')}
 function startSolo(sec){netClose();MODE='solo';SEL=sec;beginGame(makeGame(sec,(Math.random()*1e9)|0,[{seat:0,name:myName()||'You',cid:MY_CID,local:true}],'host'))}
@@ -889,18 +893,26 @@ function onGameEnd(res){LASTRES=res;const g=G;
   if(g&&MODE==='host'){for(let i=g.evN|0;i<g.ev.length;i++){const e=g.ev[i];if(e[0]!=='s')localEvent(g,e)}net.send(packSnap(g));g.evN=0;net.send({t:'end',res,sec:g.sec})}
   endShow(res,g?g.sec:SEL)}
 function endShow(res,sec){noteClose();const g=G;if(g)try{hud(g)}catch(e){}if(g&&V&&R3&&R3.ok){V.endT=V.clock;setTimeout(()=>{if(G===g)showResult(res,sec)},res.why==='lift'?3300:1700)}else showResult(res,sec)}
+// three marks per sector: everyone out, silent (no claps, nobody caught), quick (under par)
+const MEDS=[['a','all out'],['q','silent'],['s','quick']];
+function medalsOf(res,sec){const st=res.st||[],cl=st.reduce((a,x)=>a+(x?x[0]:0),0),ca=st.reduce((a,x)=>a+(x?x[2]:0),0);if(!res.win)return {};
+  const o={};if(res.out===res.n)o.a=1;if(!cl&&!ca)o.q=1;if((res.time|0)<=SECTORS[sec].par)o.s=1;return o}
+function medRow(have,fresh,sec){return '<div class="meds">'+MEDS.map(([k,n])=>'<span class="med'+(have[k]?' on':'')+(fresh&&fresh[k]?' new':'')+'">'+n+(k==='s'?' '+fmtT(SECTORS[sec].par):'')+'</span>').join('')+'</div>'}
 function showResult(res,sec){LASTRES=res;LASTRES.sec=sec;const S=SECTORS[sec];
+  const got=medalsOf(res,sec),had=(PROG.med||{})[sec]||{},fresh={};for(const k in got)if(!had[k])fresh[k]=1;
+  if(Object.keys(fresh).length){PROG.med=Object.assign({},PROG.med,{[sec]:Object.assign({},had,got)});saveProg()}
+  $('rs-med').innerHTML=res.win?medRow(Object.assign({},had,got),fresh,sec):'';
   if(res.win){if(!PROG.best[sec]||res.out>PROG.best[sec])PROG.best[sec]=res.out;PROG.un=Math.max(PROG.un,Math.min(SECTORS.length,sec+2));saveProg();try{window.GBSave&&GBSave.save&&GBSave.save()}catch(e){}
     try{const tot=Object.keys(PROG.best).length;if(window.GLITCHBOX&&GLITCHBOX.score)GLITCHBOX.score(tot)}catch(e){}}
   $('rs-sec').textContent='Sector '+(sec+1)+' · '+S.name+' · '+fmtT(res.time|0);
-  $('rs-title').textContent=res.win?(res.n===1?'You made it out':res.out===res.n?'Everybody made it':'The lift went up'):(res.n===1?'It got you':'Nobody made it out');
-  $('rs-note').textContent=res.win?(res.n===1?'Sector cleared.':res.out<res.n?(res.n-res.out)+' stayed down there.':'Not one left behind.'):(res.n>1?'It got all of you. ':'')+'Stay still when it is close, and throw something to pull it away.';
+  const finale=sec===SECTORS.length-1;
+  $('rs-title').textContent=res.win?(finale?'Up into the night air':res.n===1?'You made it out':res.out===res.n?'Everybody made it':'The lift went up'):(res.n===1?'It got you':'Nobody made it out');
+  $('rs-note').textContent=res.win&&finale?'The plant is quiet behind you. Somewhere below, something is still copying your footsteps.':res.win?(res.n===1?'Sector cleared.':res.out<res.n?(res.n-res.out)+' stayed down there.':'Not one left behind.'):(res.n>1?'It got all of you. ':'')+'Stay still when it is close, and throw something to pull it away.';
   const stt=a=>{if(!a)return '';const b=[];if(a[4])b.push('plugged in '+a[4]+' fuse'+(a[4]>1?'s':''));if(a[3])b.push('picked up '+(a[3]>1?a[3]+' friends':'a friend'));if(a[0])b.push(a[0]+' clap'+(a[0]>1?'s':''));if(a[1])b.push(a[1]+' thrown');if(a[2])b.push('caught '+(a[2]>1?a[2]+' times':'once'));return b.join(' · ')||'kept very quiet'};
   $('rs-list').innerHTML=res.ps.map((r,i)=>'<div class="prow"><span class="dot" style="background:'+PCOL[r[0]%4]+'"></span><span class="who">'+esc(res.n>1?r[1]:'You')+'<span class="stat">'+esc(stt(res.st&&res.st[i]))+'</span></span><span class="tg">'+(r[2]==='out'?'in the lift':r[2]==='dead'?'bled out':r[2]==='down'?'left behind, down':'left behind')+'</span></div>').join('');
   const guest=MODE==='guest';const last=sec+1>=SECTORS.length;
   $('rs-next').classList.toggle('hidden',guest||!res.win||last);$('rs-retry').classList.toggle('hidden',guest);
   $('rs-menu').textContent=guest?'Waiting for the host (leave)':MODE==='host'?'Back to the room':'Menu';
-  if(res.win&&last)$('rs-note').textContent+=' That was the deepest sector. You got out of Sump 9.';
   $('s-result').classList.toggle('lost',!res.win);show('s-result')}
 const fmtT=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 function checkRotate(){const portrait=TOUCHUI&&innerHeight>innerWidth;$('rotate').classList.toggle('hidden',!(portrait&&G));if(portrait&&G&&MODE==='solo'&&!SCR)PAUSED='rot';if(!portrait&&PAUSED==='rot')PAUSED=false}
@@ -1111,7 +1123,7 @@ function floorMat(gtex,ctex,W,H,ceil,cps){const cu=Array.from({length:6},(_,i)=>
         float rad=(.05+.05*glow)*(.7+.6*h21(ce+5.1));
         pat=(1.-smoothstep(rad-.045,rad,length(g)))*(.5+.5*h21(ce+3.3))*smoothstep(hd*.9,hd*.9+.12,glow+.08)+.3*max(grid1(p.x,3.,.012),grid1(p.y,3.,.012));
         // standing water: no dots, a film that catches the whole ring, and slow ripples
-        wet=smoothstep(.66,.71,vnoise(p*.31+17.3+uWet*0.));if(wet>0.){vec2 rc=floor(p*1.3);vec2 cen=(rc+.5+(vec2(h21(rc+1.1),h21(rc+2.3))-.5)*.6)/1.3;float ph=fract(uT*.35+h21(rc+4.7));
+        wet=smoothstep(.66+uWet,.71+uWet,vnoise(p*.31+17.3));if(wet>0.){vec2 rc=floor(p*1.3);vec2 cen=(rc+.5+(vec2(h21(rc+1.1),h21(rc+2.3))-.5)*.6)/1.3;float ph=fract(uT*.35+h21(rc+4.7));
           float rip=lineAt(distance(p,cen)-ph*.55,.01)*(1.-ph)*step(.55,h21(rc+8.8));pat=mix(pat,.03+.9*rip,wet);}}
       float blood=0.;if(uCeil<.5&&ty<2.5){float pool=smoothstep(.6,.8,vnoise(p*.42+5.7));float drag=smoothstep(.72,.88,vnoise(vec2(p.x*.22,p.y*2.4)+11.))*smoothstep(.45,.65,vnoise(p*.18+2.));blood=max(pool,drag*.8);
         for(int i=0;i<6;i++){if(i>=uCorpN)break;vec3 cp=uCorp[i];float dd=distance(p,cp.xy)+.25*vnoise(p*3.+float(i)*7.);blood=max(blood,(1.-smoothstep(cp.z*.5,cp.z,dd))*.95);}}
@@ -1119,7 +1131,7 @@ function floorMat(gtex,ctex,W,H,ceil,cps){const cu=Array.from({length:6},(_,i)=>
       float b=(lit*(.002+.85*pat)+fresh*.1*pat)*k*(1.-.3*blood);
       vec3 tint=mix(col,vec3(.6,.04,.025)*(.35+.65*max(col.r,max(col.g,col.b))),blood*.8);
       vec3 c=tint*b+fc*front*(.5+.6*pat)*k+vec3(.5,.48,.44)*mem*uMemK*pat*.35*k;
-      c+=(fc*front*1.4+tint*(lit*.05+fresh*.14))*wet*(1.-blood*.5);
+      c+=(fc*front*.8+tint*(lit*.04+fresh*.07))*wet*(1.-blood*.5);
       gl_FragColor=vec4(c*uExp*exp(-vDist*.05),1.);
       #include <colorspace_fragment>
     }`})}
