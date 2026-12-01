@@ -213,7 +213,7 @@ pre#smokeout{position:fixed;inset:0;z-index:99;overflow:auto;background:#000;col
     <p>Find the <b>fuses</b>, plug them into the lift panel, pull the lever, and get everyone into the lift cage before it leaves. Pulling the lever is very loud.</p>
     <p>Your friends see what your sounds light up if they're close enough to hear them. A clap shows the whole room to everybody nearby, and tells the Listener exactly where you are.</p>
     <p><b>Microphone:</b> turn it on and your real voice counts. Talk quietly and only the space right next to you lights up. Shout and the whole room does, and it comes running. Whisper to your friends.</p>
-    <p><b>Tricks:</b> standing still is almost silent: it can hear you breathing from right next to it, so hold your breath when it is that close. Not for long. Your heart starts to pound, and letting go is a gasp. Sneaking is almost silent. A rock or a bottle thrown across the room pulls it away from you. Its footsteps light up red, so you can see it coming when it runs.</p>
+    <p><b>Tricks:</b> standing still is almost silent: it can hear you breathing from right next to it, so hold your breath when it is that close. Not for long. Your heart starts to pound, and letting go is a gasp. Sneaking is almost silent. A rock or a bottle thrown across the room pulls it away from you. A wind-up clock ticks quietly where it lands, then rings: throw it, then get away from it. Its footsteps light up red, so you can see it coming when it runs.</p>
     <div class="keys">
       <span>mouse</span><span>look around (click the game first)</span>
       <span>WASD</span><span>move (walk)</span>
@@ -222,7 +222,7 @@ pre#smokeout{position:fixed;inset:0;z-index:99;overflow:auto;background:#000;col
       <span>hold Space</span><span>run: fast, very loud</span>
       <span>F or right click</span><span>clap</span>
       <span>left click</span><span>throw a rock or bottle where you look (look down to throw shorter)</span>
-      <span>Q</span><span>switch rock / bottle</span>
+      <span>Q</span><span>switch rock / bottle / clock</span>
       <span>E</span><span>pick up, plug in a fuse, pull the lever, hold to revive, read what the dead wrote</span>
       <span>hold C</span><span>hold your breath</span>
       <span>M</span><span>sound on / off</span>
@@ -298,7 +298,9 @@ const T={
   mon:{wander:1.2,go:2.6,hunt:4.2,catchR:.72,listen:2.8,feed:3,guard:5,huntNear:7,huntLoud:12.5},   // after it catches someone it feeds, then guards the body, listening
   bleed:45,revive:2.4,reviveR:1.4,useR:1.25,
   liftCount:12,agitEvery:70,agitMax:4,
-  maxRocks:4,maxBottles:2,
+  maxRocks:4,maxBottles:2,maxClocks:1,
+  // a wind-up alarm clock: thrown, it ticks quietly where it lands, then rings for a while; it smashes it if it gets there
+  clock:{fuse:8,tick:.56,tickR:2.2,bell:1.7,ring:5.2,bellR:14,smash:.9},
   // your breathing is a real sound while you keep still or sneak; holding your breath stops it until your heart gives you away
   breath:{r:.85,nervous:1.25,every:3.2,heart0:3.2,max:9,gasp0:1.3,gaspK:.42,cd:1.4},   // a short hold lets go quietly; past heart0 your heart pounds and letting go is a gasp
   // the pale one never hears: it sees rings of light with a clear line to them, and anyone standing lit inside one
@@ -307,11 +309,11 @@ const T={
   mimic:{cd:50,first:40,min:7,max:24,mem:90,wait:6},pass:{cd:70,first:45,min:.95,max:1.55}
 };
 const SECTORS=[
-  {id:0,name:'Intake',desc:'Small. Two fuses. Learn how it hears.',w:38,h:28,rooms:7,fuses:2,mons:1,bottles:3,rocks:8,grate:0,spd:1},
-  {id:1,name:'Pump Hall',desc:'Metal grating rings out. Three fuses.',w:46,h:34,rooms:10,fuses:3,mons:1,bottles:4,rocks:10,grate:.35,spd:1.05},
-  {id:2,name:'Settling Tanks',desc:'Long halls, and it is quicker now.',w:54,h:38,rooms:12,fuses:3,mons:1,bottles:5,rocks:12,grate:.25,spd:1.1},
-  {id:3,name:'Sump 9',desc:'Four fuses. The second one down here does not hear. It sees light.',kinds:['ear','eye'],w:60,h:44,rooms:14,fuses:4,mons:2,bottles:6,rocks:14,grate:.3,spd:.9},
-  {id:4,name:'The Cistern',desc:'Flooded. Wading is loud, and a rock in the water is gone. Both of them are down here.',w:56,h:42,rooms:13,fuses:4,mons:2,kinds:['ear','eye'],bottles:5,rocks:13,grate:.1,spd:.9,water:.4}
+  {id:0,name:'Intake',clocks:0,desc:'Small. Two fuses. Learn how it hears.',w:38,h:28,rooms:7,fuses:2,mons:1,bottles:3,rocks:8,grate:0,spd:1},
+  {id:1,name:'Pump Hall',clocks:1,desc:'Metal grating rings out. Three fuses.',w:46,h:34,rooms:10,fuses:3,mons:1,bottles:4,rocks:10,grate:.35,spd:1.05},
+  {id:2,name:'Settling Tanks',clocks:1,desc:'Long halls, and it is quicker now.',w:54,h:38,rooms:12,fuses:3,mons:1,bottles:5,rocks:12,grate:.25,spd:1.1},
+  {id:3,name:'Sump 9',clocks:2,desc:'Four fuses. The second one down here does not hear. It sees light.',kinds:['ear','eye'],w:60,h:44,rooms:14,fuses:4,mons:2,bottles:6,rocks:14,grate:.3,spd:.9},
+  {id:4,name:'The Cistern',clocks:2,desc:'Flooded. Wading is loud, and a rock in the water is gone. Both of them are down here.',w:56,h:42,rooms:13,fuses:4,mons:2,kinds:['ear','eye'],bottles:5,rocks:13,grate:.1,spd:.9,water:.4}
 ];
 const PCOL=['#e8e2d0','#7fd6c8','#f0b35a','#e58aa8'];
 const MCOL='#ff3b2f',LCOL='#ffd36b',WCOL='#8b97a6';
@@ -320,7 +322,7 @@ const SCOL=[...PCOL,MCOL,LCOL,WCOL];
 
 // ═══════════════════════════════ SOUND ═══════════════════════════════
 // Real CC0 recordings (see sfx/CREDITS-ping.txt), one sprite. Nothing plays unless something happens.
-const SMAP=/*SMAP*/{"ui":[0.1,0.15],"ui_back":[0.5,0.15],"step0":[0.9,0.35],"step1":[1.5,0.35],"step2":[2.1,0.35],"step3":[2.7,0.35],"clap0":[3.3,0.35],"clap1":[3.9,0.33],"clap2":[4.48,0.35],"throw":[5.08,0.35],"rock0":[5.68,0.35],"rock1":[6.28,0.31],"glass0":[6.84,0.95],"glass1":[8.04,0.5],"pipe":[8.79,0.65],"drip":[9.69,0.35],"mstep":[10.29,0.47],"click":[11.01,1.15],"click2":[12.41,0.67],"growl":[13.33,0.75],"hunt":[14.33,1.6],"roar":[16.18,1.75],"fuse":[18.18,0.55],"lever":[18.98,0.85],"lift":[20.08,1.1],"door":[21.43,1],"hit":[22.68,1.35],"gasp":[24.28,1],"heart":[25.53,0.65],"sting":[26.43,1.95],"mbreath":[28.63,3.45],"inhale":[32.33,1.95],"sniff":[34.53,1.25],"crack":[36.03,0.47],"amb_groan":[36.75,2.95],"amb_creak":[39.95,4.25],"amb_knock":[44.45,2.65],"amb_scrape":[47.35,3.25],"amb_moan":[50.85,3.95],"amb_whisper":[55.05,3],"amb_impact":[58.3,0.8],"wade0":[59.35,0.47],"wade1":[60.07,0.47],"wade2":[60.79,0.53],"wade3":[61.57,0.47],"plop":[62.29,0.65],"slosh":[63.19,1.25]}/*END*/;
+const SMAP=/*SMAP*/{"ui":[0.1,0.15],"ui_back":[0.5,0.15],"step0":[0.9,0.35],"step1":[1.5,0.35],"step2":[2.1,0.35],"step3":[2.7,0.35],"clap0":[3.3,0.35],"clap1":[3.9,0.33],"clap2":[4.48,0.35],"throw":[5.08,0.35],"rock0":[5.68,0.35],"rock1":[6.28,0.31],"glass0":[6.84,0.95],"glass1":[8.04,0.5],"pipe":[8.79,0.65],"drip":[9.69,0.35],"mstep":[10.29,0.47],"click":[11.01,1.15],"click2":[12.41,0.67],"growl":[13.33,0.75],"hunt":[14.33,1.6],"roar":[16.18,1.75],"fuse":[18.18,0.55],"lever":[18.98,0.85],"lift":[20.08,1.1],"door":[21.43,1],"hit":[22.68,1.35],"gasp":[24.28,1],"heart":[25.53,0.65],"sting":[26.43,1.95],"mbreath":[28.63,3.45],"inhale":[32.33,1.95],"sniff":[34.53,1.25],"crack":[36.03,0.47],"amb_groan":[36.75,2.95],"amb_creak":[39.95,4.25],"amb_knock":[44.45,2.65],"amb_scrape":[47.35,3.25],"amb_moan":[50.85,3.95],"amb_whisper":[55.05,3],"amb_impact":[58.3,0.8],"wade0":[59.35,0.47],"wade1":[60.07,0.47],"wade2":[60.79,0.53],"wade3":[61.57,0.47],"plop":[62.29,0.65],"cwind":[63.19,0.55],"ctick":[63.99,0.61],"cbell":[64.85,1.75],"slosh":[66.85,1.25]}/*END*/;
 const SGROUP={wade:['wade0','wade1','wade2','wade3'],step:['step0','step1','step2','step3'],clap:['clap0','clap1','clap2'],rock:['rock0','rock1'],glass:['glass0','glass1'],click:['click','click2']};
 const NOAUDIO=/smoke|mute|norender/.test(HASH);
 const AU={ctx:null,out:null,buf:null,st:0};
@@ -404,6 +406,7 @@ function genMap(sec,seed){
   for(const i of pick){const p=freeCell(rooms[i]);items.push({id:id++,k:'fuse',x:p[0],y:p[1]})}
   for(let k=0;k<S.rocks;k++){const r=rooms[k===0?sp:R.int(0,rooms.length-1)];const p=freeCell(r);items.push({id:id++,k:'rock',x:p[0],y:p[1]})}
   for(let k=0;k<S.bottles;k++){const r=rooms[R.int(0,rooms.length-1)];const p=freeCell(r);items.push({id:id++,k:'bottle',x:p[0],y:p[1]})}
+  for(let k=0;k<(S.clocks|0);k++){const r=rooms[R.int(0,rooms.length-1)];const p=freeCell(r);items.push({id:id++,k:'clock',x:p[0],y:p[1]})}
   g.items=items;g.nid=id;
   // monster lairs: rooms far from spawn
   g.lairs=rd.filter(q=>q[0]!==sp&&q[0]!==li).sort((a,b)=>b[1]-a[1]).slice(0,Math.max(3,S.mons+2)).map(q=>q[0]);
@@ -436,7 +439,7 @@ function makeGame(sec,seed,seats,role){
   const sp=m.rooms[m.spawnRoom];
   seats.forEach((s,i)=>{const x=sp.cx+.5+(i%2?1:-1)*(i>1?1.2:.6),y=sp.cy+.5+(i>1?1:0);
     g.ps.push({seat:s.seat,name:s.name,cid:s.cid,local:!!s.local,bot:s.bot||null,x:solidAt(m,x,y)?sp.cx+.5:x,y:solidAt(m,x,y)?sp.cy+.5:y,a:0,mv:'still',st:'ok',bleed:0,rev:0,
-      rocks:2,bottles:0,fuse:0,sel:'rock',stepAcc:0,clapCd:0,useWas:0,held:0,brT:1+i*.7,hbT:0,brCd:0,in:{mx:0,my:0,mode:'walk',u:0,hold:0},seen:now()})});
+      rocks:2,bottles:0,clocks:0,fuse:0,sel:'rock',stepAcc:0,clapCd:0,useWas:0,held:0,brT:1+i*.7,hbT:0,brCd:0,in:{mx:0,my:0,mode:'walk',u:0,hold:0},seen:now()})});
   g.stats={};for(const p of g.ps)g.stats[p.seat]={cl:0,th:0,ca:0,rv:0,fz:0};
   const R=rng(seed+sec*31+7);
   for(let k=0;k<S.mons;k++){const r=m.rooms[m.lairs[k%m.lairs.length]];const sp=freeSpot(m,r.cx,r.cy);g.mons.push({i:k,kind:(S.kinds||[])[k]||'ear',x:sp[0],y:sp[1],st:'wander',path:[],tx:0,ty:0,tPri:0,tAge:99,stT:0,stepT:0,clickT:4+R()*5,face:0,spd:0,R:rng(seed*3+k),
@@ -451,7 +454,7 @@ function freeSpot(m,cx,cy){if(!solid(m,cx,cy))return [cx+.5,cy+.5];for(let r=1;r
 function hostSound(g,s){
   if(s.n==='clap'&&g.stats&&g.stats[s.src]&&!s.mim)g.stats[s.src].cl++;
   // its own copies of your sounds are not news to it (or to the other one)
-  if(!s.mim)for(const mo of g.mons){if(mo.kind==='eye'){if(s.src<4&&s.r>=T.seer.min)seeLight(g,mo,s)}else if((s.src>=0&&s.src<4)||s.src===-2)monHear(g,mo,s)}
+  if(!s.mim)for(const mo of g.mons){if(mo.kind==='eye'){if(s.src<4&&s.r>=T.seer.min)seeLight(g,mo,s)}else if((s.src>=0&&s.src<4)||s.src===-2||s.src===-3)monHear(g,mo,s)}
   const ev=['s',r2(s.x),r2(s.y),r2(s.r),s.n,s.src,r2(s.v==null?1:s.v)];if(s.mim)ev.push(1);g.ev.push(ev);
   present(g,s,false)}
 // a sound made by a player this machine moves
@@ -488,13 +491,15 @@ function breathe(g,p,dt,mode){const B=T.breath,I=p.in;
   p.brT-=dt;if(p.brT<=0){const nv=nearMon(g,p)<4.5||p.brCd>0;p.brT=(nv?2.1:B.every)+Math.random()*1.2;playerSound(g,p,'breath',nv?B.nervous:B.r,nv?.2:.11)}}
 function doClap(g,p){if(p.st!=='ok'||p.clapCd>0)return false;p.clapCd=T.clapCd;playerSound(g,p,'clap',T.clapR,1);return true}
 // throw: guests ask the host, the host flies it
-function wantThrow(g,p,tx,ty){if(p.st!=='ok')return;const k=p.sel==='bottle'&&p.bottles>0?'bottle':p.rocks>0?'rock':p.bottles>0?'bottle':null;if(!k)return;
+const INVK={rock:'rocks',bottle:'bottles',clock:'clocks'};
+function nextSel(p){const o=['rock','bottle','clock'];let i=o.indexOf(p.sel);for(let k=0;k<3;k++){i=(i+1)%3;if(o[i]!=='clock'||p.clocks>0)break}p.sel=o[i]}
+function wantThrow(g,p,tx,ty){if(p.st!=='ok')return;const k=p.sel==='clock'&&p.clocks>0?'clock':p.sel==='bottle'&&p.bottles>0?'bottle':p.rocks>0?'rock':p.bottles>0?'bottle':p.clocks>0?'clock':null;if(!k)return;
   if(p.local&&R3&&V){const lp=landPoint(g.m,p.x,p.y,tx,ty),d=hyp(lp[0]-p.x,lp[1]-p.y);R3.flights.push({k,x0:p.x,y0:p.y,x1:lp[0],y1:lp[1],d,dur:Math.max(.12,d/T.throwSpd),t0:V.clock,v:V})}
-  if(g.role==='guest'){net.send({t:'thr',cid:MY_CID,k,x:r2(p.x),y:r2(p.y),tx:r2(tx),ty:r2(ty)});p[k==='rock'?'rocks':'bottles']--;present(g,{x:p.x,y:p.y,r:T.throwR,n:'throw',src:p.seat,v:.6},true);return}
+  if(g.role==='guest'){net.send({t:'thr',cid:MY_CID,k,x:r2(p.x),y:r2(p.y),tx:r2(tx),ty:r2(ty)});p[INVK[k]]--;if(k==='clock')nextSel(p);present(g,{x:p.x,y:p.y,r:T.throwR,n:'throw',src:p.seat,v:.6},true);return}
   doThrow(g,p,k,tx,ty)}
 function landPoint(m,x,y,tx,ty){let dx=tx-x,dy=ty-y;const d=hyp(dx,dy);if(d<.01)return [x,y];const dd=Math.min(d,T.throwMax);dx/=d;dy/=d;let px=x,py=y;
   for(let s=.15;s<=dd;s+=.15){const nx=x+dx*s,ny=y+dy*s;if(solidAt(m,nx,ny))break;px=nx;py=ny}return [px,py]}
-function doThrow(g,p,k,tx,ty,fromGuest){const key=k==='rock'?'rocks':'bottles';if(p[key]<=0)return;p[key]--;if(g.stats&&g.stats[p.seat])g.stats[p.seat].th++;
+function doThrow(g,p,k,tx,ty,fromGuest){const key=INVK[k];if(!key||p[key]<=0)return;p[key]--;if(k==='clock'&&p.sel==='clock'&&!p.clocks)nextSel(p);if(g.stats&&g.stats[p.seat])g.stats[p.seat].th++;
   const lp=landPoint(g.m,p.x,p.y,tx,ty);const d=hyp(lp[0]-p.x,lp[1]-p.y);
   g.proj.push({k,x:lp[0],y:lp[1],t:Math.max(.12,d/T.throwSpd),by:p.seat});
   if(!fromGuest)playerSound(g,p,'throw',T.throwR,.6);
@@ -508,9 +513,9 @@ function hostUse(g,p,dt){const u=p.in.u||p.in.uq?1:0;p.in.uq=0;const edge=u&&!p.
   if(!edge)return;
   if(usePanel(g,p))return;
   // items
-  let best=null,bd=T.useR;for(const it of g.items){const d=hyp(it.x-p.x,it.y-p.y);if(d<bd){if(it.k==='fuse'&&p.fuse)continue;if(it.k==='rock'&&p.rocks>=T.maxRocks)continue;if(it.k==='bottle'&&p.bottles>=T.maxBottles)continue;bd=d;best=it}}
-  if(best){g.items.splice(g.items.indexOf(best),1);if(best.k==='fuse')p.fuse=1;else if(best.k==='rock')p.rocks++;else p.bottles++;g.itv=(g.itv|0)+1;
-    g.ev.push(['pk',p.seat,best.k]);hostSound(g,{x:p.x,y:p.y,r:best.k==='fuse'?2:1.4,n:best.k==='bottle'?'throw':'rock',src:p.seat,v:.35});return}
+  let best=null,bd=T.useR;for(const it of g.items){const d=hyp(it.x-p.x,it.y-p.y);if(d<bd){if(it.k==='fuse'&&p.fuse)continue;if(it.k==='rock'&&p.rocks>=T.maxRocks)continue;if(it.k==='bottle'&&p.bottles>=T.maxBottles)continue;if(it.k==='clock'&&(it.dev||p.clocks>=T.maxClocks))continue;bd=d;best=it}}
+  if(best){g.items.splice(g.items.indexOf(best),1);if(best.k==='fuse')p.fuse=1;else if(best.k==='rock')p.rocks++;else if(best.k==='clock'){p.clocks++;p.sel='clock'}else p.bottles++;g.itv=(g.itv|0)+1;
+    g.ev.push(['pk',p.seat,best.k]);hostSound(g,{x:p.x,y:p.y,r:best.k==='fuse'?2:1.4,n:best.k==='bottle'?'throw':best.k==='clock'?'cwind':'rock',src:p.seat,v:.35});return}
 }
 function usePanel(g,p){const L=g.lift,pd=hyp(g.m.panel.x-p.x,g.m.panel.y-p.y);if(pd>=T.useR+.4||L.armed)return false;
   if(p.fuse&&L.filled<L.need){p.fuse=0;L.filled++;if(g.stats&&g.stats[p.seat])g.stats[p.seat].fz++;g.ev.push(['fz',L.filled,p.seat]);hostSound(g,{x:g.m.panel.x,y:g.m.panel.y,r:5,n:'fuse',src:-2,v:.9});return true}
@@ -585,8 +590,16 @@ function hostStep(g,dt){if(g.ended)return;g.t+=dt;g.frame++;g.agit=Math.min(T.ag
   for(const pr of g.proj.slice()){pr.t-=dt;if(pr.t<=0){g.proj.splice(g.proj.indexOf(pr),1);
     const tl=tileAt(g.m,pr.x,pr.y),grate=tl===3,wet=tl===5;
     if(wet){hostSound(g,{x:pr.x,y:pr.y,r:pr.k==='bottle'?T.wade.bottle:T.wade.rock,n:'plop',src:pr.by,v:1});continue}
+    if(pr.k==='clock'){hostSound(g,{x:pr.x,y:pr.y,r:3,n:'rock',src:pr.by,v:.5});g.items.push({id:g.nid++,k:'clock',x:pr.x,y:pr.y,dev:{t:T.clock.fuse,beat:.3,ring:0}});g.itv=(g.itv|0)+1;continue}
     hostSound(g,{x:pr.x,y:pr.y,r:pr.k==='bottle'?T.land.bottle:T.land.rock*(grate?1.25:1),n:pr.k==='bottle'?'glass':grate?'pipe':'rock',src:pr.by,v:1});
     if(pr.k==='rock'){g.items.push({id:g.nid++,k:'rock',x:pr.x,y:pr.y});g.itv=(g.itv|0)+1}}}
+  // running clocks: tick, then ring, then fall silent; it smashes one it reaches
+  for(const it of g.items.slice()){const D=it.dev;if(!D||D.done)continue;
+    for(const mo of g.mons)if(mo.st!=='feed'&&hyp(mo.x-it.x,mo.y-it.y)<T.clock.smash){g.items.splice(g.items.indexOf(it),1);g.itv=(g.itv|0)+1;hostSound(g,{x:it.x,y:it.y,r:4,n:'crack',src:4+mo.i,v:1});D.done=1;break}
+    if(D.done)continue;D.beat-=dt;
+    if(D.t>0){D.t-=dt;if(D.beat<=0){D.beat=T.clock.tick;hostSound(g,{x:it.x,y:it.y,r:T.clock.tickR,n:'ctick',src:-3,v:.5})}}
+    else if(D.ring<T.clock.ring){D.ring+=dt;if(D.beat<=0){D.beat=T.clock.bell;hostSound(g,{x:it.x,y:it.y,r:T.clock.bellR,n:'cbell',src:-3,v:1})}}
+    else{D.done=1;it.dev=null;g.itv=(g.itv|0)+1}}
   // drips: free light, the Listener ignores them
   for(let i=0;i<g.m.drips.length;i++){g.dripT[i]-=dt;if(g.dripT[i]<=0){const d=g.m.drips[i];g.dripT[i]=10+((g.frame*7+i*13)%12);hostSound(g,{x:d.x,y:d.y,r:4.5,n:'drip',src:-1,v:.5})}}
   const L=g.lift;
@@ -623,9 +636,9 @@ function present(g,s,own){if(!V||g!==G||document.hidden)return;const me=viewer(g
   if(s.src>=4&&d<8)V.shake=Math.max(V.shake,(s.n==='mstep'?.18:.5)*(1-d/8)*(RMO?.25:1));
   // its shriek and roar make the picture flinch, more the closer it is
   if(s.src>=4&&(s.n==='hunt'||s.n==='roar')&&d<14&&R3&&!RMO)R3.hit=Math.max(R3.hit||0,.42*(1-d/14)*(occl?.6:1));
-  if(!mine&&s.r>=1.4&&d>1.2&&(s.src>=4||s.src===-2||(s.src>=0&&s.src<4))){V.marks.push({x:s.x,y:s.y,col:SCOL[s.src>=4?4:s.src===-2?5:s.src],t:V.clock,k:clamp(s.r/10,.35,1)});if(V.marks.length>14)V.marks.shift()}
+  if(!mine&&s.r>=1.4&&d>1.2&&(s.src>=4||s.src===-2||s.src===-3||(s.src>=0&&s.src<4))){V.marks.push({x:s.x,y:s.y,col:SCOL[s.src>=4?4:s.src<0?5:s.src],t:V.clock,k:clamp(s.r/10,.35,1)});if(V.marks.length>14)V.marks.shift()}
   if(s.r>=1.4)addWave(g,s)}
-function addWave(g,s){const m=g.m,W=m.W,R=s.r,n=Math.round(clamp(R*(THREE?26:22),48,THREE?440:360)),col=s.src>=4?4:s.src===-2?5:s.src<0?6:s.src;
+function addWave(g,s){const m=g.m,W=m.W,R=s.r,n=Math.round(clamp(R*(THREE?26:22),48,THREE?440:360)),col=s.src>=4?4:s.src===-2||s.src===-3?5:s.src<0?6:s.src;
   const dists=new Float32Array(n),faces=[];const seen=new Set();
   for(let i=0;i<n;i++){const a=i/n*Math.PI*2,dx=Math.cos(a),dy=Math.sin(a);
     // DDA through the grid
@@ -755,7 +768,7 @@ addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;co
   if(!G||SCR)return;const me=G.ps.find(p=>p.local);if(!me)return;
   if(k===' '||k.startsWith('arrow'))e.preventDefault();
   if(k==='f'&&!e.repeat)doClap(G,me);
-  if(k==='q'&&!e.repeat){me.sel=me.sel==='rock'?'bottle':'rock';hudDirty=true}
+  if(k==='q'&&!e.repeat){nextSel(me);hudDirty=true}
   if(k==='tab'){e.preventDefault();SPECT++}});
 addEventListener('keyup',e=>{KEYS[keyName(e)]=false;const k2=(e.key||'').toLowerCase();if(k2!==keyName(e))KEYS[k2]=false});
 addEventListener('blur',()=>{for(const k in KEYS)KEYS[k]=false});
@@ -785,7 +798,7 @@ $('t-clap').addEventListener('pointerdown',e=>{e.stopPropagation();const me=G&&G
 $('t-throw').addEventListener('pointerdown',e=>{e.stopPropagation();const me=G&&G.ps.find(p=>p.local);if(!me)return;if(R3&&R3.ok){const t=lookTarget(me);wantThrow(G,me,t[0],t[1])}else wantThrow(G,me,me.x+Math.cos(me.a)*8,me.y+Math.sin(me.a)*8)});
 $('t-use').addEventListener('pointerdown',e=>{e.stopPropagation();if(noteKey())return;TUSE=1;UTAP=1});$('t-use').addEventListener('pointerup',()=>TUSE=0);$('t-use').addEventListener('pointerleave',()=>TUSE=0);
 {const h=$('t-hold'),up=()=>THOLD=0;h.addEventListener('pointerdown',e=>{e.stopPropagation();THOLD=1});h.addEventListener('pointerup',up);h.addEventListener('pointerleave',up);h.addEventListener('pointercancel',up)}
-$('t-swap').addEventListener('pointerdown',e=>{e.stopPropagation();const me=G&&G.ps.find(p=>p.local);if(me){me.sel=me.sel==='rock'?'bottle':'rock';hudDirty=true}});
+$('t-swap').addEventListener('pointerdown',e=>{e.stopPropagation();const me=G&&G.ps.find(p=>p.local);if(me){nextSel(me);hudDirty=true}});
 function readInput(me,dt){const I=me.in,fp=!!(R3&&R3.ok);let mx=0,my=0;
   if(KEYS.a||(!fp&&KEYS.arrowleft))mx--;if(KEYS.d||(!fp&&KEYS.arrowright))mx++;if(KEYS.w||KEYS.arrowup)my--;if(KEYS.s||KEYS.arrowdown)my++;
   if(fp){const turn=(KEYS.arrowright?1:0)-(KEYS.arrowleft?1:0);if(turn)LOOK.yaw+=turn*2.4*(dt||.016)*SENSM[SET.mouse].k}
@@ -804,7 +817,7 @@ function hud(g){const me=g.ps.find(p=>p.local);if(!me)return;const S=SECTORS[g.s
   $('h-team').innerHTML=g.ps.length>1?g.ps.map(p=>'<div><i style="background:'+PCOL[p.seat%4]+'"></i>'+esc(p.name)+(p.local?' (you)':'')+' <span style="color:#6f6a5e">'+(p.st==='down'?'DOWN '+Math.ceil(p.bleed)+'s':p.st==='dead'?'gone':p.st==='out'?'in the lift':p.fuse?'has a fuse':'')+'</span></div>').join(''):'';
   // prompt
   let pr='';if(me.st==='ok'){const nearDown=g.ps.find(q=>q!==me&&q.st==='down'&&hyp(q.x-me.x,q.y-me.y)<T.reviveR);
-    const it=g.items.filter(i=>hyp(i.x-me.x,i.y-me.y)<T.useR&&V.itMem.has(i.id)).sort((a,b)=>hyp(a.x-me.x,a.y-me.y)-hyp(b.x-me.x,b.y-me.y))[0];const pd=hyp(g.m.panel.x-me.x,g.m.panel.y-me.y)<T.useR+.4;const key=TOUCHUI?'USE':'E';
+    const it=g.items.filter(i=>!i.dev&&hyp(i.x-me.x,i.y-me.y)<T.useR&&V.itMem.has(i.id)).sort((a,b)=>hyp(a.x-me.x,a.y-me.y)-hyp(b.x-me.x,b.y-me.y))[0];const pd=hyp(g.m.panel.x-me.x,g.m.panel.y-me.y)<T.useR+.4;const key=TOUCHUI?'USE':'E';
     if(nearDown)pr='Hold '+key+' to pick up '+nearDown.name;
     else if(it)pr=key+'  pick up the '+it.k;
     else if(pd&&!L.armed)pr=me.fuse&&L.filled<L.need?key+'  plug in the fuse':L.filled>=L.need?key+'  pull the lever (loud!)':'Panel: '+L.filled+' / '+L.need+' fuses';
@@ -812,7 +825,7 @@ function hud(g){const me=g.ps.find(p=>p.local);if(!me)return;const S=SECTORS[g.s
   else if(me.st==='down')pr='You are down. Your friends have '+Math.ceil(me.bleed)+' s to reach you.';
   else if(me.st==='out')pr='You made it to the lift.';else if(me.st==='dead')pr='You bled out. Watching your team'+(g.ps.length>2?' (Tab to switch)':'')+'.';
   noteTick(g,me);$('h-prompt').textContent=pr;
-  $('h-inv').innerHTML='<div class="'+(me.sel==='rock'?'on':'off')+'">ROCKS '+me.rocks+'</div><div class="'+(me.sel==='bottle'?'on':'off')+'">BOTTLES '+me.bottles+'</div>'+(me.fuse?'<div class="fz">FUSE</div>':'');
+  $('h-inv').innerHTML='<div class="'+(me.sel==='rock'?'on':'off')+'">ROCKS '+me.rocks+'</div><div class="'+(me.sel==='bottle'?'on':'off')+'">BOTTLES '+me.bottles+'</div>'+(me.clocks||me.sel==='clock'?'<div class="'+(me.sel==='clock'?'on':'off')+'">CLOCK '+me.clocks+'</div>':'')+(me.fuse?'<div class="fz">FUSE</div>':'');
   const big=$('h-big'),stall=MODE==='guest'&&!g.ended&&now()-LAST_SNAP>2500;
   if(g.phase==='intro'||stall){big.classList.remove('off');const h=stall?'Waiting for the host':esc(S.name);if(big.innerHTML!==h)big.innerHTML=h}else big.classList.add('off');
   // watching a friend after you are out of it
@@ -842,7 +855,7 @@ const NOTE={open:false,i:-1};
 // the body next to you whose note you can read (only one you have seen in the last minute)
 function noteNear(g,me){if(!R3||!R3.ok||!V||!me||me.st!=='ok')return -1;const cps=corpses(g.m);let bi=-1,bd=1.4;
   cps.forEach((cp,i)=>{const t=V.cMem.get(i);if(t==null||V.clock-t>60)return;const d=hyp(cp.x-me.x,cp.y-me.y);if(d<bd){bd=d;bi=i}});return bi}
-function hasUse(g,me){const L=g.lift;return g.ps.some(q=>q!==me&&q.st==='down'&&hyp(q.x-me.x,q.y-me.y)<T.reviveR)||g.items.some(i=>hyp(i.x-me.x,i.y-me.y)<T.useR&&V&&V.itMem.has(i.id))||
+function hasUse(g,me){const L=g.lift;return g.ps.some(q=>q!==me&&q.st==='down'&&hyp(q.x-me.x,q.y-me.y)<T.reviveR)||g.items.some(i=>!i.dev&&hyp(i.x-me.x,i.y-me.y)<T.useR&&V&&V.itMem.has(i.id))||
   (hyp(g.m.panel.x-me.x,g.m.panel.y-me.y)<T.useR+.4&&!L.armed&&(me.fuse||L.filled>=L.need))}
 function noteOpen(g,i){const set=NOTES[g.sec]||NOTES[0],tx=set[i%set.length];const key=g.sec+'-'+(i%set.length);if(!(PROG.notes||{})[key]){PROG.notes=Object.assign({},PROG.notes,{[key]:1});saveProg()}$('note-tx').textContent=tx;NOTE.open=true;NOTE.i=i;const el=$('note');el.style.setProperty('--rot',((i*37%7)-3)*.6+'deg');el.classList.remove('shut');snd('ui',.22,0,.7,null,{wet:.3});hudDirty=true}
 function noteClose(){if(!NOTE.open)return;NOTE.open=false;NOTE.i=-1;$('note').classList.add('shut');hudDirty=true}
@@ -1402,7 +1415,14 @@ function animPlayer(o,p,dt,c){const u=o.userData;if(u.lx==null){u.lx=p.x;u.ly=p.
   u.head.rotation.z=u.cr*1.2;
   const down=p.st==='down';u.body.rotation.z=lerp(u.body.rotation.z,down?-Math.PI/2:0,.15);u.body.position.y=lerp(u.body.position.y,down?.2:0,.15)}
 
-function itemModel(it){const k=it.k,M=newModel(k==='fuse'?LCOL:k==='rock'?'#b8b2a2':'#9fc7a8',it.id*31+7,{size:.016});
+function itemModel(it){const k=it.k,M=newModel(k==='fuse'?LCOL:k==='rock'?'#b8b2a2':k==='clock'?'#d8b25e':'#9fc7a8',it.id*31+7,{size:.016});
+  if(k==='clock'){const c=new THREE.Group();c.position.y=.085;M.add(c);
+    part(M,c,new THREE.CylinderGeometry(.07,.07,.045,16).rotateZ(Math.PI/2),3500,{ang:30});
+    for(const sz of [-1,1]){part(M,c,new THREE.SphereGeometry(.03,10,6,0,TAU,0,Math.PI/2).translate(0,.075,sz*.045),3500,{ang:40});part(M,c,new THREE.CylinderGeometry(.005,.004,.05,5).rotateX(sz*.5).translate(0,-.07,sz*.04),3000,{ang:30})}
+    lineIn(M,c,[[.024,0,0],[.024,.045,0]]);lineIn(M,c,[[.024,0,0],[.024,0,.032]]);lineIn(M,c,[[0,.075,-.06],[0,.11,0],[0,.075,.06]]);
+    {const pts=[];for(let j=0;j<=20;j++){const a=j/20*TAU;pts.push([.024,Math.cos(a)*.058,Math.sin(a)*.058])}lineIn(M,c,pts)}
+    for(let j=0;j<12;j++){const a=j/12*TAU;lineIn(M,c,[[.024,Math.cos(a)*.05,Math.sin(a)*.05],[.024,Math.cos(a)*.056,Math.sin(a)*.056]])}
+    return M}
   if(k==='fuse'){const f=new THREE.Group();f.position.y=.055;M.add(f);
     part(M,f,new THREE.CylinderGeometry(.05,.05,.2,12).rotateZ(Math.PI/2),3000,{ang:30});
     for(const sx of [-1,1]){part(M,f,new THREE.CylinderGeometry(.056,.056,.035,12).rotateZ(Math.PI/2).translate(sx*.1,0,0),3000,{ang:30});part(M,f,new THREE.BoxGeometry(.05,.012,.045).translate(sx*.145,0,0),4000)}
@@ -1494,7 +1514,7 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
   const pa=memA(c-V.panelMem,60);setModelOp(Wd.panel,pa*.9);const pu=Wd.panel.userData;pu.slots.forEach((s,i)=>s.material.opacity=i<g.lift.filled?pa:0);
   pu.lever.rotation.z=lerp(pu.lever.rotation.z,g.lift.armed?-1.9:0,.12);
   // items
-  const seen=new Set();for(const it of g.items){seen.add(it.id);let o=Wd.items.get(it.id);if(!o){o=itemModel(it);Wd.root.add(o);Wd.items.set(it.id,o)}o.position.set(it.x,0,it.y);o.rotation.y=it.id*2.39;
+  const seen=new Set();for(const it of g.items){seen.add(it.id);let o=Wd.items.get(it.id);if(!o){o=itemModel(it);Wd.root.add(o);Wd.items.set(it.id,o)}o.position.set(it.x,0,it.y);o.rotation.y=it.id*2.39;if(it.dev&&!RMO){o.rotation.z=Math.sin(c*60)*.035;o.position.x+=Math.sin(c*47)*.004}else o.rotation.z=0;
     const tm=V.itMem.get(it.id);setModelOp(o,tm==null?0:memA(c-tm,it.k==='fuse'?90:35)*(it.k==='fuse'?1:.85));if(o.userData.glow)o.userData.glow.material.opacity*=(.75+.25*Math.sin(c*3+it.id))}
   for(const [id,o] of Wd.items)if(!seen.has(id)){Wd.root.remove(o);o.traverse(q=>{if(q.geometry)q.geometry.dispose();if(q.material)q.material.dispose()});Wd.items.delete(id)}
   Wd.corpses.forEach((o,i)=>{const t=V.cMem.get(i);setModelOp(o,t==null?0:memA(c-t,40)*.7);const u=o.userData;
@@ -1539,7 +1559,7 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
   for(const p of g.ps){const e=V.ent.get('p'+p.seat);if(!e||p===me||!p.name||p.st==='dead'||p.st==='out')continue;const a=e.k*Math.exp(-(c-e.t)/1.3);if(a<.05)continue;const s=proj(p.x,p.y,p.st==='down'?.7:2.05);if(!s)continue;
     cx.fillStyle=hexA(PCOL[p.seat%4],Math.min(1,a));cx.fillText(p.st==='down'?p.name+' is down':p.name,s[0],s[1])}
   if(G&&self&&self===me&&self.st==='ok'&&!g.ended&&!SCR){let tg=null;const dn=g.ps.find(q=>q!==self&&q.st==='down'&&hyp(q.x-self.x,q.y-self.y)<T.reviveR);
-    if(dn)tg=[dn.x,dn.y,.35,PCOL[dn.seat%4]];else{const it=g.items.filter(q=>hyp(q.x-self.x,q.y-self.y)<T.useR&&V.itMem.has(q.id)).sort((a,b)=>hyp(a.x-self.x,a.y-self.y)-hyp(b.x-self.x,b.y-self.y))[0];
+    if(dn)tg=[dn.x,dn.y,.35,PCOL[dn.seat%4]];else{const it=g.items.filter(q=>!q.dev&&hyp(q.x-self.x,q.y-self.y)<T.useR&&V.itMem.has(q.id)).sort((a,b)=>hyp(a.x-self.x,a.y-self.y)-hyp(b.x-self.x,b.y-self.y))[0];
       if(it)tg=[it.x,it.y,.08,it.k==='fuse'?LCOL:'#e8e2d0'];else if(hyp(g.m.panel.x-self.x,g.m.panel.y-self.y)<T.useR+.4&&!g.lift.armed&&(self.fuse||g.lift.filled>=g.lift.need))tg=[g.m.panel.x,g.m.panel.y,1.3,LCOL];
       else if(!NOTE.open){const ni=noteNear(g,self);if(ni>=0){const cp=corpses(g.m)[ni];tg=[cp.x,cp.y,cp.pose==='sit'?.55:.25,'#b9ae95']}}}
     if(tg){const s=proj(tg[0],tg[1],tg[2]);if(s){const r=15+2*Math.sin(c*5);cx.strokeStyle=hexA(tg[3],.85);cx.lineWidth=1.5;
@@ -1684,19 +1704,19 @@ function guestGo(m){LAST_SNAP=now();const seats=m.ps.map(r=>({seat:r[0],name:r[1
   const g=makeGame(m.sec,m.seed,seats,'guest');beginGame(g);
   if(m.res){const me=g.ps.find(p=>p.local);me.x=+m.res.x||me.x;me.y=+m.res.y||me.y;me.st=STN[m.res.st]||'ok';g.t=+m.res.t||0;g.phase='play';g.introT=0;toast('Back in the game')}}
 const STC={ok:0,down:1,dead:2,out:3},STN=['ok','down','dead','out'],MVC={still:0,sneak:1,walk:2,run:3},MVN=['still','sneak','walk','run'],MSC={wander:0,go:1,hunt:2,listen:3,feed:4};
-const KC={fuse:0,rock:1,bottle:2},KN=['fuse','rock','bottle'];
-function packSnap(g){const o={t:'s',f:g.frame,tm:Math.round(g.t*10)/10,ps:g.ps.map(p=>[p.seat,r2(p.x),r2(p.y),r2(p.a),STC[p.st],MVC[p.mv]|0,p.rocks,p.bottles,p.fuse,Math.ceil(p.bleed),Math.round(p.rev*100)]),
+const KC={fuse:0,rock:1,bottle:2,clock:3},KN=['fuse','rock','bottle','clock'];
+function packSnap(g){const o={t:'s',f:g.frame,tm:Math.round(g.t*10)/10,ps:g.ps.map(p=>[p.seat,r2(p.x),r2(p.y),r2(p.a),STC[p.st],MVC[p.mv]|0,p.rocks,p.bottles,p.fuse,Math.ceil(p.bleed),Math.round(p.rev*100),p.clocks|0]),
   ms:g.mons.map(m=>[r2(m.x),r2(m.y),MSC[m.st],r2(m.face)]),lf:[g.lift.filled,g.lift.armed?1:0,Math.round(g.lift.t*10)/10],ag:g.agit,ev:g.ev.splice(0)};
   if(o.ev.length>160)o.ev=o.ev.filter(e=>e[0]!=='s').concat(o.ev.filter(e=>e[0]==='s').slice(-120));
-  if(g.itvSent!==(g.itv|0)||g.frame-(g.itFrame|0)>90){g.itvSent=g.itv|0;g.itFrame=g.frame;o.it=g.items.map(i=>[i.id,KC[i.k],r2(i.x),r2(i.y)])}return o}
+  if(g.itvSent!==(g.itv|0)||g.frame-(g.itFrame|0)>90){g.itvSent=g.itv|0;g.itFrame=g.frame;o.it=g.items.map(i=>i.dev?[i.id,KC[i.k],r2(i.x),r2(i.y),1]:[i.id,KC[i.k],r2(i.x),r2(i.y)])}return o}
 let LAST_SNAP=0;
 function guestSnap(g,s){g.t=s.tm;g.agit=s.ag;g.lift.filled=s.lf[0];g.lift.armed=!!s.lf[1];g.lift.t=s.lf[2];
   for(const r of s.ps){const p=P(g,r[0]);if(!p)continue;const st=STN[r[4]];
     if(!p.local){p.tx=r[1];p.ty=r[2];if(p.x==null||hyp(p.x-r[1],p.y-r[2])>4){p.x=r[1];p.y=r[2]}p.a=r[3];p.mv=MVN[r[5]]}
     else if(st!=='ok'&&p.st==='ok'){p.x=r[1];p.y=r[2]}
-    p.st=st;p.rocks=r[6];p.bottles=r[7];p.fuse=r[8];p.bleed=r[9];p.rev=r[10]/100;p.seen=now()}
+    p.st=st;p.rocks=r[6];p.bottles=r[7];p.fuse=r[8];p.clocks=r[11]|0;if(p.local&&p.sel==='clock'&&!p.clocks)nextSel(p);p.bleed=r[9];p.rev=r[10]/100;p.seen=now()}
   s.ms.forEach((r,i)=>{const mo=g.mons[i];if(!mo)return;mo.tx=r[0];mo.ty=r[1];if(hyp(mo.x-r[0],mo.y-r[1])>3){mo.x=r[0];mo.y=r[1]}mo.st=Object.keys(MSC)[r[2]];mo.face=r[3]});
-  if(s.it){g.items=s.it.map(r=>({id:r[0],k:KN[r[1]],x:r[2],y:r[3]}))}
+  if(s.it){g.items=s.it.map(r=>({id:r[0],k:KN[r[1]],x:r[2],y:r[3],dev:r[4]?{}:null}))}
   const me=g.ps.find(p=>p.local);
   for(const e of s.ev)netEvent(g,e,me)}
 function netEvent(g,e,me){
@@ -1738,10 +1758,10 @@ function handleNet(m){switch(m.t){
   // from guests, to the host
   case 'p':if(MODE==='host'&&G){const p=G.ps.find(q=>q.cid===m.cid);if(!p||p.local)break;p.seen=now();if(p.dropped)undrop(G,p);
     if(p.st==='ok'){const nx=+m.x,ny=+m.y;if(isFinite(nx)&&isFinite(ny)&&!solidAt(G.m,nx,ny)){p.x=nx;p.y=ny}}p.a=+m.a||0;p.mv=MVN[m.mv|0]||'still';p.in.u=m.u?1:0;if(m.u)p.in.uq=1}break;
-  case 'snd':if(MODE==='host'&&G){const p=G.ps.find(q=>q.cid===m.cid);if(!p||p.st!=='ok')break;const ok={step:9,pipe:15,wade:T.mv.run.r*T.wade.run,clap:T.clapR,throw:2,voice:15,breath:T.breath.nervous,hbeat:1.9,heldgasp:T.breath.gasp0+(T.breath.max-T.breath.heart0)*T.breath.gaspK*1.15};const n=String(m.n);if(!(n in ok))break;
+  case 'snd':if(MODE==='host'&&G){const p=G.ps.find(q=>q.cid===m.cid);if(!p||p.st!=='ok')break;const ok={step:9,pipe:15,cwind:2,wade:T.mv.run.r*T.wade.run,clap:T.clapR,throw:2,voice:15,breath:T.breath.nervous,hbeat:1.9,heldgasp:T.breath.gasp0+(T.breath.max-T.breath.heart0)*T.breath.gaspK*1.15};const n=String(m.n);if(!(n in ok))break;
     if(n==='clap'){if(p.clapCd>0)break;p.clapCd=T.clapCd*.8}
     hostSound(G,{x:p.x,y:p.y,r:clamp(+m.r||0,0,ok[n]),n,src:p.seat,v:clamp(+m.v||0,0,1)})}break;
-  case 'thr':if(MODE==='host'&&G){const p=G.ps.find(q=>q.cid===m.cid);if(!p||p.st!=='ok')break;const k=m.k==='bottle'?'bottle':'rock';doThrow(G,p,k,+m.tx||p.x,+m.ty||p.y,true)}break;
+  case 'thr':if(MODE==='host'&&G){const p=G.ps.find(q=>q.cid===m.cid);if(!p||p.st!=='ok')break;const k=m.k==='bottle'?'bottle':m.k==='clock'?'clock':'rock';doThrow(G,p,k,+m.tx||p.x,+m.ty||p.y,true)}break;
   case 'left':if(MODE==='host')toast('Somebody left');break;
 }}
 function hostGone(){G=null;netClose();MODE='menu';LAST_ROS=0;show('s-online');setStatus('The host left the game.',true);if(!DEMO)startDemo()}
@@ -1991,6 +2011,19 @@ function smoke(){const out=[];let pass=0,fail=0;const ok=(c,msg)=>{if(c)pass++;e
      const pl=g.ev.find(e=>e[0]==='s'&&e[4]==='plop');ok(pl&&pl[3]===T.wade.rock&&g.items.length===ni,'a rock thrown into water plops quietly and is gone');
      const mo=g.mons[0];mo.x=x-1;mo.y=y;mo.st='hunt';mo.path=[[x+3,y]];const mx0=mo.x;stepMon(g,mo,.1);ok(Math.abs((mo.x-mx0)-T.mon.hunt*SECTORS[4].spd*T.wade.spd*.1*(1+.04*g.agit))<.02,'it is slow in the water too')}
    else ok(false,'no water found')}
+  // ── the wind-up clock ──
+  {let done=false;for(let sd=1;sd<30&&!done;sd++){const g=makeGame(1,sd,[{seat:0,name:'A',cid:'a'}],'sim'),m=g.m,a=g.ps[0],mo=g.mons[0];
+     if(!g.items.some(i=>i.k==='clock'))continue;let sp=null;for(const r of m.rooms)for(let y=r.y;y<r.y+r.h&&!sp;y++)for(let x=r.x;x<r.x+r.w-6&&!sp;x++){let c=true;for(let k=0;k<=6;k++)if(tileAt(m,x+k,y)!==0)c=false;if(c)sp=[x+.5,y+.5]}
+     if(!sp)continue;done=true;a.x=sp[0];a.y=sp[1];a.clocks=1;a.sel='clock';mo.x=-50;mo.y=-50;mo.st='listen';mo.stT=999;
+     wantThrow(g,a,a.x+5,a.y);ok(a.clocks===0&&g.proj.length===1&&g.proj[0].k==='clock','you can throw the clock');
+     const evs=n=>g.ev.filter(e=>e[0]==='s'&&e[4]===n);g.ev.length=0;
+     for(let i=0;i<30*7;i++){hostStep(g,1/30);a.st='ok'}const cl=g.items.find(i=>i.k==='clock'&&i.dev);
+     ok(cl&&evs('ctick').length>=8&&evs('ctick').every(e=>e[3]===T.clock.tickR&&e[5]===-3)&&!evs('cbell').length,'where it lands it ticks quietly ('+evs('ctick').length+' ticks), no bell yet');
+     a.x=cl.x+.4;a.y=cl.y;a.in.u=1;a.useWas=0;hostUse(g,a,1/30);a.in.u=0;ok(g.items.includes(cl)&&!a.clocks,'a running clock cannot be picked up');a.x=sp[0];
+     g.ev.length=0;for(let i=0;i<30*3;i++){hostStep(g,1/30);a.st='ok'}ok(evs('cbell').length>=1&&evs('cbell')[0][3]===T.clock.bellR,'then it rings, loud');
+     mo.x=cl.x-6;mo.y=cl.y;mo.st='wander';mo.stT=0;mo.path=[];mo.tAge=99;mo.tPri=0;monHear(g,mo,{x:cl.x,y:cl.y,r:T.clock.bellR,n:'cbell',src:-3});ok(mo.st==='hunt'||mo.st==='go','the bell pulls it in');
+     mo.x=cl.x+.3;mo.y=cl.y;g.ev.length=0;hostStep(g,1/30);ok(!g.items.includes(cl)&&evs('crack').length===1,'it smashes the clock when it gets there')}
+   if(!done)ok(false,'no clock map found')}
   // ── what the dead wrote ──
   {let most=SECTORS.map(()=>0);for(let sec=0;sec<SECTORS.length;sec++)for(let sd=1;sd<=25;sd++){const m=genMap(sec,sd);most[sec]=Math.max(most[sec],corpses(m).length)}
    ok(most.every((n,i)=>NOTES[i].length>=n),'every body has its own note ('+most.join(',')+' bodies, '+NOTES.map(n=>n.length).join(',')+' notes)');
