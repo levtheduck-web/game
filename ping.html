@@ -648,7 +648,12 @@ function present(g,s,own){if(!V||g!==G||document.hidden)return;const me=viewer(g
   // its shriek and roar make the picture flinch, more the closer it is
   if(s.src>=4&&(s.n==='hunt'||s.n==='roar')&&d<14&&R3&&!RMO)R3.hit=Math.max(R3.hit||0,.42*(1-d/14)*(occl?.6:1));
   if(!mine&&s.r>=1.4&&d>1.2&&(s.src>=4||s.src===-2||s.src===-3||(s.src>=0&&s.src<4))){V.marks.push({x:s.x,y:s.y,col:SCOL[s.src>=4?4:s.src<0?5:s.src],t:V.clock,k:clamp(s.r/10,.35,1)});if(V.marks.length>14)V.marks.shift()}
-  if(s.r>=1.4)addWave(g,s)}
+  if(s.r>=1.4)addWave(g,s);if(s.r>=9&&!(s.src>=4&&s.n==='mstep'))shakeGrit(g,s)}
+// loud sounds shake grit down from the ceiling around where they were made
+function shakeGrit(g,s){if(!R3||!R3.ok||!R3.world||!gfxHi()||s.r<9)return;const Gr=R3.world.grit,m=g.m,n=Math.min(70,Math.round(s.r*4));
+  for(let k=0;k<n;k++){const a=Math.random()*TAU,r=Math.sqrt(Math.random())*Math.min(5,s.r*.4),x=s.x+Math.cos(a)*r,y=s.y+Math.sin(a)*r;if(solidAt(m,x,y)||!los(m,s.x,s.y,x,y))continue;
+    const i=Gr.n++%Gr.N;Gr.pos[i*3]=x;Gr.pos[i*3+1]=2.65;Gr.pos[i*3+2]=y;Gr.dat[i*2]=V.clock+r/T.wave+Math.random()*.6;Gr.dat[i*2+1]=Math.random()}
+  Gr.geo.attributes.position.needsUpdate=true;Gr.geo.attributes.aD.needsUpdate=true}
 function addWave(g,s){const m=g.m,W=m.W,R=s.r,n=Math.round(clamp(R*(THREE?26:22),48,THREE?440:360)),col=s.src>=4?4:s.src===-2||s.src===-3?5:s.src<0?6:s.src;
   const dists=new Float32Array(n),faces=[];const seen=new Set();
   for(let i=0;i<n;i++){const a=i/n*Math.PI*2,dx=Math.cos(a),dy=Math.sin(a);
@@ -1138,7 +1143,7 @@ function floorMat(gtex,ctex,W,H,ceil,cps){const cu=Array.from({length:6},(_,i)=>
       float b=(lit*(.002+.85*pat)+fresh*.1*pat)*k*(1.-.3*blood);
       vec3 tint=mix(col,vec3(.6,.04,.025)*(.35+.65*max(col.r,max(col.g,col.b))),blood*.8);
       vec3 c=tint*b+fc*front*(.5+.6*pat)*k+vec3(.5,.48,.44)*mem*uMemK*pat*.35*k;
-      c+=(fc*front*.8+tint*(lit*.04+fresh*.07))*wet*(1.-blood*.5);
+      c+=(fc*front*.8+tint*fresh*.05)*wet*(1.-blood*.5);
       gl_FragColor=vec4(c*uExp*exp(-vDist*.05),1.);
       #include <colorspace_fragment>
     }`})}
@@ -1209,7 +1214,19 @@ function buildWorld(g){disposeWorld();
   const PV=PRINT_MAX*16,prg=new THREE.BufferGeometry(),prp=new Float32Array(PV*3),prb=new Float32Array(PV),prf=new Float32Array(PV).fill(-1);
   prg.setAttribute('position',new THREE.BufferAttribute(prp,3));prg.setAttribute('aBl',new THREE.BufferAttribute(prb,1));prg.setAttribute('aFi',new THREE.BufferAttribute(prf,1));prg.setDrawRange(0,0);
   const prl=new THREE.LineSegments(prg,propMat(ftex,ftex2,gtex,W,H));prl.frustumCulled=false;root.add(prl);
-  R3.world={g,v:V,root,tex:[ftex,ftex2,gtex,ctex],cage,panel,marker,dust,corpses:cpm,items:new Map(),mons:[],ps:new Map(),prints:{geo:prg,pos:prp,bl:prb,n:0,used:0},trk:new Map()};
+  const FN=1400,fpos=new Float32Array(FN*3).fill(-99),fdat=new Float32Array(FN*2).fill(-99),fg2=new THREE.BufferGeometry();
+  fg2.setAttribute('position',new THREE.BufferAttribute(fpos,3));fg2.setAttribute('aD',new THREE.BufferAttribute(fdat,2));
+  const fmat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:Object.assign(U3(),{uG:{value:gtex},uS:{value:new THREE.Vector2(W,H)},uPx:R3.uPx}),
+    vertexShader:GL_COMMON+`attribute vec2 aD;uniform sampler2D uG;uniform vec2 uS;uniform float uPx;varying vec3 vC;
+      void main(){float age=uT-aD.x;vec3 p=position;float fall=age*(.35+.5*fract(aD.y*7.31))+age*age*.25;p.y-=fall;p.x+=sin(age*2.+aD.y*9.)*.05;p.z+=cos(age*1.7+aD.y*5.)*.05;
+        float alive=step(0.,age)*step(age,7.)*step(.02,p.y);vec4 d=texture2D(uG,p.xz/uS);float R;vec3 col=colOf(d.z,R);float dt=uT-d.x;float lit=dt<0.?0.:d.y*exp(-dt/(tauOf(R)*.8));
+        vC=(col*(lit*.55+.05)+vec3(.04))*alive*(.4+.6*fract(aD.y*13.7))*uExp*smoothstep(7.,5.,age);
+        vec4 mv=modelViewMatrix*vec4(p,1.);gl_PointSize=alive>0.?clamp(uPx*.018/max(-mv.z,.1),0.,5.):0.;gl_Position=projectionMatrix*mv;}`,
+    fragmentShader:`varying vec3 vC;void main(){vec2 q=gl_PointCoord-.5;float a=1.-smoothstep(.1,.5,length(q));if(a<=.01)discard;gl_FragColor=vec4(vC*a,1.);
+      #include <colorspace_fragment>
+    }`});
+  const fpts=new THREE.Points(fg2,fmat);fpts.frustumCulled=false;fpts.renderOrder=5;root.add(fpts);
+  R3.world={grit:{geo:fg2,pos:fpos,dat:fdat,n:0,N:FN},g,v:V,root,tex:[ftex,ftex2,gtex,ctex],cage,panel,marker,dust,corpses:cpm,items:new Map(),mons:[],ps:new Map(),prints:{geo:prg,pos:prp,bl:prb,n:0,used:0},trk:new Map()};
   for(const mo of g.mons){const o=monsterModel(mo.i,mo.kind);root.add(o);R3.world.mons.push(o)}}
 
 // decorations: pipes along the walls, valves, junction boxes, dead lamps, chains, drains and barrels (all line drawings)
