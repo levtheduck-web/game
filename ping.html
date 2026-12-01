@@ -284,7 +284,7 @@ function setTouchUI(v){if(TOUCHUI===v)return;TOUCHUI=v;document.body.classList.t
 document.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')setTouchUI(true);else if(e.pointerType==='mouse')setTouchUI(false)},true);
 const SET=Object.assign({sound:true,vol:.9},LS.get('set',{}));
 function saveSet(){LS.set('set',SET)}
-let PROG=Object.assign({un:1,best:{}},LS.get('prog',{}));
+let PROG=Object.assign({un:1,best:{}},LS.get('prog',{}));if(PROG.best[3])PROG.un=Math.max(PROG.un,5);
 const RMO=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);   // reduced motion: no head bob, gentler shakes
 const SENSM=[{n:'slow',k:.55},{n:'normal',k:1},{n:'fast',k:1.7}];if(SET.mouse==null)SET.mouse=1;if(SET.arrows==null)SET.arrows=true;
 function saveProg(){LS.set('prog',PROG)}
@@ -526,7 +526,7 @@ function doThrow(g,p,k,tx,ty,fromGuest){const key=INVK[k];if(!key||p[key]<=0)ret
 function lockerNear(g,p){let bi=-1,bd=T.locker.useR;for(const L of g.m.lockers||[]){if(g.ps.some(q=>q!==p&&q.hid===L.id))continue;const d=hyp(L.fx-p.x,L.fy-p.y);if(d<bd){bd=d;bi=L.id}}return bi}
 function lockerUse(g,p){const Ls=g.m.lockers||[];
   if(p.hid>=0){const L=Ls[p.hid];p.hid=-1;if(L){p.x=L.fx;p.y=L.fy}hostSound(g,{x:p.x,y:p.y,r:T.locker.creak,n:'lopen',src:p.seat,v:.5});g.ev.push(['hd',p.seat,-1]);return true}
-  const i=lockerNear(g,p);if(i<0)return false;const L=Ls[i];hostSound(g,{x:L.x,y:L.y,r:T.locker.creak,n:'lshut',src:p.seat,v:.55});p.hid=i;p.x=L.x;p.y=L.y;p.held=0;g.ev.push(['hd',p.seat,i]);return true}
+  const i=lockerNear(g,p);if(i<0)return false;const L=Ls[i];p.hid=i;p.x=L.x;p.y=L.y;hostSound(g,{x:L.x,y:L.y,r:T.locker.creak,n:'lshut',src:p.seat,v:.55});p.held=0;g.ev.push(['hd',p.seat,i]);return true}
 function hostUse(g,p,dt){const u=p.in.u||p.in.uq?1:0;p.in.uq=0;const edge=u&&!p.useWas;p.useWas=u;
   if(p.st!=='ok')return;
   if(p.hid>=0){if(edge)lockerUse(g,p);return}   // (p.rev is p's own pick-up progress: helpers fill it, it fades in hostStep)
@@ -558,7 +558,7 @@ function monHear(g,mo,s){if(mo.st==='feed')return;const d=hyp(s.x-mo.x,s.y-mo.y)
   const pri=s.r/(d+2);if(mo.tAge<2.5&&pri<mo.tPri*.6)return;
   const hunt=d<T.mon.huntNear||s.r>=T.mon.huntLoud;const was=mo.st;
   const path=findPath(g.m,mo.x,mo.y,s.x,s.y);if(!path)return;
-  mo.path=path;mo.tx=s.x;mo.ty=s.y;mo.tPri=pri;mo.tAge=0;mo.st=hunt?'hunt':'go';mo.pass=0;mo.tVoice=s.n==='voice';
+  mo.path=path;mo.tx=s.x;mo.ty=s.y;mo.tPri=pri;mo.tAge=0;mo.st=hunt?'hunt':'go';mo.pass=0;mo.tVoice=s.n==='voice';{const hp=s.src>=0&&s.src<4?g.ps.find(q=>q.seat===s.src&&q.hid>=0):null;mo.heardLk=hp?hp.hid:-1}
   if(s.src>=0&&s.src<4&&(s.n==='clap'||s.n==='step'))mo.mem={n:s.n,src:s.src,t:g.t};
   if(hunt&&was!=='hunt')hostSound(g,{x:mo.x,y:mo.y,r:7,n:'hunt',src:4+mo.i,v:.9});
   else if(!hunt&&(was==='wander'||was==='listen')&&mo.R()<.5)hostSound(g,{x:mo.x,y:mo.y,r:4,n:'growl',src:4+mo.i,v:.6})}
@@ -586,7 +586,7 @@ function mimicTry(g,mo){if(g.sec<1||mo.kind==='eye'||!mo.mem||g.t-mo.mem.t>T.mim
   const M=mo.mem,src=M.src,base={x:mo.x,y:mo.y,src,mim:1};
   if(M.n==='clap')mo.mq=[{t:.05,s:{...base,n:'clap',r:T.clapR*.85,v:1}},{t:.55,s:{...base,n:'clap',r:T.clapR*.85,v:1}}];
   else{mo.mq=[];for(let k=0;k<5;k++)mo.mq.push({t:k?T.mv.walk.every:.05,s:{...base,n:'step',r:T.mv.walk.r,v:.55}})}
-  mo.st='listen';mo.stT=T.mimic.wait;mo.path=[];mo.tAge=0;mo.tPri=0;mo.mimCd=T.mimic.cd+mo.R()*40;return true}
+  mo.st='listen';mo.stT=T.mimic.wait;mo.path=[];mo.tAge=0;mo.tPri=0;mo.tx=mo.x;mo.ty=mo.y;mo.heardLk=-1;mo.mimCd=T.mimic.cd+mo.R()*40;return true}
 function stepMon(g,mo,dt){const S=SECTORS[g.sec],m=g.m;mo.tAge+=dt;mo.mimCd-=dt;mo.passCd-=dt;
   if(mo.mq.length){if(mo.st!=='listen')mo.mq.length=0;else{mo.stT=Math.max(mo.stT,1.5);mo.mq[0].t-=dt;if(mo.mq[0].t<=0){const q=mo.mq.shift();hostSound(g,q.s)}}}
   const agS=1+.04*g.agit;let spd=0;
@@ -605,7 +605,7 @@ function stepMon(g,mo,dt){const S=SECTORS[g.sec],m=g.m;mo.tAge+=dt;mo.mimCd-=dt;
   // it clicks now and then, which shows the room around it (never while it slips past somebody)
   if(mo.st==='wander'&&!mo.pass){mo.clickT-=dt;if(mo.clickT<=0){mo.clickT=7+mo.R()*6;hostSound(g,{x:mo.x,y:mo.y,r:8,n:'click',src:4+mo.i,v:.6})}}
   for(const p of g.ps){if(p.st!=='ok')continue;
-    if(p.hid>=0){const L=g.m.lockers[p.hid];if(mo.kind==='eye'||!L||mo.st==='feed'||mo.tAge>T.locker.mem||hyp(mo.tx-L.x,mo.ty-L.y)>1.3||hyp(L.fx-mo.x,L.fy-mo.y)>T.locker.rip)continue;
+    if(p.hid>=0){const L=g.m.lockers[p.hid];if(mo.kind==='eye'||!L||mo.st==='feed'||mo.tAge>T.locker.mem||mo.heardLk!==p.hid||hyp(L.fx-mo.x,L.fy-mo.y)>T.locker.rip)continue;
       hostSound(g,{x:L.x,y:L.y,r:9,n:'door',src:4+mo.i,v:1});p.hid=-1;p.x=L.fx;p.y=L.fy;g.ev.push(['hd',p.seat,-1]);downPlayer(g,p,mo);mo.st='feed';mo.stT=T.mon.feed;mo.path=[];break}
     if(hyp(p.x-mo.x,p.y-mo.y)<T.mon.catchR){downPlayer(g,p,mo);mo.st='feed';mo.stT=T.mon.feed;mo.path=[];break}}}
 
@@ -654,7 +654,7 @@ function viewer(g){const me=g.ps.find(p=>p.local);if(!me)return null;if(me.st===
   const alive=g.ps.filter(p=>p.st==='ok'||p.st==='down');return alive[SPECT%Math.max(1,alive.length)]||me}
 let SPECT=0;
 function present(g,s,own){if(!V||g!==G||document.hidden)return;const me=viewer(g);if(!me)return;const d=hyp(s.x-me.x,s.y-me.y);
-  const mine=s.src===me.seat;const hearR=s.r*1.6+2;if(!mine&&d>hearR)return;
+  const mine=s.src===me.seat&&!s.mim;const hearR=s.r*1.6+2;if(!mine&&d>hearR)return;
   // play it
   const vol=(s.v==null?1:s.v)*(mine?1:Math.pow(clamp(1-d/hearR,0,1),.8)*.95+.05);const pan=clamp((s.x-me.x)/12,-.85,.85);
   let rate=s.n==='wade'?(s.src>=4?.78:.95)+Math.random()*.1:s.n==='plop'?.9+Math.random()*.15:s.n==='mstep'?.95+Math.random()*.1:s.n==='step'?.94+Math.random()*.12:s.n==='breath'?.8+Math.random()*.08:s.n==='heldgasp'?.9+Math.random()*.06:s.n==='hbeat'?.9:1;
@@ -795,8 +795,8 @@ function drawMon(mo,x,y,a,S,c){const r=.48*S,MC=mo.kind==='eye'?ECOL:MCOL;cx.str
 // ═══════════════════════════════ INPUT ═══════════════════════════════
 const KEYS={};const MOUSE={x:0,y:0,wx:0,wy:0,in:false};
 function keyName(e){const c=e.code||'';if(/^Key[A-Z]$/.test(c))return c.slice(3).toLowerCase();if(c==='Space')return ' ';if(c==='ShiftLeft'||c==='ShiftRight')return 'shift';return (e.key||'').toLowerCase()}
-let UTAP=0;
-addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;const k=keyName(e);KEYS[k]=true;if(k==='e'&&!e.repeat&&!noteKey())UTAP=1;
+let UTAP=0,NOTEHOLD=0;
+addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;const k=keyName(e);KEYS[k]=true;if(k==='e'&&!e.repeat){if(noteKey())NOTEHOLD=1;else UTAP=1}
   if(k==='escape'){if(now()-(LOOK.unlockT||0)<500)return;if(G&&!G.ended){if(SCR==='s-pause')resumeGame();else if(!SCR)pauseGame()}return}
   if(k==='m'){SET.sound=!SET.sound;saveSet();auVol();syncSound();toast('Sound '+(SET.sound?'on':'off'))}
   if(!G||SCR)return;const me=G.ps.find(p=>p.local);if(!me)return;
@@ -804,7 +804,7 @@ addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;co
   if(k==='f'&&!e.repeat)doClap(G,me);
   if(k==='q'&&!e.repeat){nextSel(me);hudDirty=true}
   if(k==='tab'){e.preventDefault();SPECT++}});
-addEventListener('keyup',e=>{KEYS[keyName(e)]=false;const k2=(e.key||'').toLowerCase();if(k2!==keyName(e))KEYS[k2]=false});
+addEventListener('keyup',e=>{KEYS[keyName(e)]=false;if(keyName(e)==='e')NOTEHOLD=0;const k2=(e.key||'').toLowerCase();if(k2!==keyName(e))KEYS[k2]=false});
 addEventListener('blur',()=>{for(const k in KEYS)KEYS[k]=false});
 cv.addEventListener('pointermove',e=>{MOUSE.x=e.clientX;MOUSE.y=e.clientY;MOUSE.in=e.pointerType==='mouse';
   if(R3&&R3.ok&&G&&!SCR&&e.pointerType==='mouse'&&(document.pointerLockElement===cv||(LOOK.noLock&&e.buttons)))lookBy(e.movementX||0,e.movementY||0)});
@@ -838,7 +838,7 @@ function readInput(me,dt){const I=me.in,fp=!!(R3&&R3.ok);let mx=0,my=0;
   if(fp){const turn=(KEYS.arrowright?1:0)-(KEYS.arrowleft?1:0);if(turn)LOOK.yaw+=turn*2.4*(dt||.016)*SENSM[SET.mouse].k}
   let mode=KEYS.shift?'sneak':KEYS[' ']?'run':'walk';
   if(STICK.id!=null){const l=hyp(STICK.x,STICK.y);if(l>.12){mx=STICK.x/l;my=STICK.y/l;mode=l<.55?'sneak':l<.93?'walk':'run'}}
-  const l=hyp(mx,my);if(l>0){mx/=l;my/=l}I.mx=mx;I.my=my;I.mode=mode;I.u=(KEYS.e||TUSE||UTAP)?1:0;I.hold=(KEYS.c||THOLD)?1:0;
+  const l=hyp(mx,my);if(l>0){mx/=l;my/=l}I.mx=mx;I.my=my;I.mode=mode;I.u=((KEYS.e&&!NOTEHOLD)||TUSE||UTAP)?1:0;I.hold=(KEYS.c||THOLD)?1:0;
   if(R3&&R3.ok){// first person: the stick and WASD are relative to where you look
     const fx=Math.cos(LOOK.yaw),fy=Math.sin(LOOK.yaw);const f=-my,st=mx;I.mx=fx*f-fy*st;I.my=fy*f+fx*st;I.yaw=LOOK.yaw;I.ax=null;I.ay=null;return}
   if(MOUSE.in&&!TOUCHUI){mouseWorld();I.ax=MOUSE.wx;I.ay=MOUSE.wy}else{I.ax=null;I.ay=null}}
@@ -1644,7 +1644,7 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
     if(k>=1){Wd.root.remove(f.o);disposeObj(f.o);R3.flights.splice(i,1);continue}
     f.o.position.set(lerp(f.x0,f.x1,k),lerp(1.25,0,k)+Math.sin(k*Math.PI)*Math.min(1.1,f.d*.1)-.05,lerp(f.y0,f.y1,k));f.o.rotation.set(c*11,c*7,0);setModelOp(f.o,.6)}
   // where a throw would land
-  const aim=G&&self&&self===me&&self.st==='ok'&&self.hid<0&&(self.rocks||self.bottles)&&!TOUCHUI&&!SCR&&!g.ended;Wd.marker.visible=!!aim;
+  const aim=G&&self&&self===me&&self.st==='ok'&&self.hid<0&&(self.rocks||self.bottles||self.clocks)&&!TOUCHUI&&!SCR&&!g.ended;Wd.marker.visible=!!aim;
   if(aim){const tg=lookTarget(self),lp=landPoint(g.m,self.x,self.y,tg[0],tg[1]);Wd.marker.position.set(lp[0],0,lp[1]);Wd.marker.material.opacity=.18+.08*Math.sin(c*4)}
   if(Wd.dust)Wd.dust.visible=gfxHi();
   // draw
@@ -1683,7 +1683,7 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
 // Footprints. Players walking out of water leave a few wet prints; the Listener leaves clawed ones in blood after it feeds,
 // and wet ones out of the water. Each print is a little line drawing on the floor, seen only when a ring lights it.
 const PRINT_MAX=500;
-const BOOTP=(()=>{const o=[];for(let k=0;k<8;k++){const a0=k/8*TAU,a1=(k+1)/8*TAU,e=a=>[Math.cos(a)*.13+(Math.cos(a)>0?.02:0),Math.sin(a)*.05*(Math.cos(a)>0?1.1:.85)];o.push(e(a0),e(a1))}o.push([-.07,-.04],[-.07,.04]);return o})();
+const BOOTP=(()=>{const o=[];for(let k=0;k<8;k++){const a0=k/8*TAU,a1=(k+1)/8*TAU,e=a=>[Math.cos(a)*.13+(Math.cos(a)>0?.02:0),Math.sin(a)*.05*(Math.cos(a)>0?1.1:.85)];o.push(e(a0),e(a1))}return o})();
 const CLAW=(()=>{const o=[[-.08,-.06],[.02,-.07],[.02,-.07],[.05,0],[.05,0],[.02,.07],[.02,.07],[-.08,.06],[-.08,.06],[-.08,-.06]];for(const a of [-.38,0,.38])o.push([.06,Math.sin(a)*.05],[.06+Math.cos(a)*.26,Math.sin(a)*.3]);return o})();
 function addPrint(Wd,x,y,a,shape,bl){const P=Wd.prints,S=shape,nv=S.length;if(nv>16)return;const i0=(P.n%PRINT_MAX)*16,ca=Math.cos(a),sa=Math.sin(a);
   for(let k=0;k<16;k++){const q=i0+k,s=S[Math.min(k,nv-1)],ok=k<nv;P.pos[q*3]=ok?x+s[0]*ca-s[1]*sa:x;P.pos[q*3+1]=.012;P.pos[q*3+2]=ok?y+s[0]*sa+s[1]*ca:y;P.bl[q]=bl}
@@ -1818,7 +1818,7 @@ function guestSnap(g,s){g.t=s.tm;g.agit=s.ag;g.lift.filled=s.lf[0];g.lift.armed=
   for(const r of s.ps){const p=P(g,r[0]);if(!p)continue;const st=STN[r[4]];
     if(!p.local){p.tx=r[1];p.ty=r[2];if(p.x==null||hyp(p.x-r[1],p.y-r[2])>4){p.x=r[1];p.y=r[2]}p.a=r[3];p.mv=MVN[r[5]]}
     else if(st!=='ok'&&p.st==='ok'){p.x=r[1];p.y=r[2]}
-    p.st=st;p.rocks=r[6];p.bottles=r[7];p.fuse=r[8];p.clocks=r[11]|0;{const h=r[12]==null?-1:r[12];if(p.local&&h!==p.hid){const L=(g.m.lockers||[])[h>=0?h:p.hid];if(L){p.x=h>=0?L.x:L.fx;p.y=h>=0?L.y:L.fy}if(h>=0)LOOK.yaw=Math.atan2(L.n[1],L.n[0])}p.hid=h}if(p.local&&p.sel==='clock'&&!p.clocks)nextSel(p);p.bleed=r[9];p.rev=r[10]/100;p.seen=now()}
+    p.st=st;p.rocks=r[6];p.bottles=r[7];p.fuse=r[8];if(p.local&&!p.clocks&&(r[11]|0)>0)p.sel='clock';p.clocks=r[11]|0;{const h=r[12]==null?-1:r[12];if(p.local&&h!==p.hid){const L=(g.m.lockers||[])[h>=0?h:p.hid];if(L){p.x=h>=0?L.x:L.fx;p.y=h>=0?L.y:L.fy}if(h>=0)LOOK.yaw=Math.atan2(L.n[1],L.n[0])}p.hid=h}if(p.local&&p.sel==='clock'&&!p.clocks)nextSel(p);p.bleed=r[9];p.rev=r[10]/100;p.seen=now()}
   s.ms.forEach((r,i)=>{const mo=g.mons[i];if(!mo)return;mo.tx=r[0];mo.ty=r[1];if(hyp(mo.x-r[0],mo.y-r[1])>3){mo.x=r[0];mo.y=r[1]}mo.st=Object.keys(MSC)[r[2]];mo.face=r[3]});
   if(s.it){g.items=s.it.map(r=>({id:r[0],k:KN[r[1]],x:r[2],y:r[3],dev:r[4]?{}:null}))}
   const me=g.ps.find(p=>p.local);
@@ -1901,7 +1901,7 @@ B('pa-gfx',()=>{SET.gfx=gfxHi()?'low':'high';SET.gfxPicked=true;saveSet();if(R3)
 B('pa-mouse',()=>{SET.mouse=(SET.mouse+1)%SENSM.length;saveSet();syncGfx()});B('pa-arrows',()=>{SET.arrows=!SET.arrows;saveSet();syncGfx()});
 B('pa-sens',()=>{SET.micSens=(SET.micSens+1)%SENS.length;saveSet();syncMic()});
 syncSound();syncMic();syncGfx();
-if(window.GBSave)GBSave.register({save:()=>({v:1,prog:PROG}),load:d=>{if(d&&d.prog){PROG=Object.assign({un:1,best:{}},d.prog);saveProg()}},autosave:0});
+if(window.GBSave)GBSave.register({save:()=>({v:1,prog:PROG}),load:d=>{if(d&&d.prog){PROG=Object.assign({un:1,best:{}},d.prog);if(PROG.best[3])PROG.un=Math.max(PROG.un,5);saveProg()}},autosave:0});
 
 // ═══════════════════════════════ MAIN LOOP ═══════════════════════════════
 let last=now();
@@ -2154,6 +2154,17 @@ function smoke(){const out=[];let pass=0,fail=0;const ok=(c,msg)=>{if(c)pass++;e
      ok(mo.tx!=null&&hyp(mo.tx-L.x,mo.ty-L.y)<1.3,'getting in while it is close: it heard the creak');g.ev.length=0;
      for(let i=0;i<30*6&&a.st==='ok';i++)stepMon(g,mo,1/30);ok(a.st==='down'&&g.ev.some(e=>e[0]==='s'&&e[4]==='door'),'  ...it comes and rips the door open')}
    if(!tested)ok(false,'no locker test map')}
+  // ── review fixes ──
+  {const g=makeGame(1,6,[{seat:0,name:'A',cid:'a',local:true}],'sim');const sv=[G,V];G=g;V=makeView(g);const me=g.ps[0];
+   present(g,{x:me.x+30,y:me.y,r:11,n:'clap',src:0,v:1,mim:1},false);const far=V.waves.length;present(g,{x:me.x+3,y:me.y,r:11,n:'clap',src:0,v:1,mim:1},false);
+   ok(far===0&&V.waves.length===1,'a fake of your own clap is heard from where it is, not as if you made it');G=sv[0];V=sv[1]}
+  ok(BOOTP.length<=16&&CLAW.length<=16,'footprint shapes fit the print buffer');
+  {let tested=false;for(let sd=1;sd<20&&!tested;sd++){const g=makeGame(1,sd,[{seat:0,name:'A',cid:'a'},{seat:1,name:'B',cid:'b'}],'sim'),m=g.m,a=g.ps[0],b=g.ps[1],L=m.lockers[0],mo=g.mons[0];if(!L)continue;
+     if(solidAt(m,L.fx+L.n[0]*3,L.fy+L.n[1]*3)||!findPath(m,L.fx+L.n[0]*3,L.fy+L.n[1]*3,L.fx,L.fy))continue;tested=true;
+     a.x=L.fx;a.y=L.fy;a.in.u=1;a.useWas=0;mo.x=-50;mo.y=-50;hostUse(g,a,1/30);a.in.u=0;b.x=L.fx;b.y=L.fy;
+     mo.st='wander';mo.tAge=99;mo.tPri=0;mo.x=L.fx+L.n[0]*3;mo.y=L.fy+L.n[1]*3;mo.path=[];monHear(g,mo,{x:b.x,y:b.y,r:6,n:'clap',src:1});
+     for(let i=0;i<30*4;i++){stepMon(g,mo,1/30);if(b.st!=='ok')break}ok(a.st==='ok'&&a.hid===L.id,'a friend making noise at your locker does not get you pulled out')}
+   if(!tested)ok(false,'no locker map')}
   // ── what the dead wrote ──
   {let most=SECTORS.map(()=>0);for(let sec=0;sec<SECTORS.length;sec++)for(let sd=1;sd<=25;sd++){const m=genMap(sec,sd);most[sec]=Math.max(most[sec],corpses(m).length)}
    ok(most.every((n,i)=>NOTES[i].length>=n),'every body has its own note ('+most.join(',')+' bodies, '+NOTES.map(n=>n.length).join(',')+' notes)');
