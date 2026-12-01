@@ -113,6 +113,12 @@ body.touch #hud .inv{top:70px;bottom:auto}
   filter:brightness(.74) contrast(1.06) sepia(.15);box-shadow:0 14px 50px rgba(0,0,0,.85);
   clip-path:polygon(0 4%,7% 0,38% 2%,71% 0,100% 3%,98% 38%,100% 96%,64% 100%,31% 97%,0 100%,2% 56%)}
 @media (max-height:520px){#note{bottom:26%}#note .paper{font-size:14px;padding:14px 18px}}
+.notes{max-height:88vh;overflow:auto}
+.nt-sec{font-size:11px;letter-spacing:.16em;color:var(--dim);text-transform:uppercase;margin:16px 0 6px}
+.nt-paper{font-family:'Special Elite',monospace;font-size:14px;line-height:1.5;color:#2b2318;padding:12px 16px;margin:0 0 8px;transform:rotate(var(--rot,0deg));
+  background:radial-gradient(circle at 92% 18%,rgba(105,6,3,.45) 0 4%,transparent 9%),radial-gradient(ellipse at 8% 96%,rgba(55,35,15,.4),transparent 45%),linear-gradient(172deg,#c9bd9f,#b3a582 55%,#988a69);
+  filter:brightness(.72) sepia(.15);clip-path:polygon(0 4%,8% 0,45% 3%,75% 0,100% 4%,99% 50%,100% 95%,60% 100%,25% 97%,0 100%,1% 50%)}
+.nt-none{font-size:12px;color:#4a463e;border:1px dashed #2a2824;padding:9px 14px;margin:0 0 8px}
 pre#smokeout{position:fixed;inset:0;z-index:99;overflow:auto;background:#000;color:#cfc;font-size:12px;padding:12px;white-space:pre-wrap}
 </style>
 </head>
@@ -148,6 +154,7 @@ pre#smokeout{position:fixed;inset:0;z-index:99;overflow:auto;background:#000;col
     <button class="btn big" id="b-online">Play online with friends<small>2 to 4 players, share a code</small></button>
     <button class="btn" id="b-solo">Play solo<small>just you and it</small></button>
     <button class="btn" id="b-mic">Microphone: off<small>your real voice makes noise in the game, and it hears you. Nothing is recorded or sent, only how loud you are.</small></button>
+    <button class="btn hidden" id="b-notes">What they wrote<small id="b-notes-n"></small></button>
     <button class="btn" id="b-help">How to play</button>
     <div class="row"><button class="btn" id="b-sound">Sound: on (M)</button><button class="btn" id="b-quit">Back to GLITCHBOX</button></div>
   </div>
@@ -187,6 +194,14 @@ pre#smokeout{position:fixed;inset:0;z-index:99;overflow:auto;background:#000;col
     <div class="secs" id="ss-secs"></div>
     <button class="btn big" id="ss-go" style="margin-top:16px">Go down</button>
     <button class="link" id="ss-back">back</button>
+  </div>
+</div>
+
+<div class="scr hidden" id="s-notes">
+  <div class="card wide notes">
+    <h2>What they wrote</h2>
+    <div id="nt-list"></div>
+    <button class="link" id="nt-back">back</button>
   </div>
 </div>
 
@@ -829,16 +844,20 @@ function noteNear(g,me){if(!R3||!R3.ok||!V||!me||me.st!=='ok')return -1;const cp
   cps.forEach((cp,i)=>{const t=V.cMem.get(i);if(t==null||V.clock-t>60)return;const d=hyp(cp.x-me.x,cp.y-me.y);if(d<bd){bd=d;bi=i}});return bi}
 function hasUse(g,me){const L=g.lift;return g.ps.some(q=>q!==me&&q.st==='down'&&hyp(q.x-me.x,q.y-me.y)<T.reviveR)||g.items.some(i=>hyp(i.x-me.x,i.y-me.y)<T.useR&&V&&V.itMem.has(i.id))||
   (hyp(g.m.panel.x-me.x,g.m.panel.y-me.y)<T.useR+.4&&!L.armed&&(me.fuse||L.filled>=L.need))}
-function noteOpen(g,i){const set=NOTES[g.sec]||NOTES[0],tx=set[i%set.length];$('note-tx').textContent=tx;NOTE.open=true;NOTE.i=i;const el=$('note');el.style.setProperty('--rot',((i*37%7)-3)*.6+'deg');el.classList.remove('shut');snd('ui',.22,0,.7,null,{wet:.3});hudDirty=true}
+function noteOpen(g,i){const set=NOTES[g.sec]||NOTES[0],tx=set[i%set.length];const key=g.sec+'-'+(i%set.length);if(!(PROG.notes||{})[key]){PROG.notes=Object.assign({},PROG.notes,{[key]:1});saveProg()}$('note-tx').textContent=tx;NOTE.open=true;NOTE.i=i;const el=$('note');el.style.setProperty('--rot',((i*37%7)-3)*.6+'deg');el.classList.remove('shut');snd('ui',.22,0,.7,null,{wet:.3});hudDirty=true}
 function noteClose(){if(!NOTE.open)return;NOTE.open=false;NOTE.i=-1;$('note').classList.add('shut');hudDirty=true}
+// the notes you have read, kept between games
+function notesFound(){return Object.keys(PROG.notes||{}).filter(k=>{const [a,b]=k.split('-').map(Number);return NOTES[a]&&NOTES[a][b]}).length}
+function syncNotesBtn(){const n=notesFound(),tot=NOTES.flat().length;$('b-notes').classList.toggle('hidden',!n);$('b-notes-n').textContent=n+' of '+tot+' found'}
+function openNotes(){const P=PROG.notes||{};$('nt-list').innerHTML=NOTES.map((set,si)=>'<div class="nt-sec">'+esc(SECTORS[si].name)+'</div>'+set.map((tx,i)=>P[si+'-'+i]?'<div class="nt-paper" style="--rot:'+(((si*5+i*37)%7)-3)*.45+'deg">'+esc(tx)+'</div>':'<div class="nt-none">not found yet</div>').join('')).join('');show('s-notes')}
 // E (or USE): read a note when nothing else is in reach; again to put it down
 function noteKey(){if(NOTE.open){noteClose();return true}if(!G||SCR||G.ended)return false;const me=G.ps.find(p=>p.local);if(!me||hasUse(G,me))return false;const i=noteNear(G,me);if(i<0)return false;noteOpen(G,i);return true}
 function noteTick(g,me){if(!NOTE.open)return;const cp=corpses(g.m)[NOTE.i];if(!G||g.ended||SCR||!me||me.st!=='ok'||!cp||hyp(cp.x-me.x,cp.y-me.y)>2)noteClose()}
 
 // ═══════════════════════════════ SCREENS ═══════════════════════════════
 let SCR='s-title',MODE='menu',G=null,DEMO=null,PAUSED=false;
-const SCREENS=['s-title','s-online','s-lobby','s-sectors','s-help','s-pause','s-result'];
-function show(id){SCR=id;if(id&&document.pointerLockElement){LOOK.selfUnlock=true;try{document.exitPointerLock()}catch(e){}}if($('h-xh'))$('h-xh').classList.toggle('hidden',!(G&&!id&&R3&&R3.ok));if($('h-mic'))$('h-mic').classList.toggle('hidden',!(G&&MIC.on));for(const s of SCREENS)$(s).classList.toggle('hidden',s!==id);const inGame=!!G&&!id;$('hud').classList.toggle('hidden',!G||id==='s-result');$('pausebtn').classList.toggle('hidden',!G||!!id);$('touch').classList.toggle('hidden',!(TOUCHUI&&inGame))}
+const SCREENS=['s-title','s-online','s-lobby','s-sectors','s-help','s-notes','s-pause','s-result'];
+function show(id){SCR=id;if(id==='s-title')syncNotesBtn();if(id&&document.pointerLockElement){LOOK.selfUnlock=true;try{document.exitPointerLock()}catch(e){}}if($('h-xh'))$('h-xh').classList.toggle('hidden',!(G&&!id&&R3&&R3.ok));if($('h-mic'))$('h-mic').classList.toggle('hidden',!(G&&MIC.on));for(const s of SCREENS)$(s).classList.toggle('hidden',s!==id);const inGame=!!G&&!id;$('hud').classList.toggle('hidden',!G||id==='s-result');$('pausebtn').classList.toggle('hidden',!G||!!id);$('touch').classList.toggle('hidden',!(TOUCHUI&&inGame))}
 function syncSound(){const t='Sound: '+(SET.sound?'on':'off')+' (M)';$('b-sound').textContent=t;$('pa-sound').textContent=t}
 let SEL=0,helpBack='s-title';
 function secCards(el,sel,pick,un){el.innerHTML=SECTORS.map((s,i)=>{const lock=i>=un;return '<div class="sec'+(i===sel?' sel':'')+(lock?' lock':'')+'" data-i="'+i+'"><div class="no">SECTOR '+(i+1)+(PROG.best[i]?' · CLEARED':'')+'</div><div class="nm">'+(lock?'locked':esc(s.name))+'</div><div class="ds">'+(lock?'Clear the one before it.':esc(s.desc))+'</div></div>'}).join('');
@@ -1722,7 +1741,7 @@ function autoRoom(){const h=new URLSearchParams(HASH.replace(/^#/,''));const roo
 
 // ═══════════════════════════════ BUTTONS ═══════════════════════════════
 const B=(id,fn)=>{$(id).onclick=()=>{uiSnd(id==='on-back'||id==='ss-back'||id==='lb-leave');fn()}};
-B('b-online',openOnline);B('b-solo',openSectors);B('b-help',()=>{helpBack='s-title';show('s-help')});B('help-back',()=>show(helpBack));
+B('b-online',openOnline);B('b-notes',openNotes);B('nt-back',()=>show('s-title'));B('b-solo',openSectors);B('b-help',()=>{helpBack='s-title';show('s-help')});B('help-back',()=>show(helpBack));
 B('b-sound',()=>{SET.sound=!SET.sound;saveSet();auWake();auVol();syncSound()});B('pa-sound',()=>{SET.sound=!SET.sound;saveSet();auVol();syncSound()});
 B('b-quit',()=>{location.href='index.html'});
 B('ss-go',()=>startSolo(SEL));B('ss-back',()=>show('s-title'));
