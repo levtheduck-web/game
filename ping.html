@@ -1128,10 +1128,10 @@ function wallMat(ftex,ftex2,mat){return new THREE.ShaderMaterial({side:THREE.Dou
       gl_FragColor=vec4(c*uExp*exp(-vDist*.05),1.);
       #include <colorspace_fragment>
     }`})}
-function floorMat(gtex,ctex,W,H,ceil,cps){const cu=Array.from({length:6},(_,i)=>{const c=(cps||[])[i];return new THREE.Vector3(c?c.x:0,c?c.y:0,c?1.05:0)});return new THREE.ShaderMaterial({side:THREE.DoubleSide,
-  uniforms:Object.assign(U3(),{uG:{value:gtex},uC:{value:ctex},uS:{value:new THREE.Vector2(W,H)},uCeil:{value:ceil?1:0},uWv:R3.uWv,uWc:R3.uWc,uWn:R3.uWn,uCorp:{value:cu},uCorpN:{value:Math.min(6,(cps||[]).length)},uWet:{value:0}}),
+function floorMat(gtex,ctex,W,H,ceil,cps,mat){const cu=Array.from({length:6},(_,i)=>{const c=(cps||[])[i];return new THREE.Vector3(c?c.x:0,c?c.y:0,c?1.05:0)});return new THREE.ShaderMaterial({side:THREE.DoubleSide,
+  uniforms:Object.assign(U3(),{uG:{value:gtex},uC:{value:ctex},uS:{value:new THREE.Vector2(W,H)},uCeil:{value:ceil?1:0},uWv:R3.uWv,uWc:R3.uWc,uWn:R3.uWn,uCorp:{value:cu},uCorpN:{value:Math.min(6,(cps||[]).length)},uWet:{value:0},uMat:{value:mat|0}}),
   vertexShader:`varying vec3 vW;varying float vDist;void main(){vW=position;vec4 mv=modelViewMatrix*vec4(position,1.);vDist=-mv.z;gl_Position=projectionMatrix*mv;}`,
-  fragmentShader:GL_COMMON+`uniform sampler2D uG;uniform sampler2D uC;uniform vec2 uS;uniform float uCeil;uniform vec4 uWv[16];uniform vec4 uWc[16];uniform int uWn;uniform vec3 uCorp[6];uniform int uCorpN;uniform float uWet;varying vec3 vW;varying float vDist;
+  fragmentShader:GL_COMMON+`uniform sampler2D uG;uniform sampler2D uC;uniform vec2 uS;uniform float uCeil;uniform vec4 uWv[16];uniform vec4 uWc[16];uniform int uWn;uniform vec3 uCorp[6];uniform int uCorpN;uniform float uWet;uniform int uMat;varying vec3 vW;varying float vDist;
     void main(){vec2 p=vW.xz;float wet=0.;vec4 d=texture2D(uG,p/uS);float R;vec3 col=colOf(d.z,R);float dt=uT-d.x;
       float lit=dt<0.?0.:d.y*exp(-dt/tauOf(R));float fresh=dt<0.?0.:d.y*exp(-dt*4.);float mem=memOf(d.w);
       // the ring itself, drawn only over spots that this sound actually reached
@@ -1139,7 +1139,17 @@ function floorMat(gtex,ctex,W,H,ceil,cps){const cu=Array.from({length:6},(_,i)=>
       for(int i=0;i<16;i++){if(i>=uWn)break;vec4 w=uWv[i];float at=w.z+distance(tc,w.xy)/uSpd;if(abs(at-d.x)>.07)continue;
         float r=(uT-w.z)*uSpd;float e=(distance(p,w.xy)-r)/.08;float f=exp(-e*e)*uWc[i].y*(1.-.6*clamp(r/(w.w+.01),0.,1.));if(f>front){front=f;fc=uCol[int(uWc[i].x+.5)];}}
       float ty=floor(texture2D(uC,(floor(p)+.5)/uS).r*255.+.5);float pat;
-      if(uCeil>.5){vec2 g=fract(p*2.)-.5;pat=.7*(1.-smoothstep(.035,.06,length(g)))+.8*grid1(p.x,1.5,.025)+.3*grid1(p.y,4.,.02);}
+      if(uCeil>.5){vec2 g=fract(p*2.)-.5;float dots=.55*(1.-smoothstep(.035,.06,length(g)));
+        if(uMat==0){// a suspended tile ceiling, tiles missing here and there
+          vec2 tc=floor(p/.6);float miss=step(.86,h21(tc+5.5));pat=(1.-miss)*(.85*max(grid1(p.x,.6,.012),grid1(p.y,.6,.012))+dots*.6)+miss*.25*lineAt(fract(p.x/.6)-.5+.3*vnoise(p*9.),.04);}
+        else if(uMat==1){// steel girders with cross bracing
+          float gx=max(grid1(p.x-.08,2.,.012),grid1(p.x+.08,2.,.012));float br=lineAt(abs(fract(p.y/2.)-.5)*2.-abs(fract(p.x/2.)-.5)*2.,.03);pat=gx*.95+br*.35+dots*.5;}
+        else if(uMat==2){// poured concrete coffers
+          vec2 f=abs(fract(p/1.5)-.5)*1.5;float rim=max(lineAt(max(f.x,f.y)-.7,.012),lineAt(max(f.x,f.y)-.55,.01)*.6);pat=rim*.9+dots*.7;}
+        else if(uMat==3){// a brick vault: ribs every 1.2 m, soot between
+          float rib=max(grid1(p.x,1.2,.02),grid1(p.x+.07,1.2,.012)*.6);float row=floor(p.x/.2);float br=grid1(p.y+mod(row,2.)*.22,.44,.02)*.4+grid1(p.x,.2,.015)*.35;pat=rib*.95+br+dots*.3;}
+        else{// the Cistern: long arches, and water stains spreading from them
+          float arch=max(grid1(p.x,2.4,.03),grid1(p.x+.12,2.4,.01)*.5);float st=smoothstep(.6,.85,vnoise(p*vec2(.8,3.)))*step(.5,h21(floor(p*vec2(60.,60.))));pat=arch*.95+st*.25+dots*.6;}}
       else if(ty>4.5){// ankle-deep water: no dots, a black mirror that takes the whole ring, slow rings and moving light lines
         vec2 rc=floor(p*1.6);vec2 cen=(rc+.5+(vec2(h21(rc+1.1),h21(rc+2.3))-.5)*.7)/1.6;float ph=fract(uT*.28+h21(rc+4.7));
         float rip=lineAt(distance(p,cen)-ph*.6,.008)*(1.-ph)*step(.35,h21(rc+8.8));
@@ -1217,7 +1227,7 @@ function buildWorld(g){disposeWorld();
   wg.setAttribute('aFi',new THREE.Float32BufferAttribute(fi,1));wg.setAttribute('aInfo',new THREE.Float32BufferAttribute(info,4));wg.setIndex(ix);
   root.add(new THREE.Mesh(wg,wallMat(ftex,ftex2,SECTORS[g.sec].mat==null?g.sec:SECTORS[g.sec].mat)));
   const fg=new THREE.PlaneGeometry(W,H);fg.rotateX(-Math.PI/2);fg.translate(W/2,0,H/2);const cps=corpses(m);root.add(new THREE.Mesh(fg,floorMat(gtex,ctex,W,H,false,cps)));const cpm=cps.map((cp,i)=>{const o=corpseModel(cp,i);root.add(o);return o});
-  const cg=fg.clone();cg.translate(0,2.7,0);root.add(new THREE.Mesh(cg,floorMat(gtex,ctex,W,H,true,[])));
+  const cg=fg.clone();cg.translate(0,2.7,0);root.add(new THREE.Mesh(cg,floorMat(gtex,ctex,W,H,true,[],SECTORS[g.sec].mat==null?g.sec:SECTORS[g.sec].mat)));
   const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.Float32BufferAttribute(props.pos,3));pg.setAttribute('aFi',new THREE.Float32BufferAttribute(props.fi,1));pg.setAttribute('aBl',new THREE.Float32BufferAttribute(props.bl,1));
   root.add(new THREE.LineSegments(pg,propMat(ftex,ftex2,gtex,W,H)));
   // dust
