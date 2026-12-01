@@ -31,7 +31,7 @@ button,input{font-family:inherit}
 @keyframes scrIn{from{opacity:0}to{opacity:1}}
 #s-pause,#s-help{-webkit-backdrop-filter:blur(5px) saturate(.6);backdrop-filter:blur(5px) saturate(.6)}
 .card{width:min(560px,100%);max-height:100%;overflow:auto;padding:28px 28px 24px;background:rgba(6,6,6,.92);border:1px solid #2a2824;scrollbar-width:thin;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
-.card.wide{width:min(720px,100%)}
+.card.wide{width:min(860px,100%)}
 #s-title{background:transparent}#s-title .card{background:rgba(0,0,0,.62);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);border-color:#24221e}
 .sonar{position:absolute;left:50%;top:50%;pointer-events:none}
 .sonar i{position:absolute;left:0;top:0;width:0;height:0;border:1px solid rgba(232,226,208,.22);border-radius:50%;animation:sonar 4.5s cubic-bezier(.2,.6,.4,1) infinite;opacity:0}
@@ -58,7 +58,9 @@ input.tx:focus{border-color:var(--bone)}
 .prow .dot{width:10px;height:10px;border-radius:50%}
 .prow .tg{margin-left:auto;color:var(--dim);font-size:12px}
 .note{color:var(--dim);font-size:12px;padding:8px 0}
-.secs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:6px}
+.secs{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:6px}
+@media (max-width:760px){.secs{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}}
+@media (max-height:520px){.secs{grid-template-columns:repeat(5,1fr);gap:6px}.sec{padding:8px;min-height:0}.sec .nm{font-size:15px}.sec .ds{display:none}}
 .sec{border:1px solid #3a3730;padding:12px;cursor:pointer;min-height:84px}
 .sec.sel{border-color:var(--bone);background:rgba(232,226,208,.06)}
 .sec.lock{opacity:.35;cursor:default}
@@ -273,6 +275,7 @@ let toastT=0;function toast(t){const el=$('toast');el.textContent=t;el.style.opa
 const T={
   mv:{still:{spd:0,every:9,r:0},sneak:{spd:1.5,every:.72,r:1.5},walk:{spd:3.0,every:.46,r:4.2},run:{spd:5.0,every:.31,r:8}},
   grate:1.8,          // metal grating multiplies footstep range
+  wade:{sneak:1.5,walk:1.5,run:1.25,spd:.75,eye:-.07,rock:6.5,bottle:9},   // standing water: louder steps, slower, rocks sink
   clapR:13,clapCd:1.0,throwR:1.2,throwMax:11,throwSpd:13,
   land:{rock:8.5,bottle:15},
   wave:17,            // how fast a ring spreads on screen (m/s)
@@ -292,7 +295,8 @@ const SECTORS=[
   {id:0,name:'Intake',desc:'Small. Two fuses. Learn how it hears.',w:38,h:28,rooms:7,fuses:2,mons:1,bottles:3,rocks:8,grate:0,spd:1},
   {id:1,name:'Pump Hall',desc:'Metal grating rings out. Three fuses.',w:46,h:34,rooms:10,fuses:3,mons:1,bottles:4,rocks:10,grate:.35,spd:1.05},
   {id:2,name:'Settling Tanks',desc:'Long halls, and it is quicker now.',w:54,h:38,rooms:12,fuses:3,mons:1,bottles:5,rocks:12,grate:.25,spd:1.1},
-  {id:3,name:'Sump 9',desc:'Four fuses. The second one down here does not hear. It sees light.',kinds:['ear','eye'],w:60,h:44,rooms:14,fuses:4,mons:2,bottles:6,rocks:14,grate:.3,spd:.9}
+  {id:3,name:'Sump 9',desc:'Four fuses. The second one down here does not hear. It sees light.',kinds:['ear','eye'],w:60,h:44,rooms:14,fuses:4,mons:2,bottles:6,rocks:14,grate:.3,spd:.9},
+  {id:4,name:'The Cistern',desc:'Flooded. Wading is loud, and a rock in the water is gone. Both of them are down here.',w:56,h:42,rooms:13,fuses:4,mons:2,kinds:['ear','eye'],bottles:5,rocks:13,grate:.1,spd:.9,water:.4}
 ];
 const PCOL=['#e8e2d0','#7fd6c8','#f0b35a','#e58aa8'];
 const MCOL='#ff3b2f',LCOL='#ffd36b',WCOL='#8b97a6';
@@ -301,8 +305,8 @@ const SCOL=[...PCOL,MCOL,LCOL,WCOL];
 
 // ═══════════════════════════════ SOUND ═══════════════════════════════
 // Real CC0 recordings (see sfx/CREDITS-ping.txt), one sprite. Nothing plays unless something happens.
-const SMAP=/*SMAP*/{"ui":[0.1,0.15],"ui_back":[0.5,0.15],"step0":[0.9,0.35],"step1":[1.5,0.35],"step2":[2.1,0.35],"step3":[2.7,0.35],"clap0":[3.3,0.35],"clap1":[3.9,0.33],"clap2":[4.48,0.35],"throw":[5.08,0.35],"rock0":[5.68,0.35],"rock1":[6.28,0.31],"glass0":[6.84,0.95],"glass1":[8.04,0.5],"pipe":[8.79,0.65],"drip":[9.69,0.35],"mstep":[10.29,0.47],"click":[11.01,1.15],"click2":[12.41,0.67],"growl":[13.33,0.75],"hunt":[14.33,1.6],"roar":[16.18,1.75],"fuse":[18.18,0.55],"lever":[18.98,0.85],"lift":[20.08,1.1],"door":[21.43,1],"hit":[22.68,1.35],"gasp":[24.28,1],"heart":[25.53,0.65],"sting":[26.43,1.95],"mbreath":[28.63,3.45],"inhale":[32.33,1.95],"sniff":[34.53,1.25],"crack":[36.03,0.47],"amb_groan":[36.75,2.95],"amb_creak":[39.95,4.25],"amb_knock":[44.45,2.65],"amb_scrape":[47.35,3.25],"amb_moan":[50.85,3.95],"amb_whisper":[55.05,3],"amb_impact":[58.3,0.8]}/*END*/;
-const SGROUP={step:['step0','step1','step2','step3'],clap:['clap0','clap1','clap2'],rock:['rock0','rock1'],glass:['glass0','glass1'],click:['click','click2']};
+const SMAP=/*SMAP*/{"ui":[0.1,0.15],"ui_back":[0.5,0.15],"step0":[0.9,0.35],"step1":[1.5,0.35],"step2":[2.1,0.35],"step3":[2.7,0.35],"clap0":[3.3,0.35],"clap1":[3.9,0.33],"clap2":[4.48,0.35],"throw":[5.08,0.35],"rock0":[5.68,0.35],"rock1":[6.28,0.31],"glass0":[6.84,0.95],"glass1":[8.04,0.5],"pipe":[8.79,0.65],"drip":[9.69,0.35],"mstep":[10.29,0.47],"click":[11.01,1.15],"click2":[12.41,0.67],"growl":[13.33,0.75],"hunt":[14.33,1.6],"roar":[16.18,1.75],"fuse":[18.18,0.55],"lever":[18.98,0.85],"lift":[20.08,1.1],"door":[21.43,1],"hit":[22.68,1.35],"gasp":[24.28,1],"heart":[25.53,0.65],"sting":[26.43,1.95],"mbreath":[28.63,3.45],"inhale":[32.33,1.95],"sniff":[34.53,1.25],"crack":[36.03,0.47],"amb_groan":[36.75,2.95],"amb_creak":[39.95,4.25],"amb_knock":[44.45,2.65],"amb_scrape":[47.35,3.25],"amb_moan":[50.85,3.95],"amb_whisper":[55.05,3],"amb_impact":[58.3,0.8],"wade0":[59.35,0.47],"wade1":[60.07,0.47],"wade2":[60.79,0.53],"wade3":[61.57,0.47],"plop":[62.29,0.65],"slosh":[63.19,1.25]}/*END*/;
+const SGROUP={wade:['wade0','wade1','wade2','wade3'],step:['step0','step1','step2','step3'],clap:['clap0','clap1','clap2'],rock:['rock0','rock1'],glass:['glass0','glass1'],click:['click','click2']};
 const NOAUDIO=/smoke|mute|norender/.test(HASH);
 const AU={ctx:null,out:null,buf:null,st:0};
 function auInit(){if(AU.ctx||NOAUDIO)return;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
@@ -369,12 +373,18 @@ function genMap(sec,seed){
       let near4=false;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(grid[(y+dy)*W+x+dx]===4)near4=true;if(near4)continue;
       grid[id]=2;const dd=bfsDist(g,rooms[sp].cx,rooms[sp].cy);let ok=true;for(let q=0;q<W*H;q++)if((grid[q]===0||grid[q]===3||grid[q]===4)&&dd[q]<0){ok=false;break}
       if(!ok)grid[id]=0}}
+  // standing water: whole rooms flooded, spilling into the corridors next to them (never the start, the lift, or the panel)
+  if(S.water){const dry=new Set([sp,li]);const fl=rooms.map((r,i)=>!dry.has(i)&&R()<S.water);const pk=(g.panel.y|0)*W+(g.panel.x|0);
+    rooms.forEach((r,i)=>{if(!fl[i])return;for(let y=r.y;y<r.y+r.h;y++)for(let x=r.x;x<r.x+r.w;x++)if(grid[y*W+x]===0&&y*W+x!==pk)grid[y*W+x]=5});
+    const inRoom=(x,y)=>rooms.some(r=>x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h);
+    for(let pass=0;pass<4;pass++){const add=[];for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){if(grid[y*W+x]!==0||inRoom(x,y)||Math.abs(y*W+x-pk)<2)continue;
+      if([[1,0],[-1,0],[0,1],[0,-1]].some(d=>grid[(y+d[1])*W+x+d[0]]===5)&&R()<.7)add.push(y*W+x)}for(const q of add)grid[q]=5}}
   const dist2=bfsDist(g,rooms[sp].cx,rooms[sp].cy);g.dist=dist2;
   // fuses: rooms spread far from the spawn, the lift and each other
   const cand=rooms.map((r,i)=>i).filter(i=>i!==sp&&i!==li);const pick=[];
   while(pick.length<S.fuses&&cand.length){let best=-1,bs=-1;for(const i of cand){const r=rooms[i];let s=dist2[r.cy*W+r.cx]*.5;for(const j of pick.concat([li]))s=Math.min(s,hyp(r.cx-rooms[j].cx,r.cy-rooms[j].cy));s+=R()*3;if(s>bs){bs=s;best=i}}pick.push(best);cand.splice(cand.indexOf(best),1)}
   g.fuseRooms=pick;
-  const freeCell=(r)=>{for(let t=0;t<60;t++){const x=R.int(r.x,r.x+r.w-1),y=R.int(r.y,r.y+r.h-1);if(grid[y*W+x]===0)return [x+.5,y+.5]}return [r.cx+.5,r.cy+.5]};
+  const freeCell=(r)=>{for(let t=0;t<60;t++){const x=R.int(r.x,r.x+r.w-1),y=R.int(r.y,r.y+r.h-1);if(grid[y*W+x]===0)return [x+.5,y+.5]}for(let t=0;t<60;t++){const x=R.int(r.x,r.x+r.w-1),y=R.int(r.y,r.y+r.h-1);if(!solidV(grid[y*W+x]))return [x+.5,y+.5]}return [r.cx+.5,r.cy+.5]};
   const items=[];let id=0;
   for(const i of pick){const p=freeCell(rooms[i]);items.push({id:id++,k:'fuse',x:p[0],y:p[1]})}
   for(let k=0;k<S.rocks;k++){const r=rooms[k===0?sp:R.int(0,rooms.length-1)];const p=freeCell(r);items.push({id:id++,k:'rock',x:p[0],y:p[1]})}
@@ -388,6 +398,7 @@ function genMap(sec,seed){
 function solidV(v){return v===1||v===2}
 function solid(m,x,y){if(x<0||y<0||x>=m.W||y>=m.H)return true;return solidV(m.grid[y*m.W+x])}
 function solidAt(m,x,y){return solid(m,Math.floor(x),Math.floor(y))}
+function tileAt(m,x,y){x=Math.floor(x);y=Math.floor(y);return x<0||y<0||x>=m.W||y>=m.H?1:m.grid[y*m.W+x]}
 function bfsDist(m,sx,sy){const W=m.W,H=m.H,d=new Int32Array(W*H).fill(-1),q=new Int32Array(W*H);let h=0,t=0;const s=sy*W+sx;if(solidV(m.grid[s]))return d;d[s]=0;q[t++]=s;
   while(h<t){const c=q[h++],x=c%W,y=(c/W)|0;const nb=[c-1,c+1,c-W,c+W];const ok=[x>0,x<W-1,y>0,y<H-1];for(let k=0;k<4;k++)if(ok[k]){const n=nb[k];if(d[n]<0&&!solidV(m.grid[n])){d[n]=d[c]+1;q[t++]=n}}}return d}
 // path of cell centres from (ax,ay) to (bx,by); null if unreachable
@@ -442,11 +453,12 @@ function stepPlayer(g,p,dt){
   if(p.st!=='ok'){p.mv='still';p.held=0;return}
   const I=p.in;let mx=I.mx,my=I.my;const l=hyp(mx,my);if(l>1){mx/=l;my/=l}
   const mode=l<.05?'still':I.mode;p.mv=mode;const M=T.mv[mode];
-  if(l>.05){moveCircle(g.m,p,mx*M.spd*dt,my*M.spd*dt,PR);if(I.ax==null&&I.yaw==null)p.a=Math.atan2(my,mx)}
+  const inW=tileAt(g.m,p.x,p.y)===5,ws=inW?T.wade.spd:1;
+  if(l>.05){moveCircle(g.m,p,mx*M.spd*ws*dt,my*M.spd*ws*dt,PR);if(I.ax==null&&I.yaw==null)p.a=Math.atan2(my,mx)}
   if(I.yaw!=null)p.a=I.yaw;
   if(I.ax!=null)p.a=Math.atan2(I.ay-p.y,I.ax-p.x);
-  if(mode!=='still'){p.stepAcc+=dt;if(p.stepAcc>=M.every){p.stepAcc=0;const grate=g.m.grid[Math.floor(p.y)*g.m.W+Math.floor(p.x)]===3;
-      playerSound(g,p,grate?'pipe':'step',M.r*(grate?T.grate:1),mode==='sneak'?.25:mode==='walk'?.55:.9)}}
+  if(mode!=='still'){p.stepAcc+=dt;if(p.stepAcc>=M.every/ws){p.stepAcc=0;const tl=tileAt(g.m,p.x,p.y),grate=tl===3,wet=tl===5;
+      playerSound(g,p,wet?'wade':grate?'pipe':'step',M.r*(wet?T.wade[mode]:grate?T.grate:1),mode==='sneak'?(wet?.4:.25):mode==='walk'?.55:.9)}}
   else p.stepAcc=Math.min(p.stepAcc,T.mv.walk.every*.6);
   breathe(g,p,dt,mode)}
 // Your breathing is a real sound, tiny, only heard from right beside you. Hold it (C) and it stops,
@@ -537,7 +549,7 @@ function stepMon(g,mo,dt){const S=SECTORS[g.sec],m=g.m;mo.tAge+=dt;mo.mimCd-=dt;
   if(mo.st==='feed'){mo.stT-=dt;if(mo.stT<=0){mo.st='listen';mo.stT=T.mon.guard;mo.path=[];hostSound(g,{x:mo.x,y:mo.y,r:8,n:'click',src:4+mo.i,v:.7})}}
   else if(mo.st==='listen'){mo.stT-=dt;if(mo.stT<=0){mo.st='wander';mo.path=[]}}
   else if(mo.st==='wander'&&mo.mimCd<=0&&!mo.pass&&mimicTry(g,mo)){}
-  else{spd=(mo.st==='hunt'?T.mon.hunt:mo.st==='go'?T.mon.go:T.mon.wander)*S.spd*agS*(mo.kind==='eye'&&mo.st==='wander'?.8:1)*(mo.pass&&mo.st==='wander'?.7:1);
+  else{spd=(mo.st==='hunt'?T.mon.hunt:mo.st==='go'?T.mon.go:T.mon.wander)*S.spd*agS*(mo.kind==='eye'&&mo.st==='wander'?.8:1)*(mo.pass&&mo.st==='wander'?.7:1)*(tileAt(m,mo.x,mo.y)===5?T.wade.spd:1);
     if(!mo.path.length){mo.pass=0;if(mo.st==='wander'){const pp=mo.kind!=='eye'&&mo.passCd<=0?passPath(g,mo):null;
         if(pp){mo.path=pp;mo.pass=1;mo.passCd=T.pass.cd+mo.R()*40}else{const r=m.rooms[mo.R.int(0,m.rooms.length-1)];mo.path=findPath(m,mo.x,mo.y,r.x+mo.R()*r.w,r.y+mo.R()*r.h)||[];if(mo.passCd<=0)mo.passCd=8}}
       else{mo.st='listen';mo.stT=mo.kind==='eye'?T.seer.look:mo.tVoice?4.6:T.mon.listen;hostSound(g,{x:mo.x,y:mo.y,r:mo.kind==='eye'?5:8,n:'click',src:4+mo.i,v:.7})}}
@@ -545,7 +557,7 @@ function stepMon(g,mo,dt){const S=SECTORS[g.sec],m=g.m;mo.tAge+=dt;mo.mimCd-=dt;
       if(d<=left){mo.x=n[0];mo.y=n[1];mo.path.shift();left-=d}else{mo.x+=dx/d*left;mo.y+=dy/d*left;left=0}}}
   mo.spd=spd;
   // its own footsteps: soft while it wanders, heavy when it runs at something
-  if(spd>0){mo.stepT-=dt;if(mo.stepT<=0){mo.stepT=mo.st==='hunt'?.36:mo.st==='go'?.5:mo.pass?1:.75;hostSound(g,{x:mo.x,y:mo.y,r:mo.pass&&mo.st==='wander'?1.2:mo.st==='hunt'?6:mo.st==='go'?4.5:2.6,n:'mstep',src:4+mo.i,v:mo.pass?.3:mo.st==='wander'?.45:.85})}}
+  if(spd>0){mo.stepT-=dt;if(mo.stepT<=0){mo.stepT=mo.st==='hunt'?.36:mo.st==='go'?.5:mo.pass?1:.75;const wet=tileAt(m,mo.x,mo.y)===5;hostSound(g,{x:mo.x,y:mo.y,r:(mo.pass&&mo.st==='wander'?1.2:mo.st==='hunt'?6:mo.st==='go'?4.5:2.6)*(wet&&!mo.pass?1.3:1),n:wet?'wade':'mstep',src:4+mo.i,v:mo.pass?.3:mo.st==='wander'?.45:.85})}}
   // it clicks now and then, which shows the room around it (never while it slips past somebody)
   if(mo.st==='wander'&&!mo.pass){mo.clickT-=dt;if(mo.clickT<=0){mo.clickT=7+mo.R()*6;hostSound(g,{x:mo.x,y:mo.y,r:8,n:'click',src:4+mo.i,v:.6})}}
   for(const p of g.ps)if(p.st==='ok'&&hyp(p.x-mo.x,p.y-mo.y)<T.mon.catchR){downPlayer(g,p,mo);mo.st='feed';mo.stT=T.mon.feed;mo.path=[];break}}
@@ -556,7 +568,8 @@ function hostStep(g,dt){if(g.ended)return;g.t+=dt;g.frame++;g.agit=Math.min(T.ag
   for(const p of g.ps)if(p.st==='down'){p.bleed-=dt;if(g.t-(p.revT==null?-9:p.revT)>.2)p.rev=Math.max(0,p.rev-dt*.3);if(p.bleed<=0){p.st='dead';p.rev=0;g.ev.push(['dd',p.seat])}}
   for(const mo of g.mons)stepMon(g,mo,dt);
   for(const pr of g.proj.slice()){pr.t-=dt;if(pr.t<=0){g.proj.splice(g.proj.indexOf(pr),1);
-    const grate=g.m.grid[Math.floor(pr.y)*g.m.W+Math.floor(pr.x)]===3;
+    const tl=tileAt(g.m,pr.x,pr.y),grate=tl===3,wet=tl===5;
+    if(wet){hostSound(g,{x:pr.x,y:pr.y,r:pr.k==='bottle'?T.wade.bottle:T.wade.rock,n:'plop',src:pr.by,v:1});continue}
     hostSound(g,{x:pr.x,y:pr.y,r:pr.k==='bottle'?T.land.bottle:T.land.rock*(grate?1.25:1),n:pr.k==='bottle'?'glass':grate?'pipe':'rock',src:pr.by,v:1});
     if(pr.k==='rock'){g.items.push({id:g.nid++,k:'rock',x:pr.x,y:pr.y});g.itv=(g.itv|0)+1}}}
   // drips: free light, the Listener ignores them
@@ -587,7 +600,7 @@ function present(g,s,own){if(!V||g!==G||document.hidden)return;const me=viewer(g
   const mine=s.src===me.seat;const hearR=s.r*1.6+2;if(!mine&&d>hearR)return;
   // play it
   const vol=(s.v==null?1:s.v)*(mine?1:Math.pow(clamp(1-d/hearR,0,1),.8)*.95+.05);const pan=clamp((s.x-me.x)/12,-.85,.85);
-  let rate=s.n==='mstep'?.95+Math.random()*.1:s.n==='step'?.94+Math.random()*.12:s.n==='breath'?.8+Math.random()*.08:s.n==='heldgasp'?.9+Math.random()*.06:s.n==='hbeat'?.9:1;
+  let rate=s.n==='wade'?(s.src>=4?.78:.95)+Math.random()*.1:s.n==='plop'?.9+Math.random()*.15:s.n==='mstep'?.95+Math.random()*.1:s.n==='step'?.94+Math.random()*.12:s.n==='breath'?.8+Math.random()*.08:s.n==='heldgasp'?.9+Math.random()*.06:s.n==='hbeat'?.9:1;
   if(s.mim)rate*=.87;   // the tell: its copy is a little low
   const occl=!mine&&d>1.5&&!los(g.m,me.x,me.y,s.x,s.y),fx={occl,wet:mine?.16:clamp(.18+d/40,.18,.5)+(occl?.15:0)};snd(s.n,vol*(occl?.8:1),pan,rate,mine?null:{x:s.x,y:s.y},fx);
   // on all fours its feet land in pairs
@@ -805,7 +818,11 @@ const NOTES=[
  ["There is a second one below the sump. It is not deaf. It is the opposite.",
   "The pale one does not hear a thing. It watches for anything that lights up. Even the drips. Do not stand by the drips.",
   "Keep a wall between you and the pale one. It cannot see around corners. Talk all you like behind a wall.",
-  "They pulled the lever at four and the cage went up empty. If you hear it ticking, run for it and do not look back."]];
+  "They pulled the lever at four and the cage went up empty. If you hear it ticking, run for it and do not look back."],
+ ["The water carries everything. Every step in it is a shout. Go round by the dry ledges, even when it is longer.",
+  "Threw my last rock into the water to pull it off me. It plopped and sank and it did not even turn its head.",
+  "Both of them came down here when the pumps stopped. The pale one stands in the flooded rooms and waits for ripples to catch the light.",
+  "I can hear it wading. It is slow in the water too. That is the only good thing I can tell you."]];
 const NOTE={open:false,i:-1};
 // the body next to you whose note you can read (only one you have seen in the last minute)
 function noteNear(g,me){if(!R3||!R3.ok||!V||!me||me.st!=='ok')return -1;const cps=corpses(g.m);let bi=-1,bd=1.4;
@@ -990,6 +1007,11 @@ function wallMat(ftex,ftex2,mat){return new THREE.ShaderMaterial({side:THREE.Dou
           float wl=lineAt(uv.y-(.95+.05*sin(along*.6)),.008)*.8+lineAt(uv.y-(1.22+.03*sin(along*1.3+2.)),.006)*.5+lineAt(uv.y-(.55+.04*sin(along*.9+1.)),.006)*.4;
           float run=smoothstep(.66,.84,vnoise(vec2(wp.x*5.,wp.y*.2)))*(uv.y<1.?1.:.35);
           matp=tie*.9+wl+run*.08*step(.6,h21(floor(wp*vec2(70.,40.))))+.3*grid1(along,2.4,.012);dk=1.-run*.35;}
+        else if(uMat==4){// the Cistern: big stone blocks, a tide line, everything below it soaked dark
+          float row=floor(wp.y/.45);vec2 bq=vec2(wp.x/.9+mod(row,2.)*.5,wp.y/.45);float mort=max(grid1(bq.x,1.,.02),grid1(bq.y,1.,.035));
+          float tl=.55+.04*vnoise(vec2(along*1.5,0.));float tide=lineAt(uv.y-tl,.012)+.5*lineAt(uv.y-tl-.07,.006);float below=step(uv.y,tl);
+          float run=smoothstep(.68,.86,vnoise(vec2(wp.x*6.,wp.y*.3)))*(1.-below);float moss=smoothstep(.55,.8,vnoise(wp*vec2(9.,14.)))*below*smoothstep(.4,.7,vnoise(wp*2.));
+          matp=mort*(.75-below*.35)+tide*1.1+run*.08*step(.6,h21(floor(wp*vec2(70.,40.))))+moss*.07;dk=below>.5?.45:1.-run*.3;}
         else{// Sump 9: old brick, soot, the odd brick fallen out
           float row=floor(wp.y/.19);vec2 bq=vec2(wp.x/.46+mod(row,2.)*.5,wp.y/.19);vec2 bc=floor(bq);
           float mort=max(grid1(bq.x,1.,.035),grid1(bq.y,1.,.05));float gone=step(.93,h21(bc+3.1));
@@ -1026,6 +1048,11 @@ function floorMat(gtex,ctex,W,H,ceil,cps){const cu=Array.from({length:6},(_,i)=>
         float r=(uT-w.z)*uSpd;float e=(distance(p,w.xy)-r)/.08;float f=exp(-e*e)*uWc[i].y*(1.-.6*clamp(r/(w.w+.01),0.,1.));if(f>front){front=f;fc=uCol[int(uWc[i].x+.5)];}}
       float ty=floor(texture2D(uC,(floor(p)+.5)/uS).r*255.+.5);float pat;
       if(uCeil>.5){vec2 g=fract(p*2.)-.5;pat=.7*(1.-smoothstep(.035,.06,length(g)))+.8*grid1(p.x,1.5,.025)+.3*grid1(p.y,4.,.02);}
+      else if(ty>4.5){// ankle-deep water: no dots, a black mirror that takes the whole ring, slow rings and moving light lines
+        vec2 rc=floor(p*1.6);vec2 cen=(rc+.5+(vec2(h21(rc+1.1),h21(rc+2.3))-.5)*.7)/1.6;float ph=fract(uT*.28+h21(rc+4.7));
+        float rip=lineAt(distance(p,cen)-ph*.6,.008)*(1.-ph)*step(.35,h21(rc+8.8));
+        float ca=lineAt(vnoise(p*1.7+vec2(uT*.11,-uT*.07))-.5,.018)*.22+lineAt(vnoise(p*3.1-vec2(uT*.09,uT*.13)+4.)-.5,.014)*.12;
+        pat=.012+rip*.8+ca;wet=.7;}
       else if(ty>3.5){// lift floor: diamond plate
         vec2 q=p*6.;vec2 ce=floor(q),f=fract(q)-.5;float o=mod(ce.x+ce.y,2.)<1.?1.:-1.;vec2 rr=vec2(f.x*.7071-f.y*.7071*o,f.x*.7071*o+f.y*.7071);
         pat=(1.-smoothstep(.05,.09,abs(rr.y)))*(1.-smoothstep(.22,.28,abs(rr.x)))*.9+.5*max(grid1(p.x,1.,.02),grid1(p.y,1.,.02));}
@@ -1405,7 +1432,7 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
   let yaw=LOOK.yaw,pitch=LOOK.pitch,roll=0;
   if(DEMO&&!G){yaw=g.yaw||0;pitch=-.06+Math.sin(c*.3)*.04}else if(me!==self){yaw=R3.specYaw=(R3.specYaw==null?me.a:R3.specYaw+angD(R3.specYaw,me.a)*.1);pitch=-.15}
   if(me.st==='down')roll=.38;R3.roll=lerp(R3.roll||0,roll,.06);
-  let eye=me.st==='down'?EYE.down:me.mv==='sneak'?EYE.sneak:EYE.ok;R3.eye=R3.eye==null?eye:lerp(R3.eye,eye,.12);
+  let eye=(me.st==='down'?EYE.down:me.mv==='sneak'?EYE.sneak:EYE.ok)+(me.st!=='down'&&tileAt(g.m,me.x,me.y)===5?T.wade.eye:0);R3.eye=R3.eye==null?eye:lerp(R3.eye,eye,.12);
   R3.bob=(R3.bob||0)+dt*(me.mv==='run'?12:me.mv==='walk'?8.5:me.mv==='sneak'?5:0);const bob=me.mv==='still'||me.st!=='ok'||RMO?0:Math.sin(R3.bob)*(me.mv==='run'?.05:me.mv==='walk'?.028:.015);
   if(!CAM.init){CAM.x=me.x;CAM.y=me.y;CAM.init=true}const fol=me===self?1:.2;CAM.x=lerp(CAM.x,me.x,fol);CAM.y=lerp(CAM.y,me.y,fol);
   let rise=0;if(ending&&g.ended.why==='lift'){const et=c-V.endT;rise=et<.7?0:Math.pow(et-.7,2)*.8;R3.fade=clamp((et-1.8)/1.2,0,1)}else R3.fade=0;
@@ -1636,7 +1663,7 @@ function guestSnap(g,s){g.t=s.tm;g.agit=s.ag;g.lift.filled=s.lf[0];g.lift.armed=
   const me=g.ps.find(p=>p.local);
   for(const e of s.ev)netEvent(g,e,me)}
 function netEvent(g,e,me){
-  if(e[0]==='s'){if(me&&e[5]===me.seat&&!e[7]&&['step','pipe','clap','throw','voice','breath','hbeat','heldgasp'].includes(e[4]))return;present(g,{x:e[1],y:e[2],r:e[3],n:e[4],src:e[5],v:e[6],mim:e[7]?1:0},false)}
+  if(e[0]==='s'){if(me&&e[5]===me.seat&&!e[7]&&['step','pipe','wade','clap','throw','voice','breath','hbeat','heldgasp'].includes(e[4]))return;present(g,{x:e[1],y:e[2],r:e[3],n:e[4],src:e[5],v:e[6],mim:e[7]?1:0},false)}
   else localEvent(g,e)}
 function localEvent(g,e){const p=P(g,e[1]);
   if(e[0]==='dn'&&p){toast(p.local?'It got you.':p.name+' is down!');if(p.local)snd('sting',1);if(p.local&&R3){R3.hit=RMO?.4:1;if(V){V.shake=RMO?.25:1;R3.scareT=V.clock;R3.scareW=now();R3.monSeen=V.clock;let bi=0,bd=1e9;g.mons.forEach((m,i)=>{const d=hyp(m.x-p.x,m.y-p.y);if(d<bd){bd=d;bi=i}});R3.scareM=bi}}}
@@ -1674,7 +1701,7 @@ function handleNet(m){switch(m.t){
   // from guests, to the host
   case 'p':if(MODE==='host'&&G){const p=G.ps.find(q=>q.cid===m.cid);if(!p||p.local)break;p.seen=now();if(p.dropped)undrop(G,p);
     if(p.st==='ok'){const nx=+m.x,ny=+m.y;if(isFinite(nx)&&isFinite(ny)&&!solidAt(G.m,nx,ny)){p.x=nx;p.y=ny}}p.a=+m.a||0;p.mv=MVN[m.mv|0]||'still';p.in.u=m.u?1:0;if(m.u)p.in.uq=1}break;
-  case 'snd':if(MODE==='host'&&G){const p=G.ps.find(q=>q.cid===m.cid);if(!p||p.st!=='ok')break;const ok={step:9,pipe:15,clap:T.clapR,throw:2,voice:15,breath:T.breath.nervous,hbeat:1.9,heldgasp:T.breath.gasp0+(T.breath.max-T.breath.heart0)*T.breath.gaspK*1.15};const n=String(m.n);if(!(n in ok))break;
+  case 'snd':if(MODE==='host'&&G){const p=G.ps.find(q=>q.cid===m.cid);if(!p||p.st!=='ok')break;const ok={step:9,pipe:15,wade:T.mv.run.r*T.wade.run,clap:T.clapR,throw:2,voice:15,breath:T.breath.nervous,hbeat:1.9,heldgasp:T.breath.gasp0+(T.breath.max-T.breath.heart0)*T.breath.gaspK*1.15};const n=String(m.n);if(!(n in ok))break;
     if(n==='clap'){if(p.clapCd>0)break;p.clapCd=T.clapCd*.8}
     hostSound(G,{x:p.x,y:p.y,r:clamp(+m.r||0,0,ok[n]),n,src:p.seat,v:clamp(+m.v||0,0,1)})}break;
   case 'thr':if(MODE==='host'&&G){const p=G.ps.find(q=>q.cid===m.cid);if(!p||p.st!=='ok')break;const k=m.k==='bottle'?'bottle':'rock';doThrow(G,p,k,+m.tx||p.x,+m.ty||p.y,true)}break;
@@ -1915,8 +1942,20 @@ function smoke(){const out=[];let pass=0,fail=0;const ok=(c,msg)=>{if(c)pass++;e
    ok(minD>=T.pass.min-.01&&maxMin<=T.pass.max+.01,'  ...passing '+minD.toFixed(2)+' to '+maxMin.toFixed(2)+' m away, close enough to hear you breathe');
    const g8=makeGame(0,3,[{seat:0,name:'A',cid:'a'}],'sim');const mo8=g8.mons[0];let quiet=true;mo8.pass=1;mo8.st='wander';mo8.path=g8.m.rooms.map(r=>findPath(g8.m,mo8.x,mo8.y,r.cx+.5,r.cy+.5)||[]).filter(p=>p.length>4)[0]||[];g8.ps[0].x=-50;
    for(let i=0;i<90&&mo8.pass;i++)stepMon(g8,mo8,1/30);let bad='';for(const e of g8.ev)if(e[0]==='s'&&e[3]>=1.4){quiet=false;bad=e.join(',')}ok(quiet,'while it slips past, its steps make no light '+bad)}
+  // ── the Cistern: standing water ──
+  {let wetOK=true,dryOK=true,n5=0;for(let sd=1;sd<=15;sd++){const m=genMap(4,sd);const c=m.grid.filter(v=>v===5).length;n5+=c;if(c<10)wetOK=false;
+     const sp=m.rooms[m.spawnRoom];if(m.grid[sp.cy*m.W+sp.cx]===5)dryOK=false;if(tileAt(m,m.panel.x,m.panel.y)===5)dryOK=false}
+   ok(wetOK,'the Cistern floods ('+Math.round(n5/15)+' water cells a map)');ok(dryOK,'  ...but never the room you start in or the lift panel');
+   let wg=null;for(let sd=1;sd<20&&!wg;sd++){const g=makeGame(4,sd,[{seat:0,name:'A',cid:'a'}],'sim');const m=g.m;for(let q=0;q<m.W*m.H&&!wg;q++)if(m.grid[q]===5&&m.grid[q+1]===5&&m.grid[q-1]===5)wg=[g,(q%m.W)+.5,((q/m.W)|0)+.5]}
+   if(wg){const [g,x,y]=wg,a=g.ps[0];g.mons.forEach(o=>{o.x=-99;o.y=-99});a.x=x;a.y=y;a.in={mx:1,my:0,mode:'walk',u:0,hold:0};a.stepAcc=9;g.ev.length=0;const x0=a.x;stepPlayer(g,a,.1);
+     const st=g.ev.find(e=>e[0]==='s'&&e[5]===0&&e[4]!=='breath');ok(st&&st[4]==='wade'&&Math.abs(st[3]-T.mv.walk.r*T.wade.walk)<.02,'walking in water is a splash, louder than a step ('+(st?st[4]+' '+st[3]:'none')+')');
+     ok(Math.abs((a.x-x0)-T.mv.walk.spd*T.wade.spd*.1)<.01,'  ...and slower');
+     const ni=g.items.length;g.ev.length=0;g.proj.push({k:'rock',x,y,t:0,by:0});const sv=g.ps.map(q=>q.st);g.ps.forEach(q=>q.st='out');hostStep(g,1/30);g.ps.forEach((q,i)=>q.st=sv[i]);g.ended=null;
+     const pl=g.ev.find(e=>e[0]==='s'&&e[4]==='plop');ok(pl&&pl[3]===T.wade.rock&&g.items.length===ni,'a rock thrown into water plops quietly and is gone');
+     const mo=g.mons[0];mo.x=x-1;mo.y=y;mo.st='hunt';mo.path=[[x+3,y]];const mx0=mo.x;stepMon(g,mo,.1);ok(Math.abs((mo.x-mx0)-T.mon.hunt*SECTORS[4].spd*T.wade.spd*.1*(1+.04*g.agit))<.02,'it is slow in the water too')}
+   else ok(false,'no water found')}
   // ── what the dead wrote ──
-  {let most=[0,0,0,0];for(let sec=0;sec<SECTORS.length;sec++)for(let sd=1;sd<=25;sd++){const m=genMap(sec,sd);most[sec]=Math.max(most[sec],corpses(m).length)}
+  {let most=SECTORS.map(()=>0);for(let sec=0;sec<SECTORS.length;sec++)for(let sd=1;sd<=25;sd++){const m=genMap(sec,sd);most[sec]=Math.max(most[sec],corpses(m).length)}
    ok(most.every((n,i)=>NOTES[i].length>=n),'every body has its own note ('+most.join(',')+' bodies, '+NOTES.map(n=>n.length).join(',')+' notes)');
    const txt=NOTES.flat().join(' ')+SECTORS.map(x=>x.desc).join(' ')+document.getElementById('s-help').textContent;ok(!/—|–/.test(txt),'no long dashes in what players read')}
   {const g9=makeGame(1,4,[{seat:0,name:'A',cid:'a'}],'sim');hostSound(g9,{x:3,y:3,r:9,n:'clap',src:0,mim:1});hostSound(g9,{x:3,y:3,r:9,n:'clap',src:0});
