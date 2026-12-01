@@ -313,11 +313,11 @@ const T={
   mimic:{cd:50,first:40,min:7,max:24,mem:90,wait:6},pass:{cd:70,first:45,min:.95,max:1.55}
 };
 const SECTORS=[
-  {id:0,name:'Intake',par:150,clocks:0,desc:'Small. Two fuses. Learn how it hears.',w:38,h:28,rooms:7,fuses:2,mons:1,bottles:3,rocks:8,grate:0,spd:1},
-  {id:1,name:'Pump Hall',par:240,clocks:1,desc:'Metal grating rings out. Three fuses.',w:46,h:34,rooms:10,fuses:3,mons:1,bottles:4,rocks:10,grate:.35,spd:1.05},
-  {id:2,name:'Settling Tanks',par:300,clocks:1,desc:'Long halls, and it is quicker now.',w:54,h:38,rooms:12,fuses:3,mons:1,bottles:5,rocks:12,grate:.25,spd:1.1},
-  {id:3,name:'Sump 9',par:360,clocks:2,desc:'Four fuses. The second one down here does not hear. It sees light.',kinds:['ear','eye'],w:60,h:44,rooms:14,fuses:4,mons:2,bottles:6,rocks:14,grate:.3,spd:.9},
-  {id:4,name:'The Cistern',par:420,clocks:2,desc:'Flooded. Wading is loud, and a rock in the water is gone. Both of them are down here.',w:56,h:42,rooms:13,fuses:4,mons:2,kinds:['ear','eye'],bottles:5,rocks:13,grate:.1,spd:.9,water:.4}
+  {id:0,name:'Intake',pumps:0,par:150,clocks:0,desc:'Small. Two fuses. Learn how it hears.',w:38,h:28,rooms:7,fuses:2,mons:1,bottles:3,rocks:8,grate:0,spd:1},
+  {id:1,name:'Pump Hall',pumps:2,par:240,clocks:1,desc:'Metal grating rings out. Three fuses.',w:46,h:34,rooms:10,fuses:3,mons:1,bottles:4,rocks:10,grate:.35,spd:1.05},
+  {id:2,name:'Settling Tanks',pumps:1,par:300,clocks:1,desc:'Long halls, and it is quicker now.',w:54,h:38,rooms:12,fuses:3,mons:1,bottles:5,rocks:12,grate:.25,spd:1.1},
+  {id:3,name:'Sump 9',pumps:1,par:360,clocks:2,desc:'Four fuses. The second one down here does not hear. It sees light.',kinds:['ear','eye'],w:60,h:44,rooms:14,fuses:4,mons:2,bottles:6,rocks:14,grate:.3,spd:.9},
+  {id:4,name:'The Cistern',pumps:1,par:420,clocks:2,desc:'Flooded. Wading is loud, and a rock in the water is gone. Both of them are down here.',w:56,h:42,rooms:13,fuses:4,mons:2,kinds:['ear','eye'],bottles:5,rocks:13,grate:.1,spd:.9,water:.4}
 ];
 const PCOL=['#e8e2d0','#7fd6c8','#f0b35a','#e58aa8'];
 const MCOL='#ff3b2f',LCOL='#ffd36b',WCOL='#8b97a6';
@@ -416,6 +416,11 @@ function genMap(sec,seed){
   g.lairs=rd.filter(q=>q[0]!==sp&&q[0]!==li).sort((a,b)=>b[1]-a[1]).slice(0,Math.max(3,S.mons+2)).map(q=>q[0]);
   // a few drip spots, the only free light down here
   g.drips=[];for(let k=0;k<Math.max(2,rooms.length/3|0);k++){const r=rooms[R.int(0,rooms.length-1)];const p=freeCell(r);g.drips.push({x:p[0],y:p[1],t:R()*8+3})}
+  // old pumps that still kick on now and then: free light over a wide area (it ignores them, the pale one goes to look)
+  g.pumps=[];for(let k=0;k<(S.pumps|0);k++)for(let t=0;t<40;t++){const ri=R.int(0,rooms.length-1);if(ri===sp||ri===li)continue;const r=rooms[ri];
+    const sd=R.int(0,3),x=sd<2?R.int(r.x+1,r.x+r.w-2):sd===2?r.x:r.x+r.w-1,y=sd<2?(sd===0?r.y:r.y+r.h-1):R.int(r.y+1,r.y+r.h-2);
+    const n=[[0,1],[0,-1],[1,0],[-1,0]][sd],wx=x-n[0],wy=y-n[1];if(!solidV(grid[wy*W+wx])||grid[wy*W+wx]===2||solidV(grid[y*W+x])||g.pumps.some(q=>hyp(q.x-x,q.y-y)<6))continue;
+    g.pumps.push({x:x+.5-n[0]*.15,y:y+.5-n[1]*.15,cx:x,cy:y,n,t:20+R()*25});break}
   return g}
 function solidV(v){return v===1||v===2}
 function solid(m,x,y){if(x<0||y<0||x>=m.W||y>=m.H)return true;return solidV(m.grid[y*m.W+x])}
@@ -439,7 +444,7 @@ function inCage(m,x,y){const c=m.cage;return x>=c.x&&x<c.x+c.w&&y>=c.y&&y<c.y+c.
 function makeGame(sec,seed,seats,role){
   const m=genMap(sec,seed),S=SECTORS[sec];
   const g={sec,seed,m,role,t:0,frame:0,ev:[],items:m.items.map(i=>Object.assign({},i)),nid:m.nid,proj:[],ps:[],mons:[],
-    lift:{need:S.fuses,filled:0,armed:false,t:0,gone:false},agit:0,ended:null,dripT:m.drips.map(d=>d.t)};
+    lift:{need:S.fuses,filled:0,armed:false,t:0,gone:false},agit:0,ended:null,dripT:m.drips.map(d=>d.t),pumpT:(m.pumps||[]).map(q=>q.t)};
   const sp=m.rooms[m.spawnRoom];
   seats.forEach((s,i)=>{const x=sp.cx+.5+(i%2?1:-1)*(i>1?1.2:.6),y=sp.cy+.5+(i>1?1:0);
     g.ps.push({seat:s.seat,name:s.name,cid:s.cid,local:!!s.local,bot:s.bot||null,x:solidAt(m,x,y)?sp.cx+.5:x,y:solidAt(m,x,y)?sp.cy+.5:y,a:0,mv:'still',st:'ok',bleed:0,rev:0,
@@ -604,6 +609,8 @@ function hostStep(g,dt){if(g.ended)return;g.t+=dt;g.frame++;g.agit=Math.min(T.ag
     if(D.t>0){D.t-=dt;if(D.beat<=0){D.beat=T.clock.tick;hostSound(g,{x:it.x,y:it.y,r:T.clock.tickR,n:'ctick',src:-3,v:.5})}}
     else if(D.ring<T.clock.ring){D.ring+=dt;if(D.beat<=0){D.beat=T.clock.bell;hostSound(g,{x:it.x,y:it.y,r:T.clock.bellR,n:'cbell',src:-3,v:1})}}
     else{D.done=1;it.dev=null;g.itv=(g.itv|0)+1}}
+  // the old pumps thud now and then: a lot of free light
+  for(let i=0;i<(g.m.pumps||[]).length;i++){g.pumpT[i]-=dt;if(g.pumpT[i]<=0){const q=g.m.pumps[i];g.pumpT[i]=45+((g.frame*11+i*29)%30);hostSound(g,{x:q.x,y:q.y,r:11,n:'amb_impact',src:-1,v:.85})}}
   // drips: free light, the Listener ignores them
   for(let i=0;i<g.m.drips.length;i++){g.dripT[i]-=dt;if(g.dripT[i]<=0){const d=g.m.drips[i];g.dripT[i]=10+((g.frame*7+i*13)%12);hostSound(g,{x:d.x,y:d.y,r:4.5,n:'drip',src:-1,v:.5})}}
   const L=g.lift;
@@ -686,7 +693,7 @@ function viewStep(g,dt){V.clock+=dt;const c=V.clock;V.shake=Math.max(0,V.shake-d
   if(nm&&nd<7&&nm.st!=='hunt'){V.breathT=(V.breathT==null?1.2:V.breathT)-dt;if(nd<2.6)V.breathT=Math.min(V.breathT,2.2);if(V.breathT<=0){V.breathT=nd<2.6?1.5+Math.random()*.9:3+Math.random()*2.8;const eye=nm.kind==='eye';
     const n=eye?'inhale':nm.st==='listen'&&Math.random()<.6?(Math.random()<.5?'sniff':'inhale'):'mbreath';snd(n,lerp(nd<2.6?.95:.75,.2,clamp((nd-1)/6,0,1)),0,eye?.68+Math.random()*.06:.9+Math.random()*.12,{x:nm.x,y:nm.y},{wet:nd<2.6?.06:.14,occl:!los(g.m,me.x,me.y,nm.x,nm.y)})}}
   if(G&&g===G&&!g.ended&&me){V.ambT=(V.ambT==null?12+Math.random()*10:V.ambT)-dt;if(V.ambT<=0){V.ambT=20+Math.random()*26;
-    const AMB=['amb_groan','amb_creak','amb_knock','amb_scrape','amb_moan','amb_impact','amb_groan','amb_knock','amb_creak','amb_whisper'],n=AMB[Math.random()*AMB.length|0];
+    const AMB=['amb_groan','amb_creak','amb_knock','amb_scrape','amb_moan','amb_impact','amb_groan','amb_knock','amb_creak','amb_whisper'].concat(g.sec===4?['slosh','plop','slosh','plop']:[]),n=AMB[Math.random()*AMB.length|0];
     const a=Math.random()*Math.PI*2,d=n==='amb_whisper'?2.5+Math.random()*2:12+Math.random()*14;snd(n,n==='amb_whisper'?.3:.34+Math.random()*.26,clamp(Math.cos(a),-.8,.8),.9+Math.random()*.18,{x:me.x+Math.cos(a)*d,y:me.y+Math.sin(a)*d},{wet:n==='amb_whisper'?.08:.6})}}
   if(AU.lp){const want=me&&me.st==='down'&&g===G&&!g.ended?620:20000;if(AU.lpWant!==want){AU.lpWant=want;AU.lp.frequency.setTargetAtTime(want,AU.ctx.currentTime,want<1000?.5:.3)}}
   if(nd<9){V.heartT-=dt;if(V.heartT<=0){V.heartT=lerp(.42,1.15,(nd-1)/8);snd('heart',lerp(.95,.3,nd/9),0,.92,null,{wet:0});V.pulse=1}}
@@ -1243,6 +1250,13 @@ function buildProps(g){const m=g.m,W=m.W,R=rng(g.seed*13+g.sec*101+5),P=[],F=[],
     loop([x,2.12,z],X,UP,.045,8,-1);seg([x-.02,2.12,z],[x+.015,2.15,z],-1)};
   const chain=(x,z,len)=>{let y=2.7,k=0;while(y>2.7-len){loop([x,y-.045,z],k%2?X:Z,UP,.045,6,-1);y-=.075;k++}seg([x,y,z],[x+.06,y-.08,z],-1);seg([x+.06,y-.08,z],[x+.02,y-.12,z],-1)};
   const drain=(x,z)=>{loop([x,.004,z],X,Z,.2,16,-1);loop([x,.004,z],X,Z,.15,12,-1);for(let k=-2;k<=2;k++)seg([x+k*.05,.004,z-Math.sqrt(.0225-(k*.05)**2)],[x+k*.05,.004,z+Math.sqrt(.0225-(k*.05)**2)],-1)};
+  for(const q of m.pumps||[]){const n=q.n,fi=face(q.cx-n[0],q.cy-n[1],n[1]>0?2:n[1]<0?0:n[0]>0?1:3),N3=[n[0],0,n[1]],T3=[n[1],0,-n[0]];
+    const bx=q.cx+.5-n[0]*.5,bz=q.cy+.5-n[1]*.5,Q=(u,v,d)=>[bx+T3[0]*u+N3[0]*d,v,bz+T3[2]*u+N3[2]*d];
+    const box=(u0,u1,v0,v1,d0,d1)=>{const c=[[u0,v0],[u1,v0],[u1,v1],[u0,v1]];for(let i=0;i<4;i++){const a=c[i],b=c[(i+1)%4];seg(Q(a[0],a[1],d0),Q(b[0],b[1],d0),fi);seg(Q(a[0],a[1],d1),Q(b[0],b[1],d1),fi);seg(Q(a[0],a[1],d0),Q(a[0],a[1],d1),fi)}};
+    box(-.5,.5,0,.18,0,.62);box(-.42,.42,.18,1.05,.02,.5);box(.18,.46,.35,.8,.5,.78);
+    const W0=Q(-.12,.62,.52);loop(W0,UP,T3,.34,24,fi);loop(W0,UP,T3,.29,24,fi);loop(W0,UP,T3,.06,10,fi);for(let k=0;k<6;k++)seg(add(W0,UP,T3,k/6*TAU,.06),add(W0,UP,T3,k/6*TAU+.2,.29),fi);
+    for(const u of [-.3,.3]){seg(Q(u,1.05,.25),Q(u,2.7,.25),fi);loop(Q(u,1.7,.25),X,Z,.09,8,fi);loop(Q(u,2.3,.25),X,Z,.09,8,fi)}
+    for(const u of [-.45,.45])for(const d of [.05,.57])loop(Q(u,.18,d),X,Z,.025,6,fi)}
   for(let ri=0;ri<m.rooms.length;ri++){const r=m.rooms[ri],sd=sides(r);
     const order=[0,1,2,3].sort(()=>R()-.5);
     pipeRun(sd[order[0]],2.22,.065+R()*.03,.2);if(R()<.55)pipeRun(sd[order[1]],2.42,.05,.14);if(R()<.35)pipeRun(sd[order[2]],.32,.06,.15);
@@ -2055,6 +2069,12 @@ function smoke(){const out=[];let pass=0,fail=0;const ok=(c,msg)=>{if(c)pass++;e
      mo.x=cl.x-6;mo.y=cl.y;mo.st='wander';mo.stT=0;mo.path=[];mo.tAge=99;mo.tPri=0;monHear(g,mo,{x:cl.x,y:cl.y,r:T.clock.bellR,n:'cbell',src:-3});ok(mo.st==='hunt'||mo.st==='go','the bell pulls it in');
      mo.x=cl.x+.3;mo.y=cl.y;g.ev.length=0;hostStep(g,1/30);ok(!g.items.includes(cl)&&evs('crack').length===1,'it smashes the clock when it gets there')}
    if(!done)ok(false,'no clock map found')}
+  // ── the old pumps ──
+  {let wallOK=true,cnt=0;for(let sd=1;sd<=15;sd++){const m=genMap(1,sd);cnt+=m.pumps.length;for(const q of m.pumps){if(!solid(m,q.cx-q.n[0],q.cy-q.n[1])||solid(m,q.cx,q.cy))wallOK=false}}
+   ok(cnt>=20&&wallOK,'Pump Hall has its old pumps, each against a wall ('+cnt+' in 15 maps)');
+   const g=makeGame(1,3,[{seat:0,name:'A',cid:'a'}],'sim'),q=g.m.pumps[0],mo=g.mons[0];g.ps[0].x=-50;g.ps[0].y=-50;mo.x=q.x+2;mo.y=q.y;mo.st='wander';mo.path=[[mo.x,mo.y]];mo.tAge=99;g.pumpT[0]=0;g.ev.length=0;
+   const st=g.ps[0].st;g.ps[0].st='out';hostStep(g,1/30);g.ps[0].st=st;g.ended=null;const th=g.ev.find(e=>e[0]==='s'&&e[4]==='amb_impact');
+   ok(th&&th[3]>=10&&th[5]===-1&&mo.st==='wander','a pump thuds, lighting a wide area, and it pays no attention')}
   // ── what the dead wrote ──
   {let most=SECTORS.map(()=>0);for(let sec=0;sec<SECTORS.length;sec++)for(let sd=1;sd<=25;sd++){const m=genMap(sec,sd);most[sec]=Math.max(most[sec],corpses(m).length)}
    ok(most.every((n,i)=>NOTES[i].length>=n),'every body has its own note ('+most.join(',')+' bodies, '+NOTES.map(n=>n.length).join(',')+' notes)');
