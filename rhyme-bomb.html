@@ -1147,7 +1147,7 @@ const Stage = (() => {
     ry = clamp(Math.min(ry, rx * (W < H ? 1.15 : .6)), 24, 400);
     rx = Math.min(rx, ry * (W > H * 2.4 ? 3.2 : 1.9) + 50);
     const cx = W / 2, cy = top + (H - top - bot) / 2;
-    L = { cx, cy, rx, ry, ar, R:clamp(ar * 1.08, 13, 40), seats:{} };
+    L = { cx, cy, rx, ry, ar, R:clamp(ar * 1.08, 13, 40), seats:{}, spots:{} };
     let rot = 0;
     if(MODE === 'host' || MODE === 'guest'){ const i = G.players.findIndex(p => p.cid === MY_CID); if(i >= 0) rot = i; }
     G.players.forEach((p, i) => {
@@ -1173,22 +1173,31 @@ const Stage = (() => {
   // cramped for that (a phone with the keyboard up), it sits right beside them instead.
   function spot(cid){
     const s = L && L.seats[cid]; if(!s) return [L ? L.cx : 0, L ? L.cy : 0];
-    const C = L.card, c = Math.cos(s.a), sn = Math.sin(s.a), R = L.R;
-    const dy0 = sn > 0 ? (C.y + C.h / 2) - L.cy : L.cy - (C.y - C.h / 2);
-    const tx = Math.abs(c) > .01 ? (C.w / 2 + R * 1.05) / (L.rx * Math.abs(c)) : 9;
-    const ty = Math.abs(sn) > .01 ? (dy0 + R * 1.2) / (L.ry * Math.abs(sn)) : 9;
-    // in front of them if there's a spot clear of the card, the player and (for far-side
-    // players) their name tag: start near the player and work in toward the middle
-    const k0 = clamp(Math.min(tx, ty), .6, .84);
-    for(let kk = .84; kk >= .3; kk -= .03){
-      const p = [L.cx + L.rx * kk * c, L.cy + L.ry * kk * sn + R * .1];
-      const hitCard = Math.abs(p[0] - C.x) < C.w / 2 + R * .9 && Math.abs(p[1] - C.y) < C.h / 2 + R * (p[1] > C.y ? 1.75 : 1.05);
-      const hitSeat = Math.hypot(p[0] - s.x, p[1] - s.y) < L.ar + R * .9;
-      const hitTag = sn < -.3 && Math.abs(p[0] - s.x) < L.ar * 1.7 + R && p[1] - R * 1.3 < s.y + L.ar * 2.75;
-      if(!hitCard && !hitSeat && !hitTag && kk <= k0 + .25) return p;
+    if(L.spots[cid]) return L.spots[cid];
+    const C = L.card, c = Math.cos(s.a), sn = Math.sin(s.a), R = L.R, ar = L.ar;
+    // A spot is clear when it misses the word card (with room for the fuse above), every
+    // player's head, the name tags of the far-side players, and the edges of the screen.
+    const clear = p => {
+      if(p[0] < R * 1.1 || p[0] > W - R * 1.1 || p[1] < R * 2.3 || p[1] > H - R * 1.1) return false;
+      if(Math.abs(p[0] - C.x) < C.w / 2 + R * .9 && Math.abs(p[1] - C.y) < C.h / 2 + R * (p[1] > C.y ? 1.75 : 1.05)) return false;
+      for(const q of Object.values(L.seats)){
+        if(Math.hypot(p[0] - q.x, p[1] - q.y) < ar + R * .9) return false;
+        if(Math.abs(p[0] - q.x) < ar * 1.6 + R * .8 && p[1] + R * .9 > q.y + ar * .9 && p[1] - R * 1.2 < q.y + ar * 2.75) return false;
+      }
+      return true;
+    };
+    const cands = [];
+    // in front of them, from near the player in toward the middle of the table
+    for(let kk = .84; kk >= .3; kk -= .03) cands.push([L.cx + L.rx * kk * c, L.cy + L.ry * kk * sn + R * .1]);
+    // players at the sides: just above or below the band the word card sits in
+    if(Math.abs(c) > .4) for(const dy of [1, -1]) for(const kk of [.8, .7, .6]){
+      cands.push([L.cx + L.rx * kk * c, C.y + dy * (C.h / 2 + R * (dy > 0 ? 1.85 : 1.2))]);
     }
+    // right beside them
     const sd = c > .15 ? -1 : 1;
-    return [s.x + sd * (L.ar * 1.25 + R * 1.15), s.y + L.ar * (sn < -.3 ? .9 : .2)];
+    cands.push([s.x + sd * (ar * 1.25 + R * 1.15), s.y + ar * (sn < -.3 ? .9 : .2)], [s.x - sd * (ar * 1.25 + R * 1.15), s.y + ar * (sn < -.3 ? .9 : .2)]);
+    const p = cands.find(clear) || cands[cands.length - 2];
+    return (L.spots[cid] = p);
   }
 
   function drawTable(){
@@ -1497,6 +1506,7 @@ const Stage = (() => {
   return {
     resize, draw,
     get layout(){ return L; },
+    spotOf:cid => spot(cid),
     get bomb(){ return bomb; },
     deal(){ card.t0 = performance.now(); scorch = null; },
     light(){ if(bomb.vis){ const R = L.R; fx.sparks(bomb.x + R * .9, bomb.y - R * 1.4, 26, R * 4, false); } },
@@ -2231,6 +2241,7 @@ if(SMOKE) setTimeout(async () => {
   Stage.draw();
   ok('every player has a seat at the table', Object.keys(Stage.layout.seats).length === G.players.length);
   ok('the bomb sits with whoever holds it', Stage.bomb.vis && Stage.bomb.holder === G.cur);
+  ok('the bomb never lands on the word card', G.players.every(p => { const [x, y] = Stage.spotOf(p.cid), C = Stage.layout.card; return !(Math.abs(x - C.x) < C.w / 2 && Math.abs(y - C.y) < C.h / 2); }));
   ok('the word card never covers a seat', G.players.every(p => { const st = Stage.layout.seats[p.cid], C = Stage.layout.card; return Math.abs(st.y - C.y) > C.h / 2 || Math.abs(st.x - C.x) > C.w / 2; }));
   HS.seen.GUEST1 = now() - AWAY_DROP_GAME - GUEST_TIMEOUT - 1; hostTick();
   ok('a phone gone for minutes is dropped from the room', !P('GUEST1') && G.phase === 'play');
