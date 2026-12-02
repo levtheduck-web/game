@@ -84,6 +84,7 @@
     font:700 16px var(--type);letter-spacing:.14em;text-transform:uppercase;color:var(--paper);background:var(--wax);
     box-shadow:0 4px 0 var(--wax2),inset 0 0 0 2px rgba(255,235,200,.25);transition:transform .08s,box-shadow .08s}
   .btn:hover{filter:brightness(1.08)}
+  .btn[disabled]{opacity:.65;cursor:progress;filter:saturate(.6)}
   .btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--wax2)}
   .btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
   .btn.ghost:active{transform:translateY(1px)}
@@ -187,7 +188,7 @@
     </svg>
     <h1 class="logo"><span>Cheese</span><span>Heist</span></h1>
     <div class="tag">a cosy little burglary</div>
-    <button id="startBtn" class="btn">Start the job</button>
+    <button id="startBtn" class="btn" disabled>Loading...</button>
     <div class="row">
       <button id="helpBtn" class="chip round" title="Controls">?</button>
       <button id="soundBtn" class="chip">Sound on</button>
@@ -1714,13 +1715,13 @@ function updateCone(g) {
   const look = g.yaw + g.hy, ox = g.x + Math.sin(look) * 0.12, oz = g.z + Math.cos(look) * 0.12, y = 0.03;
   const half = CFG.viewHalf, R = CFG.viewDist, rc = R * CFG.crouchRange;
   const set = (i, x, z, a) => { pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z; col[i * 4] = 1; col[i * 4 + 1] = 1; col[i * 4 + 2] = 1; col[i * 4 + 3] = a; };
-  set(0, ox, oz, 0.3);
+  set(0, ox, oz, 0.38);
   for (let i = 0; i <= RAYS; i++) {
     const a = look - half + (2 * half * i) / RAYS, dx = Math.sin(a), dz = Math.cos(a);
     const d = castRay(ox, oz, dx, dz, R, 1.55);
-    set(1 + i, ox + dx * d, oz + dz * d, 0.05);
-    const e = c.nF + i * 2; set(e, ox + dx * Math.max(0, d - 0.07), oz + dz * Math.max(0, d - 0.07), 0.42); set(e + 1, ox + dx * d, oz + dz * d, 0.42);
-    const q = c.nF + c.nS + i * 2, on = d > rc ? 0.2 : 0;
+    set(1 + i, ox + dx * d, oz + dz * d, 0.08);
+    const e = c.nF + i * 2; set(e, ox + dx * Math.max(0, d - 0.08), oz + dz * Math.max(0, d - 0.08), 0.55); set(e + 1, ox + dx * d, oz + dz * d, 0.55);
+    const q = c.nF + c.nS + i * 2, on = d > rc ? 0.26 : 0;
     set(q, ox + dx * Math.min(d, rc - 0.03), oz + dz * Math.min(d, rc - 0.03), on); set(q + 1, ox + dx * Math.min(d, rc + 0.03), oz + dz * Math.min(d, rc + 0.03), on);
   }
   c.g.attributes.position.needsUpdate = true; c.g.attributes.color.needsUpdate = true;
@@ -1783,13 +1784,14 @@ function updatePlayer(dt) {
   P.vx += (tvx - P.vx) * k; P.vz += (tvz - P.vz) * k;
   const ox = P.x, oz = P.z;
   P.x += P.vx * dt; P.z += P.vz * dt;
+  for (const g of guards) { const dx = P.x - g.x, dz = P.z - g.z, d = Math.hypot(dx, dz), m = CFG.radius + 0.32; if (d < m && d > 1e-4) { P.x = g.x + dx / d * m; P.z = g.z + dz / d * m; } }
   collideCircle(P, CFG.radius);
   const moved = Math.hypot(P.x - ox, P.z - oz);
   P.speed = moved / Math.max(dt, 1e-4);
   P.crouching = crouch;
   P.crouchT += ((crouch ? 1 : 0) - P.crouchT) * (1 - Math.exp(-11 * dt));
   P.running = wantRun && P.speed > 3.4;
-  const stride = crouch ? 0.62 : P.running ? 1.05 : 0.78;
+  const stride = crouch ? 0.62 : P.running ? 1.2 : 0.88;
   if (moved > 0.0004) {
     const before = Math.floor(P.stepPh); P.stepPh += moved / stride;
     if (Math.floor(P.stepPh) !== before) footstep();
@@ -2452,6 +2454,7 @@ async function runSmoke() {
 // =====================================================================
 resetRun(20251201);
 requestAnimationFrame(frame);
+$('startBtn').disabled = false; $('startBtn').textContent = 'Start the job';
 
 // debug / test hook (only under #smoke / #check / #debug)
 if (TEST) window.__CH = {
@@ -2461,6 +2464,10 @@ if (TEST) window.__CH = {
   setSmokeDriving(v) { smokeDriving = v; }, set noLock(v) { noLock = v; }, botRun, navBuild, navPath, predictGuards, renderer, scene, camera, get nearCheese() { return nearCheese; }, setTouchUI, get touchUI() { return touchUI; },
 };
 if (SMOKE) setTimeout(runSmoke, 300);
+</script>
+<script>
+  // if the 3D engine can't be fetched (slow or blocked network), say so instead of a dead button
+  setTimeout(function () { var b = document.getElementById('startBtn'); if (b && b.disabled) b.textContent = 'Still loading...'; }, 9000);
 </script>
 <script src="glitchbox-menu.js" defer></script>
 </body>
