@@ -533,12 +533,22 @@ function reqDrop(){if(NETROLE==='guest')netSend({t:'drop',cid:ME});else dropBag(
 function reqSmoke(){const p=G&&G.players[ME];if(!p||!has(p,'lookout'))return;if(NETROLE==='guest')netSend({t:'smoke',cid:ME,d:p.d,x:p.x,y:p.y});else smoke(p)}
 
 // ═══════════════════════ effects + audio ═══════════════════════
-let AC=null,SOUND=true;try{SOUND=localStorage.getItem('heist.sound')!=='0'}catch(e){}
+// Real CC0 recordings in one sprite (sfx/heist-crew-sfx.m4a, credits in sfx/CREDITS-heist-crew.txt).
+// The old oscillator sounds below only play if the sprite can't load.
+let AC=null,SOUND=true,SPR=null,SPRT=0,MASTER=null;try{SOUND=localStorage.getItem('heist.sound')!=='0'}catch(e){}
+const SFXMAP={"step":[[0.1,0.15],[0.45,0.15],[0.8,0.16],[1.16,0.16],[1.52,0.16]],"sneak":[[1.88,0.21],[2.29,0.19],[2.68,0.19],[3.07,0.19],[3.46,0.19]],"gstep":[[3.85,0.38],[4.43,0.35],[4.98,0.35],[5.53,0.35],[6.08,0.35]],"door":[[6.63,0.6]],"picking":[[7.43,0.35],[7.98,0.5],[8.68,0.4]],"unlock":[[9.28,0.3]],"keypad":[[9.78,0.18]],"beep":[[10.16,0.25]],"typing":[[10.61,0.18],[10.99,0.18],[11.37,0.18]],"prying":[[11.75,0.7],[12.65,0.75]],"pry":[[13.6,0.95]],"drill":[[14.75,1]],"drilled":[[15.95,0.55]],"dial":[[16.7,0.17],[17.07,0.17]],"safe":[[17.44,0.65]],"wheel":[[18.29,1.05]],"vault":[[19.54,1.35]],"creak":[[21.09,1.95]],"cutting":[[23.24,0.55]],"case":[[23.99,0.6],[24.79,0.9]],"art":[[25.89,0.3]],"bag":[[26.39,0.6],[27.19,0.65]],"rustle":[[28.04,0.47]],"drop":[[28.71,0.5]],"punch":[[29.41,0.47]],"thud":[[30.08,0.37]],"tie":[[30.65,0.55]],"uncuff":[[31.4,0.35]],"cuffs":[[31.95,0.31]],"grunt":[[32.46,0.65]],"scream":[[33.31,1.15]],"hey":[[34.66,0.41],[35.27,0.32]],"bell":[[35.79,1.65],[37.64,1.95]],"siren":[[39.79,2.65]],"smoke":[[42.64,1.85]],"servo":[[44.69,0.65]],"vandoor":[[45.54,0.42]],"drive":[[46.16,3.05]],"click":[[49.41,0.09]],"paper":[[49.7,0.63]]};
+const COMBO={alarm:[['bell',1]],win:[['vandoor',1],['drive',.9,.35]],lose:[['siren',1],['cuffs',.9,.6]],cash:[['drop',.9],['rustle',1,.08]],ko:[['punch',1],['thud',.9,.12]],down:[['cuffs',1],['grunt',.8,.05]],hackdone:[['beep',.8],['beep',.8,.16]],vault:[['vault',1],['creak',.75,.3]],art:[['art',1],['bag',.7,.15]]};
+const WOBBLE={step:1,sneak:1,gstep:1,typing:1,picking:1,dial:1,door:1,drop:1,punch:1,bag:1};
 function setSound(on){SOUND=!!on;try{localStorage.setItem('heist.sound',SOUND?'1':'0')}catch(e){}const b=$('sndBtn');if(b){b.textContent=SOUND?'SOUND ON':'SOUND OFF';b.classList.toggle('off',!SOUND)}if(SOUND)ac()}
-function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();return AC}
+function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)();MASTER=AC.createGain();MASTER.gain.value=.85;const lim=AC.createDynamicsCompressor();lim.threshold.value=-8;lim.knee.value=6;lim.ratio.value=10;lim.attack.value=.003;lim.release.value=.2;MASTER.connect(lim).connect(AC.destination)}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();if(AC&&!SPR&&!SPRT){SPRT=1;loadSprite()}return AC}
+function loadSprite(){try{fetch('sfx/heist-crew-sfx.m4a').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>new Promise((ok,no)=>AC.decodeAudioData(b,ok,no))).then(buf=>{SPR=buf}).catch(()=>{SPRT=2})}catch(e){SPRT=2}}
+function playClip(n,vol,rate,delay){const L=SFXMAP[n];if(!L||!SPR)return false;const[st,len]=L[Math.floor(Math.random()*L.length)];const s=AC.createBufferSource(),g=AC.createGain();s.buffer=SPR;s.playbackRate.value=(rate||1)*(WOBBLE[n]?.92+Math.random()*.16:1);g.gain.value=Math.max(0,Math.min(1.2,vol));s.connect(g).connect(MASTER);s.start(AC.currentTime+(delay||0),st,len);return true}
+function sfx(k,vol,rate){if(!SOUND||quiet||!AC||DEMO)return;vol=vol==null?1:vol;
+  if(SPR){const c=COMBO[k];if(c){for(const[n,v,dl]of c)playClip(n,vol*v,rate,dl||0);return}if(playClip(k,vol,rate,0))return}
+  if(SPRT===2)synth(k)}
 function tone(f,d,type,v,slide){const a=AC;if(!a||!SOUND||quiet)return;const o=a.createOscillator(),g=a.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,a.currentTime);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f+slide),a.currentTime+d);g.gain.setValueAtTime(v||.12,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+d);o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+d+.02)}
 function noiseS(d,v,lp){const a=AC;if(!a||!SOUND||quiet)return;const len=Math.floor(a.sampleRate*d),b=a.createBuffer(1,len,a.sampleRate),c=b.getChannelData(0);for(let i=0;i<len;i++)c[i]=(Math.random()*2-1)*(1-i/len);const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=b;f.type='lowpass';f.frequency.value=lp||2000;g.gain.value=v||.2;s.connect(f).connect(g).connect(a.destination);s.start()}
-function sfx(k){({unlock:()=>{tone(900,.05,'square',.06);setTimeout(()=>tone(1300,.08,'square',.05),70)},vault:()=>{tone(80,1.2,'sawtooth',.12,40);noiseS(1,.15,400)},hack:()=>{for(let i=0;i<5;i++)setTimeout(()=>tone(600+i*150,.05,'square',.05),i*60)},
+function synth(k){k={keypad:'unlock',hackdone:'hack',case:'grab',safe:'grab',drilled:'grab',art:'grab',bag:'grab',uncuff:'grab',drop:'thud',bell:'alarm',prying:'drill',pry:'ko',sneak:'step',gstep:'step'}[k]||k;({unlock:()=>{tone(900,.05,'square',.06);setTimeout(()=>tone(1300,.08,'square',.05),70)},vault:()=>{tone(80,1.2,'sawtooth',.12,40);noiseS(1,.15,400)},hack:()=>{for(let i=0;i<5;i++)setTimeout(()=>tone(600+i*150,.05,'square',.05),i*60)},
   grab:()=>{noiseS(.12,.12,1200);tone(220,.1,'triangle',.1)},ko:()=>{noiseS(.15,.3,500);tone(90,.2,'sine',.2,-40)},tie:()=>noiseS(.2,.1,3000),down:()=>{tone(200,.4,'sawtooth',.12,-120)},thud:()=>tone(90,.15,'sine',.2,-30),
   smoke:()=>noiseS(.9,.18,900),cash:()=>{tone(1320,.08,'square',.06);setTimeout(()=>tone(1760,.2,'square',.06),90)},scream:()=>tone(900,.4,'sawtooth',.06,500),drill:()=>{noiseS(.25,.1,4000);tone(320,.25,'sawtooth',.04)},
   alarm:()=>{for(let i=0;i<6;i++)setTimeout(()=>tone(i%2?660:880,.22,'square',.07),i*240)},win:()=>{[523,659,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,.25,'triangle',.14),i*120))},lose:()=>tone(160,.8,'sawtooth',.12,-80),step:()=>tone(70,.03,'sine',.02)}[k]||(()=>{}))()}
@@ -943,7 +953,7 @@ function render(){
   const now=performance.now(),rdt=Math.min(.05,Math.max(0,(now-(lastR||now))/1000));lastR=now;
   X=ctx;ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=BP.bg;ctx.fillRect(0,0,W*DPR,H*DPR);
   if(!G){drawTitleBg(rdt);return}
-  INTRO+=rdt;RF++;
+  RF++;
   const me=G.players[ME]||Object.values(G.players)[0];
   // the opening: the plan on blueprint paper, then the real building washes in from the van
   const iT=INTRO,k=iT<1.1?0:iT<2.5?ease((iT-1.1)/1.4):1;
@@ -1227,7 +1237,7 @@ function renderLobby(){
 function mpLeave(){if(NET.mode==='guest')netSend({t:'bye',cid:MYID});else if(NET.mode==='host')netSend({t:'end'});goTitle()}
 function mpLost(t){netClose();NET.mode='off';NETROLE='solo';NET.st=null;HS=null;G=null;mpHome(t)}
 document.addEventListener('click',e=>{
-  const t=e.target.closest('button');if(!t)return;ac();
+  const t=e.target.closest('button');if(!t)return;ac();sfx('click',.55);
   if(t.id==='playSolo'){soloPicker();return}
   if(t.dataset.sh){PICK.h=t.dataset.sh;soloPicker();return}
   if(t.dataset.sd){PICK.d=t.dataset.sd;soloPicker();return}
@@ -1286,12 +1296,13 @@ function worldSounds(dt){
   for(const g of G.guards){if(g.st==='ko'||(g.st==='patrol'&&g.wait>0))continue;const d=dist(g.x,g.y,me.x,me.y);if(d>8||!(has(me,'lookout')||canSee(g.x,g.y)))continue;
     const sp=g.st==='alert'?TUNE.chase:g.st==='investigate'?2.2:1.6;g.stepAcc=(g.stepAcc||0)+sp*dt;if(g.stepAcc>.8){g.stepAcc=0;sfx('gstep',Math.max(.12,.55*(1-d/8)))}}
   M.doors.forEach((d,i)=>{const o=G.doors[i].open;if(o&&!DOPEN[i]&&d.lock!=='vault'){const dd=dist(d.x+.5,d.y+.5,me.x,me.y);if(dd<9)sfx('door',Math.max(.15,.6*(1-dd/9)))}DOPEN[i]=o});
-  if(G.loopT<=0)for(const c of M.cams){const v=Math.cos(G.t*2*Math.PI/c.period+c.phase),sg=v>0;if(c._sg!==undefined&&c._sg!==sg){const dd=dist(c.x,c.y,me.x,me.y);if(dd<8&&(has(me,'lookout')||canSee(c.x,c.y)))sfx('servo',Math.max(.1,.35*(1-dd/8)))}c._sg=sg}
+  if(G.loopT<=0)for(const c of M.cams){const v=Math.cos(G.t*2*Math.PI/c.period+c.phase),sg=v>0;if(c._sg!==undefined&&c._sg!==sg){const dd=dist(c.x,c.y,me.x,me.y);if(dd<6&&canSee(c.x,c.y))sfx('servo',Math.max(.08,.3*(1-dd/6)))}c._sg=sg}
   if(G.alarm>=0){const since=M.police-G.alarm;if(TIME-lastAlarmBeep>(since<8?2.2:6)){lastAlarmBeep=TIME;sfx('bell',since<8?.8:.45)}
     if(G.alarm<35&&TIME-lastSiren>4.8){lastSiren=TIME;sfx('siren',.3+.7*(1-G.alarm/35))}}
 }
 function step(dt){
   if(!G)return;
+  INTRO+=dt;
   if(mode==='play'){moveLocal(dt);holdTick(dt)}
   if(NETROLE!=='guest')simStep(dt);
   smoothRemote(dt);
@@ -1308,7 +1319,13 @@ layout();
 {const h=new URLSearchParams(HASH.replace(/^#/,''));const room=(h.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
  if(room.length>=3&&room.length<=8){$('titleOv').classList.remove('on');mpHome('');$('mpErr').textContent=h.get('host')?'Making the crew…':'Joining…';netConnect(room,h.get('host')?'host':'guest')}}
 if(/debug/.test(location.hash))window.__HC={get G(){return G},get M(){return M},get ME(){return ME},get mode(){return mode},get HS(){return HS},get NET(){return NET},get HOLDING(){return HOLDING},startSolo,hostStart,doAction,interactions,simStep,step,render,renderHud,KEYS,sees,los,camAngle,inVan,isSolidAt,isSolidAtMove,goTitle,
-  setJoy(x,y){JOY.x=x;JOY.y=y},set intro(v){INTRO=v},get intro(){return INTRO},setTS(v){TS=v},addCrew,newWorld,get SHAKE(){return SHAKE},set sneak(v){SNEAK=!!v},get sneak(){return SNEAK},set sound(v){SOUND=!!v},set touchE(v){TOUCH_E=!!v},TUNE,C:{GUARD_HALF,GUARD_RANGE,CAM_HALF,CAM_RANGE,CIV_HALF,CIV_RANGE,PRAD,MW,MH,BY1},
+  setJoy(x,y){JOY.x=x;JOY.y=y},
+  // silent audio check: render sounds into an OfflineAudioContext (nothing reaches the speakers)
+  async audioCheck(names,secs){const oc=new OfflineAudioContext(1,Math.round(44100*(secs||4)),44100);const keep=[AC,MASTER,SOUND,quiet,DEMO,SPR,SPRT];AC=oc;MASTER=oc.createGain();MASTER.connect(oc.destination);SOUND=true;quiet=false;DEMO=false;
+    try{if(names.length){const b=await(await fetch('sfx/heist-crew-sfx.m4a')).arrayBuffer();SPR=await new Promise((ok,no)=>oc.decodeAudioData(b,ok,no));SPRT=1}
+      names.forEach((n,i)=>{const c=COMBO[n];if(c)for(const[x,v,dl]of c)playClip(x,v,1,i*.25+(dl||0));else playClip(n,1,1,i*.25)});
+      const d=(await oc.startRendering()).getChannelData(0);let pk=0,nan=0;for(const v of d){if(v!==v)nan++;else pk=Math.max(pk,Math.abs(v))}return{pk,nan,n:names.length,known:names.filter(n=>COMBO[n]||SFXMAP[n]).length}}
+    finally{[AC,MASTER,SOUND,quiet,DEMO,SPR,SPRT]=keep}},set intro(v){INTRO=v},get intro(){return INTRO},setTS(v){TS=v},addCrew,newWorld,get SHAKE(){return SHAKE},set sneak(v){SNEAK=!!v},get sneak(){return SNEAK},set sound(v){SOUND=!!v},set touchE(v){TOUCH_E=!!v},TUNE,C:{GUARD_HALF,GUARD_RANGE,CAM_HALF,CAM_RANGE,CIV_HALF,CIV_RANGE,PRAD,MW,MH,BY1},
   path:(x,y)=>M.pathTo(Math.floor(G.players[ME].x),Math.floor(G.players[ME].y),x,y),
   ppath:(sx,sy,tx,ty)=>{const ok=(x,y)=>{if(x<0||y<0||x>=MW||y>=MH)return false;const t=M.T[M.at(x,y)];return t!==2&&!M.SOLID[M.at(x,y)]};const prev=new Int32Array(MW*MH).fill(-1),s0=M.at(sx,sy),t0=M.at(tx,ty);prev[s0]=s0;const q=[s0];while(q.length){const c=q.shift();if(c===t0)break;const cx=c%MW,cy=(c-cx)/MW;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=cx+dx,ny=cy+dy;if(!ok(nx,ny))continue;const n=M.at(nx,ny);if(prev[n]<0){prev[n]=c;q.push(n)}}}if(prev[t0]<0)return null;const out=[];for(let c=t0;c!==s0;c=prev[c])out.push([c%MW+.5,Math.floor(c/MW)+.5]);return out.reverse()},set noGuards(v){if(v&&G){G.guards.forEach(g=>g.st='ko');G.civs.forEach(c=>c.st='tied')}}};
 requestAnimationFrame(frame);
