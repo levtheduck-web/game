@@ -330,8 +330,9 @@ function advance(k,dir){
   if(k==='mimi'){if(loc==='ventB')ev('creak',-.2);if(loc==='V'){ev('vent_knock',-.3);ev('squeak',-.3);m.dw=m.d0=dwellOf(k);m.blk=0}}
   if(G.bn[camOf(loc)]>0&&loc!==d.path.at(-1)){m.eat=Math.max(m.eat,G.bn[camOf(loc)]);ev('munch')}
 }
-// higher levels give you less time at the door (never under 68%)
-function dwellOf(k){return MK[k].dwell*Math.max(.68,1-(G.lv[k]||0)/45)}
+// higher levels give you less time at the door (never under 68%); a shut door saves you any time before it runs out,
+// so the BLOCK_T you used to need before the end is taken off up front (same deadline as before, no unfair deaths)
+function dwellOf(k){return MK[k].dwell*Math.max(.68,1-(G.lv[k]||0)/45)-BLOCK_T}
 function blocked(k){
   const m=G.mk[k],d=MK[k];G.stats.held++;
   if(k==='mimi'){ev('scratch',-.3);ev('vent_knock',-.3);msg('Mimi gave up on the vent','good')}
@@ -363,7 +364,8 @@ function step(dt){
     if(m.loc===d.path.length-1){ // at the door
       const pd=m.dw;m.dw-=dt;
       if(pd>m.d0-1.3&&m.dw<=m.d0-1.3)ev(k==='bongo'?'roar':k==='chip'?'chitter':'vent_knock',k==='bongo'?-.85:k==='chip'?.85:-.3); // second tell, a beat later
-      if(doorShut(d.side)){m.blk+=dt;if(m.blk>=BLOCK_T){blocked(k);continue}}else m.blk=0;
+      // a shut door always saves you: it bangs and leaves after BLOCK_T, or the moment its time runs out
+      if(doorShut(d.side)){m.blk+=dt;if(m.blk>=BLOCK_T||m.dw<=0){blocked(k);continue}}else m.blk=0;
       if(m.dw<=0)kill(k);continue;
     }
     if(G.monke)continue;
@@ -380,9 +382,9 @@ function step(dt){
       if(!G.monke)c.g+=dt*G.lv.clappy*.09;
       if(c.g>=60){c.nc-=dt;if(c.nc<=0){ev('clang',-.4);c.nc=6.5}}else c.nc=0;
       if(c.g>=100){c.g=100;c.loose=1;c.side=R()<.5?'W':'E';c.at=4;ev('windup');glitch('toys')}
-    }else if(c.at>0){c.at-=dt;if(c.at<=0){ev('clang',c.side==='W'?-.9:.9);c.dw=5.5;c.blk=0}}
+    }else if(c.at>0){c.at-=dt;if(c.at<=0){ev('clang',c.side==='W'?-.9:.9);c.dw=5.5-BLOCK_T;c.blk=0}}
     else{
-      if(doorShut(c.side)){c.blk+=dt;if(c.blk>=BLOCK_T){G.stats.held++;ev('door_bang',c.side==='W'?-.85:.85);msg('Clappy gave up and went back to the Toy Room','good');c.loose=0;c.g=0;c.side='';c.blk=0}}else c.blk=0;
+      if(doorShut(c.side)){c.blk+=dt;if(c.blk>=BLOCK_T||c.dw<=dt){G.stats.held++;ev('door_bang',c.side==='W'?-.85:.85);msg('Clappy gave up and went back to the Toy Room','good');c.loose=0;c.g=0;c.side='';c.blk=0}}else c.blk=0;
       if(c.loose){c.dw-=dt;if(c.dw<=0)kill('clappy')}
     }
   }
@@ -700,7 +702,7 @@ function paintDoor(side,g,t,title){
       const who=G?atSide(side):(title&&side==='W'&&Math.sin(t*.7)>-.6?'bongo':null);
       const tw=(Math.floor(t*2.3)%5===0)?Math.sin(t*70)*7:0,grim='brightness(.95) contrast(1.5) saturate(.5) sepia(.35)';
       // the longer it waits at your door, the closer it leans in (its time is running out)
-      let u=0;if(G&&who){if(who==='clappy')u=1-clamp(G.cl.dw/5.5,0,1);else{const m=G.mk[who];u=1-clamp(m.dw/(m.d0||dwellOf(who)),0,1)}}
+      let u=0;if(G&&who){if(who==='clappy')u=1-clamp(G.cl.dw/(5.5-BLOCK_T),0,1);else{const m=G.mk[who];u=1-clamp(m.dw/(m.d0||dwellOf(who)),0,1)}}
       const sc=1+u*u*.34,yy=u*u*46;
       if(who==='bongo')drawMonke('bongo',cx+tw,250+yy,.9*sc,{t,filter:grim,glow:.9+u*.8});
       else if(who==='chip')drawMonke('chip',cx+tw,250+yy,.85*sc,{t,filter:grim,glow:.9+u*.8});
@@ -1462,6 +1464,8 @@ if(SMOKE)addEventListener('DOMContentLoaded',()=>{
   G.mk.bongo.loc=3;advance('bongo');ok(G.mk.bongo.loc===4&&G.ev.includes('chest|-0.85'),'Bongo at the west door beats his chest (panned left)');
   act('solo','dl');for(let i=0;i<20;i++)step(.1);ok(G.mk.bongo.loc===MK.bongo.back&&G.ev.some(e=>e.startsWith('door_bang')),'a shut door sends Bongo back');ok(G.stats.held===1,'held door counted');
   act('solo','dl');G.mk.bongo.loc=3;G.ev.length=0;advance('bongo');for(let i=0;i<80&&G.ph==='play';i++)step(.1);ok(G.ph==='dead'&&G.who==='bongo','an open door when his time runs out = jump scare');
+  G=newNight(1,{bongo:20,chip:0,mimi:0,clappy:0,howla:0},{solo:CTL_ALL.slice()},null);G.wait=0;G.mk.bongo.loc=3;advance('bongo');G.mk.bongo.dw=.25;act('solo','dl');for(let i=0;i<10;i++)step(.1);ok(G.ph==='play'&&G.mk.bongo.loc===MK.bongo.back,'a door shut a moment before he attacks still saves you');
+  G.cl.loose=1;G.cl.side='E';G.cl.at=0;G.cl.dw=.15;G.lv.clappy=5;act('solo','dr');for(let i=0;i<5;i++)step(.1);ok(G.ph==='play'&&!G.cl.loose,'same for Clappy');
   RS=9;G=newNight(1,{bongo:0,chip:20,mimi:0,clappy:0,howla:0},{solo:CTL_ALL.slice()},null);G.wait=0;G.mk.chip.loc=2;act('solo','cam',CAMI.ehall);
   for(let i=0;i<300;i++)step(.1);ok(G.mk.chip.loc===2,'watching Chip on camera freezes him');
   act('solo','cam',-1);for(let i=0;i<60;i++)step(.1);ok(G.mk.chip.loc>2,'look away and Chip moves');
