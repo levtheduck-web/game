@@ -75,7 +75,7 @@
   #speed button.on{background:var(--accent);color:#1a0c04;}
 
   /* ---------- build bar ---------- */
-  #bar{position:absolute;left:0;right:0;bottom:0;height:var(--barH);display:flex;justify-content:center;align-items:stretch;gap:0;
+  #bar{position:absolute;left:0;right:0;bottom:0;height:var(--barH);display:flex;justify-content:safe center;overflow-x:auto;scrollbar-width:none;align-items:stretch;gap:0;
     padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:linear-gradient(0deg,#120c09f5,#1a120ef0);border-top:1px solid var(--line2);
     box-shadow:0 -6px 18px #0007;z-index:20;}
   #bar::before{content:'';position:absolute;left:0;right:0;top:-1px;height:1px;background:linear-gradient(90deg,transparent,#ff6a2a55 20%,#ff6a2a55 80%,transparent);}
@@ -215,7 +215,7 @@
   #smokeout{position:fixed;left:0;bottom:0;max-height:60%;overflow:auto;z-index:999;background:#fff;color:#000;font:11px/1.3 monospace;padding:6px;display:none;margin:0;}
 
   /* ---------- small screens (phones in landscape, small laptops) ---------- */
-  @media (max-height:520px), (max-width:1180px){
+  @media (max-height:520px), (max-width:1260px){
     :root{--hudH:40px; --barH:74px;}
     #hud{background:none;border:0;box-shadow:none;padding:0;pointer-events:none;height:auto;}
     #hud::after{display:none;}
@@ -268,6 +268,11 @@
     .tab,.tl{width:44px;font-size:10px;letter-spacing:.5px;}
     .card{width:60px;}
     .grp{padding:0 4px;gap:3px;}
+  }
+  @media (max-width:700px){
+    .card{width:54px;} .card .nm{font-size:9.5px;letter-spacing:0;}
+    .tab,.tl{width:41px;font-size:9.5px;}
+    .grp{padding:0 3px;}
   }
 
 </style>
@@ -825,7 +830,7 @@ function meteorImpact(r,c){
   for(const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]){ const g=grid[r+dr]&&grid[r+dr][c+dc];
     if(g&&g.b&&!g.b.broken&&!M[g.b.type].fixed&&Math.random()<CFG.METEOR_SPLASH){ g.b.broken=true; hit.push(g.b); } }
   impactFX(r,c); sfx('boom');
-  toast('<b>Impact.</b> '+(hit.length?hit.map(h=>M[h.type].name).join(', ')+(hit.length>1?' were':' was')+' hit.':'The Command Hub held.'),'bad','METEOR');
+  toast('<b>Impact.</b> '+(hit.length?hit.map(h=>M[h.type].name).join(', ')+(hit.length>1?' were':' was')+' hit.':'It hit open ground.'),'bad','METEOR');
 }
 function checkObjectives(){
   for(const o of OBJ){
@@ -845,6 +850,7 @@ function canPlace(r,c,type){
   if(d.tech&&!tech(d.tech)) return [false,'locked'];
   if(g.terrain==='rock'||g.terrain==='crater') return [false,'blocked'];
   if(g.b) return [false,'occupied'];
+  if(rocket&&rocket.tr===r&&rocket.tc===c) return [false,'ship landing'];
   const cost=costOf(type);
   if(S.credits<cost) return [false,'need '+cost+' ₡'];
   let adj=false;
@@ -1280,7 +1286,8 @@ const BEACONS={CMD:[.56,-.26,'255,70,50',1.6], COMMS:[.46,-.34,'255,60,40',1.2],
 /* ---------- sprite cache ---------- */
 let SPR={}, sprPx=0;
 function spriteFor(type,broken,b){
-  const px=Math.max(8,Math.round(tile*DPR));
+  // rendered in coarse size steps so zooming doesn't redraw every model each frame; drawImage scales the rest
+  const px=Math.max(16,Math.ceil(tile*DPR/12)*12);
   if(px!==sprPx){ SPR={}; sprPx=px; }
   const vein=type==='MINE'&&b&&grid[b.r]&&grid[b.r][b.c].terrain==='mineral';
   const key=type+(broken?'!':'')+(vein?'v':'');
@@ -1588,7 +1595,8 @@ function stepWalkers(dt){
     const [dr,dc]=opts[Math.floor(Math.random()*opts.length)]; w.tr=w.r+dr; w.tc=w.c+dc; w.p=0;
   }
 }
-function free(r,c){ return r>=0&&c>=0&&r<CFG.ROWS&&c<CFG.COLS&&!grid[r][c].b&&grid[r][c].terrain!=='rock'&&grid[r][c].terrain!=='crater'; }
+function shipOn(r,c){ return !!(rocket&&rocket.tr===r&&rocket.tc===c); }
+function free(r,c){ return r>=0&&c>=0&&r<CFG.ROWS&&c<CFG.COLS&&!grid[r][c].b&&grid[r][c].terrain!=='rock'&&grid[r][c].terrain!=='crater'&&!shipOn(r,c); }
 function edgeSpots(){ const out=[]; for(const b of allB()) for(const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]) if(free(b.r+dr,b.c+dc)) out.push([b.r+dr,b.c+dc]); return out; }
 function bfs(sr,sc,gr,gc){
   const key=(r,c)=>r*CFG.COLS+c, prev=new Int32Array(CFG.ROWS*CFG.COLS).fill(-2); const q=[key(sr,sc)]; prev[q[0]]=-1;
@@ -1619,9 +1627,11 @@ function stepRovers(dt){
 /* ---------- the ship from Earth ---------- */
 function launchRocket(n){
   // set down on open ground beside the Command Hub so the arrival is on screen
-  let lp=landingPad(), best=1e9; const hub=allB().find(b=>b.type==='CMD')||{r:CFG.ROWS/2,c:CFG.COLS/2};
-  for(const [r,c] of edgeSpots()){ const d=Math.hypot(r-hub.r,c-hub.c)+(r>hub.r?.5:0); if(d<best){ best=d; lp={x:c+.5,y:r+.62}; } }
-  rocket={x:lp.x,y:lp.y,alt:14,phase:'down',t:0,n:n||3,crew:[]}; sfx('rocket',{vol:.8}); }
+  // (that tile is closed to building and rovers until it lifts off again)
+  let lp=landingPad(), best=1e9, tr=-1, tc=-1; const hub=allB().find(b=>b.type==='CMD')||{r:CFG.ROWS/2,c:CFG.COLS/2};
+  rocket=null;
+  for(const [r,c] of edgeSpots()){ const d=Math.hypot(r-hub.r,c-hub.c)+(r>hub.r?.5:0); if(d<best){ best=d; lp={x:c+.5,y:r+.62}; tr=r; tc=c; } }
+  rocket={x:lp.x,y:lp.y,tr,tc,alt:14,phase:'down',t:0,n:n||3,crew:[]}; sfx('rocket',{vol:.8}); }
 function stepRocket(dt){
   const rk=rocket; if(!rk) return;
   rk.t+=dt;
@@ -1822,7 +1832,7 @@ function draw(dt){
   const B=allB();
   // sun shadows
   const shA=drawShadows(B);
-  if(shA>0){ ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha=shA; ctx.drawImage(shCv,0,0); ctx.restore(); }
+  if(shA>0){ ctx.save(); ctx.globalAlpha=shA; ctx.drawImage(shCv,0,0,W,H); ctx.restore(); }
   for(const rv of rovers) drawRover(rv);
   const rgb=lightRGB(), k=nightK(rgb);
   drawCorridors(B,k);
@@ -1921,7 +1931,7 @@ function drawBuildGuides(B){
       ctx.strokeStyle=isB?'rgba(140,230,255,.75)':'rgba(150,235,130,.45)'; ctx.lineWidth=1.2; ctx.strokeRect(x+2.5,y+2.5,tile-5,tile-5);
       if(isB&&tile>=22){ ctx.fillStyle='#e9fbff'; ctx.font='700 '+Math.round(tile*.32)+'px "Barlow Condensed",sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('×2',x+tile/2,y+tile/2); }
     }
-    if(hover){
+    if(hover&&!grid[hover.r][hover.c].b){
       const {r,c}=hover, x=wx(c), y=wy(r), [ok,why]=canPlace(r,c,tool);
       ctx.save(); ctx.globalAlpha=.78; ctx.drawImage(spriteFor(tool,false,{r,c}),x,y-tile*HEAD,tile,tile*(1+HEAD)); ctx.restore();
       ctx.strokeStyle=ok?'#9cf07a':'#ff5a45'; ctx.lineWidth=2; ctx.strokeRect(x+1.5,y+1.5,tile-3,tile-3);
@@ -2114,14 +2124,14 @@ function showInfo(b){
   const fx=$('iFix'); if(fx) fx.onclick=()=>{ if(repair(b)) showInfo(b); };
   const dl=$('iDel'); if(dl) dl.onclick=()=>demolish(b.r,b.c);
   $('iX').onclick=()=>{ selected=null; hideInfo(); };
-  infoEl.dataset.k=b.r+','+b.c+','+b.broken+','+st+','+(S.credits>=repairCost(b));
+  infoEl.dataset.k=b.r+','+b.c+','+b.broken+','+st+','+(S.credits>=repairCost(b))+','+refundOf(b.type);
 }
 function hideInfo(){ infoEl.style.display='none'; infoEl.dataset.k=''; }
 function refreshInfo(){
   if(!selected){ if(infoEl.style.display!=='none') hideInfo(); return; }
   const b=grid[selected.r]&&grid[selected.r][selected.c]&&grid[selected.r][selected.c].b;
   if(!b){ selected=null; hideInfo(); return; }
-  const k=b.r+','+b.c+','+b.broken+','+statusOf(b)[0]+','+(S.credits>=repairCost(b));
+  const k=b.r+','+b.c+','+b.broken+','+statusOf(b)[0]+','+(S.credits>=repairCost(b))+','+refundOf(b.type);
   if(infoEl.dataset.k!==k) showInfo(b);
 }
 
@@ -2222,19 +2232,23 @@ cv.addEventListener('pointerleave',e=>{ if(e.pointerType==='mouse') hover=null; 
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('wheel',e=>{ if(!started) return; e.preventDefault(); zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*(e.deltaMode?0.05:0.0016))); },{passive:false});
 function clickAt(x,y,touch){
-  const cell=(tool&&M[tool])?cellAt(x,y):pickAt(x,y);
+  // building and clearing act on exactly the tile under the pointer (the one that's highlighted)
+  const cell=tool?cellAt(x,y):pickAt(x,y);
   if(touch) hover=cell;
   if(!cell){ selected=null; hideInfo(); return; }
   const b=grid[cell.r][cell.c].b;
   if(tool==='demolish'){ if(b) demolish(cell.r,cell.c); else sfx('error',{vol:.5}); return; }
   if(b&&b.broken){ repair(b); selected={r:cell.r,c:cell.c}; showInfo(b); return; }
-  if(tool&&M[tool]){ if(b){ selected={r:cell.r,c:cell.c}; showInfo(b); return; } place(cell.r,cell.c,tool); return; }
+  if(tool&&M[tool]){ if(b){ selected={r:cell.r,c:cell.c}; showInfo(b); return; } if(place(cell.r,cell.c,tool)&&touch) hover=null; return; }
   if(b){ selected={r:cell.r,c:cell.c}; showInfo(b); sfx('ui',{vol:.5}); } else { selected=null; hideInfo(); }
 }
 const keys=new Set();
 window.addEventListener('keydown',e=>{
-  if(!started) return;
+  if(!started){ if(e.key==='Escape') closeModals(); return; }
   audioInit();
+  // a colony report is up: Escape (or Enter) answers it, nothing else runs underneath
+  const report=$('mWin').classList.contains('open')?'winGo':$('mLost').classList.contains('open')?'lostGo':null;
+  if(report){ if(e.key==='Escape'||e.key==='Enter'){ e.preventDefault(); $(report).click(); } return; }
   if(e.key==='Escape'){ selectTool('cursor'); closeModals(); selected=null; hideInfo(); }
   else if(e.key===' '){ e.preventDefault(); setSpeed(speed===0?(lastSpeed||1):0); }
   else if(e.key==='1') setSpeed(1); else if(e.key==='2') setSpeed(2); else if(e.key==='3') setSpeed(4);
@@ -2365,17 +2379,21 @@ function restoreSnapshot(d){
   return true;
 }
 if(window.GBSave) GBSave.register({ save:()=>started?snapshot():null, load:restoreSnapshot, autosave:30 });
+// leaving or hiding the page writes the local save straight away
+window.addEventListener('pagehide',()=>{ if(started) save(); });
+document.addEventListener('visibilitychange',()=>{ if(document.hidden&&started) save(); });
 
 let last=0, saveT=0, hudT=1, perfN=0, perfT=0;
 function frame(ts){
   animT=ts*0.001;
   let dt=(ts-last)/1000; last=ts; if(dt>0.1) dt=0.1; if(dt<0) dt=0;
-  // a device that can't keep up at retina resolution drops to 1x pixels (once)
-  if(started&&dprCap>1&&!document.hidden){ perfN++; perfT+=dt; if(perfT>=3){ if(perfT/perfN>0.03&&DPR>1){ dprCap=1; SPR={}; resize(); } perfN=0; perfT=0; } }
   if(started&&S){
     if(!paused){ const sdt=dt*speed; update(sdt); stepWalkers(sdt); stepRovers(sdt); if(rocket) stepRocket(sdt); saveT+=dt; if(saveT>8){ saveT=0; save(); } }
     panKeys(dt); stepParts(dt); draw(dt);
     hudT+=dt; if(hudT>0.15){ hudT=0; updateHUD(); refreshAfford(); refreshInfo(); markNewTabs(); }
+    // a device that can't hold even ~22 fps at retina pixels drops to 1x (once). Canvas raster
+    // happens off the JS thread, so this watches frame spacing; a steady 30 fps screen (33 ms) is left alone
+    if(dprCap>1&&DPR>1&&!document.hidden&&dt<0.1){ perfN++; perfT+=dt; if(perfT>=3){ if(perfT/perfN>0.045){ dprCap=1; SPR={}; resize(); } perfN=0; perfT=0; } }
   } else drawTitle(dt);
   requestAnimationFrame(frame);
 }
@@ -2439,8 +2457,11 @@ async function runSmoke(){
   // ---- boot + title ----
   await tryOk('title screen shows start + how-to buttons, no help wall',()=>({ok:!!$('startBtn')&&!!$('helpBtn')&&!$('title').classList.contains('gone')&&$('title').innerText.length<120, info:$('title').innerText.replace(/\s+/g,' ')}));
   await tryOk('glitchbox menu script tag present',()=>!!document.querySelector('script[src="glitchbox-menu.js"]'));
-  const strings=[...Object.values(M).flatMap(d=>[d.name,d.desc,d.short]),...TECHS.flatMap(t=>[t.name,t.desc]),...OBJ.map(o=>o.text),document.body.innerText];
-  await tryOk('no em dashes or "AI" in player text',()=>({ok:!strings.some(s=>/—/.test(s)||/\bAI\b/.test(s)), info:strings.find(s=>/—/.test(s))}));
+  // every sheet (even hidden ones), the data tables, and the game's own source (toasts live there)
+  const src=[...document.scripts].map(s=>s.textContent).join('\n');
+  const strings=[...Object.values(M).flatMap(d=>[d.name,d.desc,d.short]),...TECHS.flatMap(t=>[t.name,t.desc]),...OBJ.map(o=>o.text),$('game').textContent,src];
+  const dash=new RegExp(String.fromCharCode(0x2014));
+  await tryOk('no em dashes or "AI" anywhere in player text or the source',()=>({ok:!strings.some(s=>dash.test(s))&&!strings.slice(0,-1).some(s=>/\bAI\b/.test(s)), info:(strings.find(s=>dash.test(s))||'').slice(0,40)}));
   await tryOk('how-to-play opens above the title screen',()=>{ $('helpBtn').click(); const r=$('mHelp').querySelector('.sheet').getBoundingClientRect(); const top=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); const ok2=$('mHelp').contains(top); closeModals(); return {ok:ok2, info:top&&top.tagName}; });
   startGame(true);
   await wait(250);
@@ -2515,9 +2536,18 @@ async function runSmoke(){
     focusColony(); const b=grid[cr-1][cc].b; b.broken=true; S.credits=0; selected=null; hideInfo(); selectTool('cursor');
     clickAt(wx(cc+.5),wy(cr-1+.6),false); const vis=infoEl.style.display==='block', fix=!!$('iFix');
     S.credits=500; b.broken=false; selected=null; hideInfo(); return {ok:vis&&fix, info:vis+'/'+fix}; });
+  await tryOk('clearing acts on the tile under the pointer, never the tall module below it',()=>{
+    focusColony(); grid[cr-2][cc].b=null; selectTool('demolish'); const n0=allB().length;
+    clickAt(wx(cc+.5),wy(cr-2+.92),false); const kept=!!grid[cr-1][cc].b&&allB().length===n0; selectTool('cursor'); return {ok:kept, info:n0+'->'+allB().length}; });
+  await tryOk('the landing ship\'s tile is closed to building until it leaves',()=>{
+    S.credits=999; launchRocket(2); const why=canPlace(rocket.tr,rocket.tc,'SOLAR')[1], rv=free(rocket.tr,rocket.tc); rocket=null; return {ok:why==='ship landing'&&!rv, info:why}; });
+  await tryOk('Escape answers a colony report instead of leaving the game frozen',()=>{
+    showLost(); const k=key=>window.dispatchEvent(new KeyboardEvent('keydown',{key})); k('3'); const sp=speed; k('Escape');
+    return {ok:sp===0&&!$('mLost').classList.contains('open')&&speed===1, info:sp+'->'+speed}; });
   await tryOk('space pauses, 1/2/3 set speed',()=>{ const k=key=>window.dispatchEvent(new KeyboardEvent('keydown',{key})); k('3'); const a=speed; k(' '); const b=paused; k(' '); const c=speed; k('1'); return {ok:a===4&&b&&c===4&&speed===1, info:[a,b,c,speed].join(',')}; });
   // ---- layout ----
-  await tryOk('HUD fits and clears the GLITCHBOX corner buttons',()=>{
+  await tryOk('HUD fits and clears the GLITCHBOX corner buttons (late-game numbers)',()=>{
+    const keep=[S.credits,S.terra,S.batt]; S.credits=88888; S.terra=55; S.batt=1e4; S.rates.power=-123; S.rates.credits=99.9; updateHUD(); S.credits=keep[0]; S.terra=keep[1]; S.batt=keep[2];
     const hud=$('hud'), g=$('gauges'), first=g.querySelector('.res'); const r=first.getBoundingClientRect();
     const phone=getComputedStyle(g).position==='absolute';
     const okW=phone?($('ctrls').getBoundingClientRect().left>190):(hud.scrollWidth<=hud.clientWidth+1&&r.left>=86);
