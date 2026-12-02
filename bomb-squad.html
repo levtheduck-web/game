@@ -190,7 +190,7 @@ const WIRE_RULES={
      ['Otherwise, if there are more red wires than blue wires, cut the second wire.',ws=>count(ws,'red')>count(ws,'blue'),()=>1],
      ['Otherwise, if the bomb has two or more batteries, cut the last wire.',(ws,B)=>B.bats>=2,ws=>ws.length-1],
      ['Otherwise, cut the third wire.',()=>true,()=>2]],
-  5:[['If the last wire is yellow and the last digit of the serial number is even, cut the fourth wire.',(ws,B)=>ws[4].c==='yellow'&&lastDigit(B)%2===0,()=>3],
+  5:[['If the last wire is yellow and the last digit of the serial number is even (0 is even), cut the fourth wire.',(ws,B)=>ws[4].c==='yellow'&&lastDigit(B)%2===0,()=>3],
      ['Otherwise, if there are no white wires, cut the first wire.',ws=>!count(ws,'white'),()=>0],
      ['Otherwise, if there are exactly two red wires, cut the last red wire.',ws=>count(ws,'red')===2,ws=>lastOf(ws,'red')],
      ['Otherwise, cut the second wire.',()=>true,()=>1]],
@@ -214,7 +214,7 @@ const BTN_RULES=[
 const STRIP={blue:'4',white:'1',yellow:'5',red:'2',green:'2'};
 function btnAction(m,B){for(const[,t,a]of BTN_RULES)if(t(m,B))return a;return'hold'}
 
-const GLYPHS=['Ϙ','Ѧ','ƛ','Ϟ','Ѭ','ϗ','Ͼ','Ӭ','Ҩ','Ψ','¿','©','Ѯ','Ҋ','Ω','Ѣ','ƀ','Ж','¶','Ӆ','ϡ','Ҿ','æ','Ѫ','ʘ','Ϫ','ψ','Ͽ'];
+const GLYPHS=['Ϙ','Ѧ','ƛ','Ϟ','Ѭ','ϗ','Ͼ','Ӭ','Ҩ','Ψ','¿','©','Ѯ','Ҋ','Ω','Ѣ','ƀ','Ж','¶','Ӆ','ϡ','Ҿ','æ','Ѫ','ʘ','Ѽ','Ȣ','Ͽ'];
 const KEY_COLS=(()=>{const r=rngOf(424242);return Array.from({length:6},()=>shuffle(r,GLYPHS).slice(0,7))})();
 
 const SIMON=['red','blue','green','yellow'];
@@ -304,8 +304,8 @@ function buttonUp(m){
 function pressKey(m,k){if(m.solved||m.pressed[k]||B.res)return;if(m.order[m.next]===k){m.pressed[k]=true;m.next++;sfx('click');if(m.next===4)solve(m)}else{m.bad=k;m.badT=.4;strike()}}
 function pressSimon(m,c){
   if(m.solved||B.res)return;m.lit=c;m.litT=.3;sfx('simon:'+c);
-  if(simonWant(m,B)===c){m.input++;if(m.input>=m.stage){m.stage++;m.input=0;m.t0=TIME+.8;if(m.stage>m.seq.length)solve(m)}}
-  else{m.input=0;strike()}
+  if(simonWant(m,B)===c){m.input++;m.t0=TIME+3;if(m.input>=m.stage){m.stage++;m.input=0;m.t0=TIME+1;if(m.stage>m.seq.length)solve(m)}}
+  else{m.input=0;m.t0=TIME+1.5;strike()}
 }
 function morseNudge(m,d){if(m.solved||B.res)return;m.f=clamp(m.f+d,0,FREQS.length-1);sfx('click')}
 function morseTx(m){if(m.solved||B.res)return;sfx('click');if(m.f===m.word)solve(m);else strike()}
@@ -332,21 +332,21 @@ function manualHTML(sections){
     <h3>How to use this manual</h3><p>The defuser can see the bomb but not this book. You can read this book but not the bomb. Ask the defuser exactly what they see, then tell them exactly what to do. Every mistake adds a strike and makes the timer run faster. Too many strikes and it goes off.</p>
     <h3>Reading the outside of the bomb</h3><ul><li><b>Serial number</b> — six characters on a white sticker. Vowels are A, E, I, O, U.</li><li><b>Batteries</b> — count every battery in every holder.</li><li><b>Indicators</b> — small panels with a three-letter label and a light. "Lit" means the light is on.</li><li><b>Ports</b> — sockets on the edge (USB, HDMI, RJ45, AUX, DC).</li></ul>
     <p>Each module has a small light in its corner. It turns green when that module is disarmed. Disarm every module to defuse the bomb.</p></div>`);
-  if(want('wires'))pages.push(`<div class="page"><h2>On the Subject of Wires</h2><p>A wires module has three to six coloured wires. Cut exactly one. Count wires from the top. Only the original wires count — not ones already cut.</p>
-    ${[3,4,5,6].map(n=>`<h3>${n} wires</h3><ol>${WIRE_RULES[n].map(r=>'<li>'+esc(r[0])+'</li>').join('')}</ol>`).join('')}</div>`);
-  if(want('button'))pages.push(`<div class="page"><h2>On the Subject of The Button</h2><p>A big round button with a colour and a word on it. Follow the first rule that applies.</p><ol>${BTN_RULES.map(r=>'<li>'+esc(r[0])+'</li>').join('')}</ol>
+  if(want('wires'))pages.push(`<div class="page" data-mod="wires"><h2>On the Subject of Wires</h2><p>A wires module has three to six coloured wires. Cut exactly one. Count the wires from the top, and count every wire, even one that's already cut.</p>
+    ${[3,4,5,6].map(n=>`<h3>${n} wires</h3><ol data-wires="${n}">${WIRE_RULES[n].map(r=>'<li>'+esc(r[0])+'</li>').join('')}</ol>`).join('')}</div>`);
+  if(want('button'))pages.push(`<div class="page" data-mod="button"><h2>On the Subject of The Button</h2><p>A big round button with a colour and a word on it. Follow the first rule that applies.</p><ol data-rules>${BTN_RULES.map(r=>'<li>'+esc(r[0])+'</li>').join('')}</ol>
     <h3>Holding the button</h3><p>When you hold the button, a coloured strip lights up beside it. Release when the countdown timer shows the digit below <b>in any position</b>.</p>
-    <table><tr><th>Strip</th><th>Release on a…</th></tr><tr><td>Blue</td><td>4</td></tr><tr><td>White</td><td>1</td></tr><tr><td>Yellow</td><td>5</td></tr><tr><td>Any other colour</td><td>2</td></tr></table></div>`);
-  if(want('keypad'))pages.push(`<div class="page"><h2>On the Subject of Symbols</h2><p>Four keys, each with a strange symbol. Exactly one column below contains all four. Press the keys in the order they appear in that column, top to bottom.</p>
+    <table data-strip><tr><th>Strip</th><th>Release on a…</th></tr><tr><td>Blue</td><td>4</td></tr><tr><td>White</td><td>1</td></tr><tr><td>Yellow</td><td>5</td></tr><tr><td>Any other colour</td><td>2</td></tr></table></div>`);
+  if(want('keypad'))pages.push(`<div class="page" data-mod="keypad"><h2>On the Subject of Symbols</h2><p>Four keys, each with a strange symbol. Exactly one column below contains all four. Press the keys in the order they appear in that column, top to bottom.</p>
     <div class="cols">${KEY_COLS.map(c=>'<div>'+c.map(g=>'<span>'+g+'</span>').join('')+'</div>').join('')}</div></div>`);
-  if(want('simon'))pages.push(`<div class="page"><h2>On the Subject of Signals</h2><p>Four coloured lenses. One flashes, then a longer sequence each time you get a stage right. For each flash, press the colour from the table below — in the same order. The table depends on the serial number and on how many strikes the bomb has <b>right now</b>.</p>
-    ${[1,0].map(v=>`<h3>Serial number ${v?'contains':'has no'} vowel</h3><table><tr><th>Flash →</th>${SIMON.map(c=>'<th>'+c+'</th>').join('')}</tr>${[0,1,2].map(s=>`<tr><td>${s===2?'2+':s} strike${s===1?'':'s'}</td>${SIMON.map(c=>'<td>'+SIMON_MAP[v][s][c]+'</td>').join('')}</tr>`).join('')}</table>`).join('')}</div>`);
-  if(want('morse'))pages.push(`<div class="page"><h2>On the Subject of Frequencies</h2><p>A light blinks a word in Morse code, over and over (a long pause marks the start). Work out the word, find it below, then tune the dial to its frequency and press TX.</p>
-    <div class="morse">${Object.keys(MORSE).map(k=>'<span><b>'+k.toUpperCase()+'</b> '+MORSE[k].replace(/\./g,'•').replace(/-/g,'—')+'</span>').join('')}</div>
-    <table><tr><th>Word</th><th>MHz</th><th>Word</th><th>MHz</th></tr>${MORSE_WORDS.slice(0,8).map((w,i)=>`<tr><td>${w}</td><td>${FREQS[i]}</td><td>${MORSE_WORDS[i+8]}</td><td>${FREQS[i+8]}</td></tr>`).join('')}</table></div>`);
-  if(want('maze'))pages.push(`<div class="page"><h2>On the Subject of Mazes</h2><p>A 6×6 grid with two green circles, a white square (you) and a red triangle (the goal). The circles tell you which maze it is. Guide the square to the triangle with the arrow buttons. The walls are invisible to the defuser — bump into one and it's a strike.</p>
+  if(want('simon'))pages.push(`<div class="page" data-mod="simon"><h2>On the Subject of Signals</h2><p>Four coloured lenses. One flashes, then a longer sequence each time you get a stage right. For each flash, press the colour from the table below — in the same order. The table depends on the serial number and on how many strikes the bomb has <b>right now</b>.</p>
+    ${[1,0].map(v=>`<h3>Serial number ${v?'contains':'has no'} vowel</h3><table data-vowel="${v}"><tr><th>Flash →</th>${SIMON.map(c=>'<th>'+c+'</th>').join('')}</tr>${[0,1,2].map(s=>`<tr><td>${s===2?'2+':s} strike${s===1?'':'s'}</td>${SIMON.map(c=>'<td>'+SIMON_MAP[v][s][c]+'</td>').join('')}</tr>`).join('')}</table>`).join('')}</div>`);
+  if(want('morse'))pages.push(`<div class="page" data-mod="morse"><h2>On the Subject of Frequencies</h2><p>A light blinks a word in Morse code, over and over (a long pause marks the start). Work out the word, find it below, then tune the dial to its frequency and press TX.</p>
+    <div class="morse">${Object.keys(MORSE).map(k=>'<span data-code="'+MORSE[k]+'"><b>'+k.toUpperCase()+'</b> '+MORSE[k].replace(/\./g,'•').replace(/-/g,'—')+'</span>').join('')}</div>
+    <table data-freq><tr><th>Word</th><th>MHz</th><th>Word</th><th>MHz</th></tr>${MORSE_WORDS.slice(0,8).map((w,i)=>`<tr><td>${w}</td><td>${FREQS[i]}</td><td>${MORSE_WORDS[i+8]}</td><td>${FREQS[i+8]}</td></tr>`).join('')}</table></div>`);
+  if(want('maze'))pages.push(`<div class="page" data-mod="maze"><h2>On the Subject of Mazes</h2><p>A 6×6 grid with two green circles, a white square (you) and a red triangle (the goal). The circles tell you which maze it is. Guide the square to the triangle with the arrow buttons. The walls are invisible to the defuser — bump into one and it's a strike.</p>
     <div class="mazes">${MAZES.map((m,i)=>svgMaze(i)).join('')}</div></div>`);
-  if(want('password'))pages.push(`<div class="page"><h2>On the Subject of Passwords</h2><p>Five letter windows, each with up and down arrows that cycle through six letters. Exactly one word below can be spelled. Spell it and press SUBMIT.</p>
+  if(want('password'))pages.push(`<div class="page" data-mod="password"><h2>On the Subject of Passwords</h2><p>Five letter windows, each with up and down arrows that cycle through six letters. Exactly one word below can be spelled. Spell it and press SUBMIT.</p>
     <div class="words">${PASSWORDS.map(w=>'<span>'+w+'</span>').join('')}</div></div>`);
   return'<div class="book">'+pages.join('')+'</div>';
 }
@@ -573,7 +573,7 @@ function drawModule(m,x,y){
   T(MOD_NAME[m.type].toUpperCase(),x+8,y+MOD-3.4,4.6,'rgba(255,255,255,.28)',800,'left');
 }
 // Signals: flash the first `stage` colours, pause, repeat
-function simonFlash(m){if(m.solved)return null;const n=m.stage,cyc=n*.75+1.6,t=((TIME-(m.t0||0))%cyc+cyc)%cyc;if(t>n*.75)return null;const k=Math.floor(t/.75);return t-k*.75<.45?m.seq[k]:null}
+function simonFlash(m){if(m.solved||TIME<(m.t0||0))return null;const n=m.stage,cyc=n*.75+1.6,t=((TIME-(m.t0||0))%cyc+cyc)%cyc;if(t>n*.75)return null;const k=Math.floor(t/.75);return t-k*.75<.45?m.seq[k]:null}
 // Morse: dot .3s, dash .9s, gap .3s between marks, .9s between letters, 2.4s before repeating
 function morseTimeline(word){const tl=[];let t=0;for(const ch of word){for(const s of MORSE[ch]){const d=s==='.'?.3:.9;tl.push([t,t+d]);t+=d+.3}t+=.6}return{tl,len:t+2.4}}
 const MT={};
@@ -678,7 +678,7 @@ let HS=null,NAME='',HUE=Math.floor(Math.random()*360);
 try{NAME=localStorage.getItem('bombsquad.name')||''}catch(e){}
 function wsURL(room,role){const b=window.GLITCHBOX_WS&&!/PLACEHOLDER/i.test(window.GLITCHBOX_WS)?window.GLITCHBOX_WS:(location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/ws';return b+'?room='+encodeURIComponent(room)+'&role='+role}
 function netConnect(room,role){
-  netClose();NET.code=room;NET.mode=role;NET.lastHost=Date.now();
+  netClose();NET.code=room;NET.mode=role;NET.lastHost=Date.now();NET.leftAt=0;NET.st=null;
   let ws;try{ws=new WebSocket(wsURL(room,role))}catch(e){mpHome('Couldn\'t reach the game server.');return}
   NET.ws=ws;
   ws.onopen=()=>ws.send(JSON.stringify(role==='host'?{t:'create',code:room,max:MAXP}:{t:'join',code:room}));
@@ -691,8 +691,11 @@ const myName=()=>(NAME||'Agent').slice(0,12);
 function onNet(m){
   if(m.t==='created'){HS={ph:'lobby',players:[],def:MY,diff:'easy',split:false,seed:0,round:0,res:null,seen:{}};hostIn({t:'hi',cid:MY,name:myName(),hue:HUE});return}
   if(m.t==='joined'||m.t==='start'){if(NET.mode==='guest')netSend({t:'hi',cid:MY,name:myName(),hue:HUE});return}
-  if(m.t==='error'){const t=m.msg||'That didn\'t work.';netClose();NET.mode='off';mpHome(t==='No game with that code.'?'No room with that code — check the letters.':t);return}
-  if(m.t==='left')return;
+  if(m.t==='error'){const t=String(m.msg||'That didn\'t work.');netClose();NET.mode='off';mpHome(/no game/i.test(t)?'No room with that code. Check the letters.':/full/i.test(t)?'That room is full (8 players).':t.replace(/\s*[—–]\s*/g,', '));return}
+  // somebody's connection closed: the host asks everyone to answer at once, guests check the host is still pushing
+  if(m.t==='left'){if(NET.mode==='host'&&HS){HS.rollAt=Date.now();netSend({t:'roll'})}else if(NET.mode==='guest')NET.leftAt=Date.now();return}
+  if(m.t==='end'){if(NET.mode==='guest')mpLost('The host closed the room.');return}
+  if(m.t==='roll'){if(NET.mode==='guest')netSend({t:'hb',cid:MY});return}
   if(m.t==='chat'){addChat(m);return}
   if(m.t==='bs'){onBombState(m);if(NET.mode==='host')hostBomb(m);return}
   if(NET.mode==='host'){hostIn(m);return}
@@ -705,6 +708,7 @@ function hostIn(m){
   if(!HS)return;if(m.cid)HS.seen[m.cid]=Date.now();
   if(m.t==='hi'){const p=HP(m.cid);if(p){p.name=String(m.name||p.name).slice(0,12);p.hue=+m.hue||0}else{if(HS.players.length>=MAXP){netSend({t:'full',to:m.cid});return}HS.players.push({cid:m.cid,name:String(m.name||'Agent').slice(0,12),hue:+m.hue||0})}hostPush()}
   else if(m.t==='bye')hostDrop(m.cid);
+  else if(m.t==='claim'&&HS.ph==='lobby'&&HP(m.cid)){HS.def=m.cid;hostPush()}
 }
 function hostDrop(cid){if(cid===MY)return;HS.players=HS.players.filter(p=>p.cid!==cid);if(HS.def===cid){HS.def=MY;if(HS.ph==='play'){HS.ph='over';HS.res='left'}}hostPush()}
 function hostBomb(m){if(!HS||HS.ph!=='play'||m.round!==HS.round)return;if(m.res&&!HS.res){HS.res=m.res;HS.ph='over';hostPush()}}
@@ -713,8 +717,10 @@ function hostStart(){
   if(!HP(HS.def))HS.def=MY;
   HS.seed=1+Math.floor(Math.random()*1e9);HS.round++;HS.ph='play';HS.res=null;hostPush();return true;
 }
-function hostNext(){const i=HS.players.findIndex(p=>p.cid===HS.def);HS.def=HS.players[(i+1)%HS.players.length].cid;return hostStart()}
-function hostTick(){if(NET.mode!=='host'||!HS)return;const now=Date.now();for(const p of HS.players.slice())if(p.cid!==MY&&now-(HS.seen[p.cid]||now)>GONE)hostDrop(p.cid);if(now-(HS.lastPush||0)>1500)hostPush()}
+function hostNext(){if(HS.players.length<2)return false;const i=HS.players.findIndex(p=>p.cid===HS.def);HS.def=HS.players[(i+1)%HS.players.length].cid;return hostStart()}
+function hostTick(){if(NET.mode!=='host'||!HS)return;const now=Date.now();for(const p of HS.players.slice())if(p.cid!==MY&&now-(HS.seen[p.cid]||now)>GONE)hostDrop(p.cid);
+  if(HS.rollAt&&now-HS.rollAt>3000){const t=HS.rollAt;HS.rollAt=0;for(const p of HS.players.slice())if(p.cid!==MY&&(HS.seen[p.cid]||0)<t)hostDrop(p.cid)}
+  if(HS&&now-(HS.lastPush||0)>1500)hostPush()}
 function hostPush(){HS.lastPush=Date.now();const st={t:'st',ph:HS.ph,h:MY,def:HS.def,diff:HS.diff,split:HS.split,seed:HS.seed,round:HS.round,res:HS.res,pl:HS.players.map(p=>[p.cid,p.name,p.hue])};netSend(st);clientState(st)}
 const PL=a=>({cid:a[0],name:a[1],hue:a[2]});
 function clientState(m){
@@ -788,7 +794,7 @@ function renderLobby(){
     <button class="big alt" id="mpLeave">🚪 Leave</button>`;
   $('mpOv').classList.add('on');
 }
-function mpLeave(){if(NET.mode==='guest')netSend({t:'bye',cid:MY});goTitle()}
+function mpLeave(){if(NET.mode==='guest')netSend({t:'bye',cid:MY});else if(NET.mode==='host')netSend({t:'end'});goTitle()}
 function mpLost(t){netClose();NET.mode='off';NET.st=null;HS=null;B=null;mpHome(t)}
 document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;ac();
@@ -807,16 +813,18 @@ document.addEventListener('click',e=>{
   if(t.id==='tBomb'||t.id==='tMan'){$('main').classList.toggle('mb',t.id==='tMan');$('tBomb').classList.toggle('on',t.id==='tBomb');$('tMan').classList.toggle('on',t.id==='tMan');layout();return}
   if(NET.mode==='host'&&HS){
     if(t.id==='go'){hostStart();return}
-    if(t.id==='nextRound'){hideSheet();hostNext();return}
+    if(t.id==='nextRound'){hideSheet();if(!hostNext()){HS.ph='lobby';HS.res=null;hostPush()}return}
     if(t.id==='toLobby'){hideSheet();HS.ph='lobby';HS.res=null;hostPush();return}
     if(HS.ph==='lobby'){if(t.dataset.def){HS.def=t.dataset.def;hostPush()}else if(t.dataset.diff){HS.diff=t.dataset.diff;hostPush()}else if(t.dataset.split){HS.split=!HS.split;hostPush()}}
   }
 });
 setInterval(()=>{
   hostTick();const now=Date.now();
-  if(NET.mode==='guest'){if(now-NET.lastHb>4000){NET.lastHb=now;netSend({t:'hb',cid:MY})}if(NET.st&&now-NET.lastHost>GONE)mpLost('The host left the game.')}
+  if(NET.mode==='guest'){if(now-NET.lastHb>4000){NET.lastHb=now;netSend({t:'hb',cid:MY})}
+    if(NET.leftAt&&now-NET.leftAt>5000){if(NET.lastHost<NET.leftAt)mpLost('The host left the game.');NET.leftAt=0}
+    if(NET.st&&now-NET.lastHost>GONE)mpLost('The host left the game.')}
 },250);
-addEventListener('pagehide',()=>{if(NET.mode==='guest')netSend({t:'bye',cid:MY})});
+addEventListener('pagehide',()=>{if(NET.mode==='guest')netSend({t:'bye',cid:MY});else if(NET.mode==='host')netSend({t:'end'})});
 
 // ═══════════════════════ HUD + frame ═══════════════════════
 function renderHud(){
@@ -827,15 +835,18 @@ function renderHud(){
   $('sStrikes').textContent='✖ '+strikes+'/'+max;$('sMods').textContent='🧩 '+solved+'/'+total;
 }
 let last=performance.now(),tickAt=0;
+// the bomb clock runs on the wall clock (clk), so a defuser whose tab is in the background doesn't pause it
+function pump(now){const real=Math.max(0,(now-last)/1000);last=now;const dt=Math.min(.05,real);TIME+=dt;step(dt,Math.min(real,900));return dt}
 function frame(now){
-  const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;TIME+=dt;
-  try{step(dt);if(!W)layout();geom();render()}catch(e){console.error(e)}
+  try{pump(now);if(!W)layout();geom();render()}catch(e){console.error(e)}
   requestAnimationFrame(frame);
 }
-function step(dt){
+setInterval(()=>{if(document.hidden)try{pump(performance.now())}catch(e){}},500);
+function step(dt,clk){
+  if(clk==null)clk=dt;
   if(B){
     const running=!B.res&&(mode==='solo'||mode==='play'&&ROLE==='def');
-    if(running){const mult=1+.25*B.strikes;B.left-=dt*mult;
+    if(running){const mult=1+.25*B.strikes;B.left-=clk*mult;
       if(Math.floor(B.left)!==tickAt){tickAt=Math.floor(B.left);sfx('tick')}
       if(B.left<=0){B.left=0;boom()}
       broadcastBomb()}
@@ -852,7 +863,26 @@ function step(dt){
 layout();renderHud();$('bSnd').textContent=SOUND?'🔊':'🔇';
 {const h=new URLSearchParams(HASH.replace(/^#/,''));const room=(h.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
  if(room.length>=3&&room.length<=8){$('titleOv').classList.remove('on');mpHome('');$('mpErr').textContent=h.get('host')?'Making the room…':'Joining…';netConnect(room,h.get('host')?'host':'guest')}}
-if(/debug/.test(location.hash))window.__BS={get B(){return B},get mode(){return mode},get ROLE(){return ROLE},get HS(){return HS},get NET(){return NET},hostStart,hostNext,startSolo,solveBomb,
+// what the defuser can see on module k right now: exactly the fields the renderer draws (the test bots only get this)
+function seen(k){const m=B.mods[k],o={type:m.type,solved:m.solved};
+  if(m.type==='wires')o.wires=m.ws.map(w=>({c:w.c,cut:w.cut}));
+  else if(m.type==='button'){o.color=m.color;o.label=m.label;o.strip=m.down!=null&&TIME-m.down>.6?m.strip:null}
+  else if(m.type==='keypad'){o.keys=m.gl.slice();o.lit=m.pressed.slice()}
+  else if(m.type==='simon')o.lit=simonFlash(m)||(m.litT>0?m.lit:null);
+  else if(m.type==='morse'){o.lamp=morseOn(m);o.display=FREQS[m.f]+' MHz'}
+  else if(m.type==='maze'){o.circles=MAZES[m.mz].markers.map(p=>p.slice());o.you=m.pos.slice();o.goal=m.goal.slice()}
+  else if(m.type==='password')o.letters=m.cols.map((c,i)=>c[m.idx[i]].toUpperCase());
+  return o}
+// where each control is on module k, in page pixels (same numbers the hit test uses)
+function ctlXY(k,name,i){const m=B.mods[k];let p;
+  if(name==='wire')p=[48,wireY(m,i)+m.ws[i].sag];else if(name==='button')p=[40,52];else if(name==='key')p=[KEYS[i][0]+KEYS[i][2]/2,KEYS[i][1]+KEYS[i][3]/2];
+  else if(name==='simon')p=SIMON_POS[i];else if(name==='mprev')p=[16,60];else if(name==='mnext')p=[80,60];else if(name==='tx')p=[48,82];
+  else if(name==='mz'){const[ox,oy]=MAZE_O,S6=MAZE_S*6;p={up:[ox+S6/2,7.5],down:[ox+S6/2,oy+S6+6.5],left:[11,oy+S6/2],right:[ox+S6+10,oy+S6/2]}[i]}
+  else if(name==='pwup')p=[10+i*16+7,22];else if(name==='pwdn')p=[10+i*16+7,62];else if(name==='submit')p=[48,82];
+  const[sx,sy]=slotXY(modSlot(k)),r=cv.getBoundingClientRect();return{x:r.left+OX+(sx+p[0])*U,y:r.top+OY+(sy+p[1])*U}}
+if(/debug/.test(location.hash))window.__BS={get B(){return B},get mode(){return mode},get ROLE(){return ROLE},get HS(){return HS},get NET(){return NET},get TIME(){return TIME},hostStart,hostNext,startSolo,solveBomb,seen,ctlXY,cv,
+  edge:()=>({serial:B.serial,bats:B.bats,inds:B.inds.map(i=>({l:i.l,lit:i.lit})),ports:B.ports.slice()}),timer:()=>({text:timerStr(B),strikes:B.strikes,max:B.maxStrikes,res:B.res}),
+  adv(dt){TIME+=dt;step(dt)},frame:()=>{if(!W)layout();geom();render()},
   scr:(sl,x,y)=>{const[sx,sy]=slotXY(sl);const r=cv.getBoundingClientRect();return{x:r.left+OX+(sx+x)*U,y:r.top+OY+(sy+y)*U}},geom:()=>LAY};
 requestAnimationFrame(frame);
 
