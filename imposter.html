@@ -183,7 +183,8 @@
   .tile:hover:not(:disabled){ transform:translateY(-3px); }
   .tile.sel{ box-shadow:0 0 0 4px var(--red), 0 0 28px rgba(196,38,46,.55); }
   .tile.sel::after{ content:'SUSPECT'; position:absolute; left:50%; top:30%; transform:translate(-50%,-50%) rotate(-14deg); font-family:var(--stencil); font-size:24px;
-    color:var(--red); border:3px solid var(--red); padding:2px 8px 0; background:rgba(244,236,218,.82); letter-spacing:2px; animation:slam .25s cubic-bezier(.2,1.6,.4,1); }
+    color:var(--red); border:3px solid var(--red); padding:2px 8px 0; background:rgba(244,236,218,.82); letter-spacing:2px; }
+  .tile.sel.slam::after{ animation:slam .25s cubic-bezier(.2,1.6,.4,1); }
   .tile.sel .tav{ transform:scale(1.06); }
   @keyframes slam{ from{ transform:translate(-50%,-50%) rotate(-14deg) scale(2.2); opacity:0; } }
   .tile:disabled{ cursor:default; }
@@ -1092,6 +1093,8 @@ function nameOf(cid){ const p = P(cid); return p ? p.name : '?'; }
 function colOf(cid){ const p = P(cid); return p ? COLORS[p.ci] : '#888'; }
 function chip(cid){ return '<span class="who" style="--c:' + colOf(cid) + '">' + avOf(cid) + ' ' + esc(nameOf(cid)) + '</span>'; }
 function tileIn(p){ return '<span class="tav">' + (AVATARS[p.av] || '') + '</span><span class="plac">' + esc(p.name) + '</span>' + (p.away ? '<span class="zz">💤</span>' : ''); }
+// The SUSPECT stamp only slams down when you pick, not every time the line-up redraws.
+const slam = () => UI.slamAt && performance.now() - UI.slamAt < 300 ? ' slam' : '';
 // The line-up packs in tighter once there are lots of suspects.
 const tilesOpen = n => '<div class="tiles' + (n > 6 ? ' many' : '') + '">';
 function myRole(){ return MODE === 'local' ? null : ROLE && ROLE.r === G.round && ROLE.gid === G.gid ? ROLE : null; }
@@ -1232,7 +1235,7 @@ function stVote(){
     }
     const sel = UI.sel;
     return '<h3>Who got the most fingers?</h3>' + tilesOpen(inRound().length) + inRound().map(p =>
-      '<button class="tile' + (sel === p.cid ? ' sel' : '') + '" style="--c:' + COLORS[p.ci] + '" data-act="pick" data-v="' + esc(p.cid) + '">' + tileIn(p) + '</button>').join('') + '</div>' +
+      '<button class="tile' + (sel === p.cid ? ' sel' + slam() : '') + '" style="--c:' + COLORS[p.ci] + '" data-act="pick" data-v="' + esc(p.cid) + '">' + tileIn(p) + '</button>').join('') + '</div>' +
       (sel ? '<button class="btn pri" data-act="accuse">Accuse ' + esc(nameOf(sel)) + '!</button>' : '') +
       '<button class="btn small" data-act="notie">It’s a tie, we can’t decide</button>';
   }
@@ -1247,7 +1250,7 @@ function stVote(){
   const asleep = inRound().filter(p => p.away && canVote(p.cid)).length;
   return [title +
     (iCan ? '<div class="sub">Tap your suspect. You can change your mind until everyone’s voted.</div>' : '<div class="sub">You’re in the tie, so sit this vote out.</div>') +
-    tilesOpen(cands.length) + cands.map(p => '<button class="tile' + (mine === p.cid ? ' sel' : '') + '" style="--c:' + COLORS[p.ci] + '" data-act="vote" data-v="' + esc(p.cid) + '"' + (iCan ? '' : ' disabled') + '>' + tileIn(p) +
+    tilesOpen(cands.length) + cands.map(p => '<button class="tile' + (mine === p.cid ? ' sel' + slam() : '') + '" style="--c:' + COLORS[p.ci] + '" data-act="vote" data-v="' + esc(p.cid) + '"' + (iCan ? '' : ' disabled') + '>' + tileIn(p) +
       (G.voted.includes(p.cid) ? '<span class="vt">✓ voted</span>' : '') + '</button>').join('') + '</div>' +
     '<div class="waitnote">' + (done >= voters.length ? (unvoted && asleep ? 'Waiting for the sleeping phones to wake up…' : 'All votes are in…') : done + '/' + voters.length + ' voted · waiting for ' + waiting.join(', ')) + '</div>',
     peekHTML(),
@@ -1400,10 +1403,10 @@ document.addEventListener('click', e => {
     case 'forgot-show': UI.forgotShow = 1; flipAnim('open'); Sound.play('flip'); break;
     case 'forgot-cancel': UI.forgot = 0; UI.forgotShow = 0; break;
     case 'tovote': if(isHostSide() && G.phase === 'clue') startVote(); return;
-    case 'vote': if(G.phase === 'vote'){ UI.vote = v; act('v', { v }); Sound.play('stamp', .6); } break;
+    case 'vote': if(G.phase === 'vote'){ UI.vote = v; UI.slamAt = performance.now(); act('v', { v }); Sound.play('stamp', .6); } break;
     case 'force': if(MODE === 'host' && G.phase === 'vote' && !HS.tallyAt){ HS.tallyAt = now() + 400; pushState(); } return;
     case 'count': localCountdown(); return;
-    case 'pick': UI.sel = v; Sound.play('stamp', .6); break;
+    case 'pick': UI.sel = v; UI.slamAt = performance.now(); Sound.play('stamp', .6); break;
     case 'accuse': if(MODE === 'local' && UI.sel) accuse(UI.sel); return;
     case 'notie': if(MODE === 'local') accuse('', 'tie'); return;
     case 'gate': UI.gate = 1; break;
