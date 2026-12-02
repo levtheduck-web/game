@@ -1426,6 +1426,39 @@ if(HASH==='#smoke')addEventListener('DOMContentLoaded',()=>{
     // 8. drawing
     for(const type of Object.keys(HEISTS)){newWorld(21,type,'hard',[{cid:'me',name:'Me',hue:0,role:'lookout'}]);ME='me';mode='play';G.alarm=30;G.smokes.push({x:20,y:15,t:5});render()}ok(true,'every heist draws (alarm, smoke, lookout x-ray)');
     ok(!!document.querySelector('script[src="glitchbox-menu.js"]'),'quit button script present');
+    // 9. the overhaul: fairness fixes
+    newWorld(31,'bank','normal',[{cid:'l',name:'L',hue:0,role:'locksmith'}]);{const cd=M.doors.find(d=>d.lock==='card');if(cd){const L=G.players.l;L.x=cd.x+.5;L.y=cd.y+1.5;if(M.T[M.at(cd.x,cd.y+1)]!==1){L.y=cd.y-.5;if(M.T[M.at(cd.x,cd.y-1)]!==1){L.x=cd.x+1.5;L.y=cd.y+.5;if(M.T[M.at(cd.x+1,cd.y)]!==1)L.x=cd.x-.5}}
+      const f=interactions(L).find(o=>o.a==='force');ok(f&&f.loud&&f.t>=5,'no hacker? keycard doors can be forced, slowly and loudly');ok(doAction(L,{a:'force',id:cd.id})&&G.doors[cd.id].lock==='none','forcing opens it')}else ok(true,'(no keycard door)')}
+    {let behind=0,n2=0;for(const type of Object.keys(HEISTS))for(let s2=1;s2<=25;s2++){newWorld(s2*977+3,type,'normal',[{cid:'a',name:'A',hue:0,role:'all'}]);n2++;const v=M.van,R2=new Uint8Array(MW*MH),q=[[Math.floor(M.spawn[0]),Math.floor(M.spawn[1])]];R2[M.at(q[0][0],q[0][1])]=1;
+      while(q.length){const[x,y]=q.pop();for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=MW||ny>=MH)continue;const i=M.at(nx,ny);if(R2[i]||M.T[i]===2||M.SOLID[i])continue;R2[i]=1;q.push([nx,ny])}}
+      if(R2[M.at(Math.floor(v.x+v.w/2),Math.floor(v.y+v.h/2))]&&R2[M.at(M.front.x,M.front.y)])behind++}ok(behind===n2,'the van and the front door are always reachable from the spawn ('+behind+'/'+n2+')')}
+    // a tackle takes a moment: a runner who keeps going tears free
+    newWorld(32,'bank','easy',[{cid:'a',name:'A',hue:0,role:'all'}]);{const P2=G.players.a,g=G.guards[0];G.guards.slice(1).forEach(x=>x.st='ko');G.civs.forEach(c=>c.st='tied');G.alarm=60;g.st='alert';g.x=P2.x-.4;g.y=P2.y;g.d=0;simStep(.1);ok(!P2.down&&g.grab>0,'an alert guard in reach starts grabbing, not an instant cuff');
+      for(let i=0;i<8;i++)simStep(.1);ok(P2.down,'stand still in his grip and you get cuffed')}
+    newWorld(33,'bank','easy',[{cid:'a',name:'A',hue:0,role:'all'}]);{G.guards.forEach(x=>x.st='ko');const c=G.civs[0];if(c){const P2=G.players.a;P2.x=c.x+Math.cos(c.d)*2;P2.y=c.y+Math.sin(c.d)*2;if(los(c.x,c.y,P2.x,P2.y)&&!isSolidAt(P2.x,P2.y)){simStep(.1);ok(c.st==='idle','a civilian needs a beat to notice you');for(let i=0;i<6;i++)simStep(.1);ok(c.st==='panic','then they reach for the phone')}else ok(true,'(civ spot blocked)')}else ok(true,'(no civilian)')}
+    // alarm: guards hunt the last sighting, then run their routes instead of freezing
+    newWorld(34,'bank','normal',[{cid:'a',name:'A',hue:0,role:'all'}]);{const P2=G.players.a;P2.x=M.van.x+1;P2.y=M.van.y+1;startAlarm('test',20,15);const pos0=G.guards.map(g=>[g.x,g.y]);for(let i=0;i<60;i++)simStep(.1);
+      ok(G.guards.every((g,i)=>dist(g.x,g.y,pos0[i][0],pos0[i][1])>.5),'after the alarm every guard is on the move')}
+    // the van: secured loot is listed on the payout
+    newWorld(35,'jewel','easy',[{cid:'a',name:'A',hue:0,role:'all'},{cid:'b',name:'B',hue:0,role:'all'}]);{G.guards.forEach(x=>x.st='ko');G.civs.forEach(c=>c.st='tied');G.entered=true;const A2=G.players.a,B2=G.players.b;A2.carry=[{kind:'jewels',v:6000},{kind:'cash',v:4000}];for(const p of[A2,B2]){p.x=M.van.x+1;p.y=M.van.y+1}for(let i=0;i<40;i++)simStep(.1);
+      ok(G.res&&G.res.haul.jewels[0]===1&&G.res.haul.cash[1]===4000&&G.res.crew===2,'the payout lists what made the van and splits it by crew')}
+    newWorld(36,'bank','easy',[{cid:'a',name:'A',hue:0,role:'all'}]);G.alarm=.05;simStep(.1);ok(G.res&&G.res.stars===0,'an empty van earns no stars');
+    // online: leavers, late joiners, events in snapshots
+    NET.mode='host';NETROLE='host';onNet({t:'created'});hostIn({t:'hi',cid:'g1',name:'Bo',hue:3});hostStart();G.players.g1.carry=[{kind:'gold',v:12000}];hostDrop('g1');
+    ok(G.players.g1.left&&G.bagsLying.length===1&&!interactions(G.players[MYID]).some(o=>o.a==='revive'&&o.id==='g1'),'a leaver drops their bag and can\'t be revived');
+    hostIn({t:'hi',cid:'g9',name:'Late',hue:5});ok(G.players.g9&&dist(G.players.g9.x,G.players.g9.y,M.spawn[0],M.spawn[1])<3,'a friend who joins mid-job turns up at the van');
+    G.alarm=-1;G.phase='play';ev('case',10,10);const sn2=snap();ok(sn2.ev.length===1&&sn2.ev[0][0]==='case'&&snap().ev.length===0,'world events ride the next snapshot once');
+    G.players[MYID].x=M.van.x+1;G.players[MYID].y=M.van.y+1;G.players.g9.x=M.van.x+2;G.players.g9.y=M.van.y+1;G.entered=true;for(let i=0;i<40;i++)simStep(.1);ok(G.res&&G.res.why==='escaped'&&G.res.caught===0,'a leaver doesn\'t count as caught');
+    NET.mode='off';NETROLE='solo';HS=null;
+    // sound: every event the game raises has a real recording
+    const evs=['alarm','hey','unlock','keypad','pry','vault','hackdone','case','safe','drilled','art','bag','ko','tie','uncuff','drop','smoke','down','scream','cash','win','lose','picking','prying','typing','wheel','drill','dial','cutting','step','sneak','gstep','door','servo','bell','siren','click','paper'];
+    ok(evs.every(k=>COMBO[k]?COMBO[k].every(c=>SFXMAP[c[0]]):SFXMAP[k]),'every sound the game plays is in the recorded sprite');
+    // screens: intro frames, planning, payout and crew cards draw
+    newWorld(37,'gallery','normal',[{cid:'me',name:'Me',hue:0,role:'hacker'}]);ME='me';mode='play';for(const t of[0,.6,1.6,2.2,3])  {INTRO=t;render()}ok(true,'the blueprint opening draws at every stage');
+    soloPicker();ok(document.querySelectorAll('#sheet canvas[data-bp]').length===3,'solo picker shows three blueprint targets');showHow();ok(document.querySelectorAll('#sheet canvas[data-por]').length===4,'crew file shows four portraits');hideSheet();
+    G.res={why:'escaped',take:1300,secured:1000,stealth:true,caught:0,stars:2,total:9000,haul:{cash:[1,1000]},crew:1};G.phase='end';endShown=false;checkEnd();
+    const txt=[...document.querySelectorAll('button,h1,h2,.tag,.kick,.k,.sub,.btn small')].map(e=>e.textContent).join(' ')+Object.values(ROLES).map(r=>r.d+r.s).join(' ');ok(!/[—]/.test(txt)&&!/\bAI\b/.test(txt),'no em dashes or "AI" in what players read');
+    ok(document.querySelectorAll('#tbtns button').length===4&&getComputedStyle($('stick')).touchAction==='none','touch controls: stick + four buttons, no browser panning');
   }catch(e){fail++;out.push('EXCEPTION '+e.message+'\n'+e.stack)}
   quiet=false;
   const pre=document.createElement('pre');pre.id='smokeout';pre.textContent=(fail?'SMOKE FAIL':'SMOKE PASS')+' '+pass+'/'+(pass+fail)+'\n'+out.join('\n');
