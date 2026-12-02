@@ -1086,6 +1086,11 @@ function runEmitters(dt){
     if(e.k === 'mush'){
       const k = Math.min(1, e.age / 60), capY = e.y - 70 - (1 - (1 - k) * (1 - k)) * 170;
       e.capY = capY;
+      // spawn per 60 Hz step of game time, so a 144 Hz screen does not get twice the cloud
+      e.acc = (e.acc || 0) + f;
+      const steps = Math.min(3, Math.floor(e.acc));
+      e.acc -= steps;
+      for(let st = 0; st < steps; st++){
       if(e.age < 8){
         // the fireball climbs off the ground first
         for(let j = 0; j < 3; j++)
@@ -1108,6 +1113,7 @@ function runEmitters(dt){
             vy:-0.25 - Math.random() * 0.25, life:240 + Math.random() * 120, age:0, sz:20 + Math.random() * 16, grow:0.12,
             v:Math.sin(a) < 0 ? 2 : 1, a:0.65, drag:0.97, hot:e.age < 40 ? 1 : 0 });
         }
+      }
       }
     }
     if(e.k === 'wreck'){
@@ -1449,6 +1455,7 @@ function startMatch(seed, mode, o){
   G.tanks = [newTank(0, names[0], false), newTank(1, names[1], mode === 'solo')];
   G.pendingFire = null; G.pending = null; G.syncWait = 0; G.syncWarned = false;
   rematchMe = rematchThem = false;
+  const hs = $('home-status'); hs.textContent = ''; hs.classList.remove('err');
   $('ui').classList.add('hidden');
   $('hud').classList.remove('hidden');
   $('touch').classList.toggle('hidden', !isTouch);
@@ -1464,6 +1471,7 @@ function startRound(){
   for(const t of G.tanks){
     t.hp = 100; t.dead = false; t.fuel = 100; t.recoil = 0; t.flashT = 0;
     t.dropY = 0; t.dropV = 0; t.rShots = 0; t.rBest = 0; t.tilt = groundTilt(t.x);
+    t.arc = null; t.last = null; t.lastCall = '';             // a new map: the old ranging means nothing
     // Specials come back each round; the nuke is strictly one per match.
     t.ammo = WEAPONS.map((w, i) => i === 4 ? t.ammo[4] : w.ammo);
     t.wep = t.ammo[t.wep] === 0 ? 0 : t.wep;
@@ -1473,7 +1481,9 @@ function startRound(){
   G.lights.length = 0; G.emit.length = 0; G.nukeGlow = 0; G.hitStop = 0;
   G.arc = []; G.lastArc = []; G.craters = [];
   $('rcard').classList.add('hidden');
-  G.turnNo = 0; G.cur = G.starter; G.pending = null; G.resolving = false;
+  G.turnNo = 0; G.cur = G.starter; G.resolving = false;
+  // a result for this round's first shot may already be here; anything older is not
+  if(G.pending && !(typeof G.pending.rd === 'number' && G.pending.rd === G.round)) G.pending = null;
   G.syncWait = 0; G.syncWarned = false;   // note: G.pendingFire deliberately survives:
                                           // a shot held during the round change belongs to this round
   G.state = 'aim';
@@ -1508,7 +1518,12 @@ function beginTurn(){
   if(t.bot) planBot();
   else if(controllable(t)){
     // Hot-seat needs to be unmissable: two people are sharing one screen.
-    if(G.mode === 'local') banner(t.name, TEAM[t.i].hi, 1100, 'YOUR SHOT');
+    if(G.mode === 'local'){
+      // the round banner owns the first moment of a round; the name follows it
+      const id = G.matchId, rd = G.round, tn = G.turnNo;
+      const show = () => { if(G.matchId === id && G.round === rd && G.turnNo === tn && G.state === 'aim') banner(t.name, TEAM[t.i].hi, 1100, 'YOUR SHOT'); };
+      if(tn === 0) later(show, 1750); else show();
+    }
     else tip('YOUR SHOT');
   }
   else tip('WAITING FOR ' + t.name);
@@ -1635,8 +1650,8 @@ function afterShot(){
     if(auth){
       net.send({ t:'r', c:G.craters, hp:[G.tanks[0].hp, G.tanks[1].hp],
         p:[[Math.round(G.tanks[0].x), Math.round(G.tanks[0].y)], [Math.round(G.tanks[1].x), Math.round(G.tanks[1].y)]],
-        n:G.turnNo });
-    } else if(G.pending && (typeof G.pending.n !== 'number' || G.pending.n === G.turnNo)){
+        n:G.turnNo, rd:G.round });
+    } else if(G.pending && syncIsNow(G.pending)){
       applySync(G.pending); G.pending = null;
     } else {
       G.syncWait = performance.now() + 4000;      // after this we start telling the player
@@ -1644,6 +1659,16 @@ function afterShot(){
     }
   }
   handOver();
+}
+
+// Is this result packet for the shot we are on right now? Older ones are dropped on
+// arrival; newer ones (the rival got through a round change first) wait in G.pending.
+function syncIsNow(m){
+  return (typeof m.rd !== 'number' || m.rd === G.round) && (typeof m.n !== 'number' || m.n === G.turnNo);
+}
+function syncIsOld(m){
+  const rd = typeof m.rd === 'number' ? m.rd : G.round, n = typeof m.n === 'number' ? m.n : G.turnNo;
+  return rd < G.round || (rd === G.round && n < G.turnNo);
 }
 
 function creditHit(shooter, dmg){
@@ -1776,7 +1801,7 @@ function showOver(){
     '<div class="tally"><div class="a"><div class="n">' + A.wins + '</div><div class="who">' + esc(A.name) + '</div></div>' +
     '<span class="dash"></span><div class="b"><div class="n">' + B.wins + '</div><div class="who">' + esc(B.name) + '</div></div></div>' +
     '<table class="report"><tr><th></th><th>SHOTS</th><th>ON TARGET</th><th>BEST HIT</th><th>DAMAGE</th></tr>' + row(A) + row(B) + '</table>';
-  $('over-status').textContent = '';
+  $('over-status').textContent = G.mode === 'online' && rematchThem ? 'Your rival wants a rematch.' : '';
   $('ov-again').textContent = G.mode === 'online' ? 'REMATCH' : 'PLAY AGAIN';
   $('rcard').classList.add('hidden');
   showPanel('panel-over');
@@ -2006,6 +2031,7 @@ const Sfx = (function(){
       if(synthOnly()) tone(70, 25, 1.2, 'sine', 0.3);
     },
     thud(x){ play('bump', { v:0.8, pan:panOf(x) }) || tone(150, 70, 0.12, 'triangle', 0.08); },
+    dig(x){ play('dirt', { v:0.7, r:1.3, pan:panOf(x) }) || tone(90, 50, 0.2, 'triangle', 0.08); },
     land(x, v){ play('thud', { v:clamp(0.35 + v * 0.06, 0.35, 1), pan:panOf(x) }) || tone(120, 50, 0.15, 'triangle', 0.1); },
     clang(x){ play('clang', { v:0.8, pan:panOf(x) }); },
     // the tread loop: fades in when a tank starts moving, out when it stops
@@ -2068,9 +2094,12 @@ addEventListener('keydown', e => {
   }
   const c = e.code;
   if(c === 'Tab'){ if(G.state === 'menu') return; e.preventDefault(); if(e.repeat) return; G.showArc = !G.showArc; tip(G.showArc ? 'LAST SHOT SHOWN' : 'LAST SHOT HIDDEN', 1100); return; }
+  const onButton = e.target && e.target.tagName === 'BUTTON';
+  if((c === 'Space' || c === 'Enter' || c === 'NumpadEnter') && (G.state === 'menu' || onButton)) return;
   if(c === 'Space'){ e.preventDefault(); if(!e.repeat) startCharge(); return; }
   if(c === 'Enter' || c === 'NumpadEnter'){
     e.preventDefault();
+    if(e.repeat) return;
     const t = G.tanks[G.cur];
     if(controllable(t)) fire(t, t.ang, t.pow, t.wep);   // fire exactly what the HUD shows
     return;
@@ -2091,7 +2120,9 @@ addEventListener('keydown', e => {
       syncHud();
     }
   }
-  keys[c] = e.timeStamp || performance.now();
+  // Only the first press stamps the key: OS key-repeat must not restart the hold timer,
+  // or a held arrow stops sweeping (and a key held across a hand-over re-arms itself).
+  if(!e.repeat) keys[c] = e.timeStamp || performance.now();
 });
 addEventListener('keyup', e => {
   if(e.code === 'Space'){ e.preventDefault(); releaseCharge(); return; }
@@ -2359,12 +2390,37 @@ function update(now, dt){
   } else clk.textContent = '';
 }
 
+// A shooter whose tab goes to the background mid-flight stops animating, and its rival
+// would sit waiting for a result that never comes. Finish the shot at once instead.
+function finishFlightNow(){
+  let guard = 0;
+  G.hitStop = 0;
+  while(G.state === 'fly' && G.shots.length && guard++ < 8000){
+    for(let i = G.shots.length - 1; i >= 0; i--){
+      const p = G.shots[i];
+      const hit = advanceShot(p, G.wind, false);
+      if(i === 0 && G.arc.length < 1200) G.arc.push({ x:p.x, y:p.y });
+      if(hit) resolveHit(p, hit);
+    }
+  }
+  if(G.state === 'fly' && !G.shots.length){ stopWhistle(); afterShot(); }
+}
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden && G.mode === 'online' && G.state === 'fly' && amShooter()) finishFlightNow();
+});
+
 // Shells leave a smoke trail that hangs in the air and drifts off with the wind.
 function trailPuff(p){
   p.trail.push({ x:p.x, y:p.y });
   if(p.trail.length > 10) p.trail.shift();
   if(p.kind === 'bomblet'){
     if((p.age & 3) === 0) G.parts.push({ k:'spark', x:p.x, y:p.y, vx:0, vy:0, g:0, life:10, age:0, col:'#ffcf6a', sz:1.2 });
+    return;
+  }
+  if(p.digging){
+    // a digger chewing through the ground spits dirt back out of its hole
+    if(!p.digFx){ p.digFx = true; if(!p.amb) Sfx.dig(p.x); }
+    if((p.age & 1) === 0) clods(p.x, p.y - 2, 2, 3.2, 4);
     return;
   }
   if(p.kind === 'roll' || (p.age & 1)) return;
@@ -3056,10 +3112,11 @@ function handleNet(m){
       break;
     }
     case 'r':
-      // A packet stamped for a turn we have already left is stale — our sync timeout
-      // fired and we moved on. Applying it now would teleport both tanks.
-      if(typeof m.n === 'number' && m.n !== G.turnNo) break;
-      if(G.syncWait){ G.syncWait = 0; applySync(m); finishTurn(); }
+      // A packet stamped for a turn we have already left is stale: our sync timeout
+      // fired and we moved on. Applying it now would teleport both tanks. One from a
+      // turn we have not reached yet is held until we get there.
+      if(syncIsOld(m)) break;
+      if(G.syncWait && syncIsNow(m)){ G.syncWait = 0; applySync(m); handOver(); }
       else G.pending = m;
       break;
     case 'rm':
@@ -3810,6 +3867,36 @@ function runSmoke(){
     ok('no particle goes NaN', nan === 0 && G.parts.length > 50, G.parts.length + ' parts');
     for(let i = 0; i < 400; i++) updateFx(16);
     ok('and it all clears away', G.emit.length === 0 && G.parts.length < 40, G.parts.length + ' parts');
+
+    // a result from the next round that beats our round change is held, not dropped
+    startMatch(7878, 'online', { myIdx:0 });
+    G.state = 'over'; G.turnNo = 5;
+    handleNet({ t:'r', c:[], hp:[100, 100], p:[[G.tanks[0].x, G.tanks[0].y], [G.tanks[1].x, G.tanks[1].y]], n:0, rd:2 });
+    ok('a next-round result arriving early is kept', !!G.pending && G.pending.rd === 2);
+    G.round = 2; startRound();
+    ok('and survives the round change to be used', !!G.pending && syncIsNow(G.pending));
+    G.turnNo = 3;
+    handleNet({ t:'r', c:[], hp:[1, 1], p:[[0, 0], [0, 0]], n:9, rd:1 });
+    ok('while one from a finished round is dropped', G.pending && G.pending.rd === 2 && G.tanks[0].hp === 100);
+    G.pending = null; net.close(); G.mode = 'local';
+
+    // a held key keeps its first timestamp through OS key-repeat
+    startMatch(7979, 'local');
+    dispatchEvent(new KeyboardEvent('keydown', { code:'ArrowUp', key:'ArrowUp' }));
+    const kt = keys.ArrowUp;
+    dispatchEvent(new KeyboardEvent('keydown', { code:'ArrowUp', key:'ArrowUp', repeat:true }));
+    ok('key-repeat does not restart the hold', keys.ArrowUp === kt && kt);
+    dispatchEvent(new KeyboardEvent('keyup', { code:'ArrowUp', key:'ArrowUp' }));
+    // and a new round wipes the old ranging
+    G.tanks[0].arc = [{ x:1, y:1 }, { x:2, y:2 }]; G.tanks[0].last = { ang:50, pow:70, wi:0 }; G.tanks[0].lastCall = '20m SHORT';
+    G.round++; startRound();
+    ok('a new round starts with no old arcs or last-shot readout', !G.tanks[0].arc && !G.tanks[0].last && !G.tanks[0].lastCall);
+    // Enter on a focused menu button is left for the button
+    toMenu();
+    const ev = new KeyboardEvent('keydown', { code:'Enter', key:'Enter', bubbles:true, cancelable:true });
+    $('m-solo').dispatchEvent(ev);
+    ok('Enter on a menu button is not swallowed', !ev.defaultPrevented);
+    showPanel('panel-home');
 
     // round report and battle report
     startMatch(7676, 'solo', { diff:0 });
