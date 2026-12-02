@@ -731,7 +731,7 @@ const IND = {
   vet:    { kind:'receipt', title:'Vet receipt',      what:'the vet',         lines:(n,a,b) => ['PAWS VET CLINIC', `Owner: ${n}`, 'Pet: Biscuit (dog)', `Arrived ${fmt(a)}`, `Left ${fmt(b)}`] },
   library:{ kind:'slip',    title:'Library log',      what:'the library',     lines:(n,a,b) => ['TOWN LIBRARY, STUDY ROOM 2', `Booked by: ${n}`, `Signed in ${fmt(a)}`, `Signed out ${fmt(b)}`] },
 };
-const WITNESSES = [['Lou Pardo','Visitor'],['Hamid Rahman','Delivery driver'],['Mrs Ng','Neighbour']];
+const WITNESSES = [['Lou Pardo','Visitor'],['Hamid Rahman','Delivery driver'],['Mrs Ng','Neighbour'],['Bella Fry','Postwoman'],['Mr Ashby','Parent'],['Dot Hughes','Volunteer']];
 
 // ── portraits ─────────────────────────────────────────────────────────
 const SKINS = ['#f3d5b8','#e9bc94','#d6a075','#b57d52','#8d5b3b','#613f2a'];
@@ -920,7 +920,8 @@ function genCase(seed, level){
     const opts = ['cctv', 'witness'];
     if (level >= 2) { if (useMeeting && s.staff) opts.push('left', 'late'); opts.push('ind-part'); }
     if (trap && s !== culprit) opts.push('ind-out', 'ind-out');
-    const k = pick(opts);
+    let k = pick(opts);
+    if (k === 'witness' && Object.values(kindOf).filter(x => x === 'witness').length >= WITNESSES.length) k = 'cctv';
     if (k === 'left' || k === 'late') att.push({ s, k }); else kindOf[s.id] = k;
   });
   const meetTitle = T.meeting[0] + ' minutes';
@@ -997,7 +998,7 @@ function genCase(seed, level){
 
   // ── interviews (people can lie about where they were; records don't)
   S.forEach(s => {
-    const lie = R() < (s === culprit ? .65 : .3), o = s.opp || {}, mt = T.meeting[0].toLowerCase();
+    const lie = R() < (s === culprit ? .5 : .42), o = s.opp || {}, mt = T.meeting[0].toLowerCase();
     let alibi = '';
     if (o.k === 'full') alibi = `I was in the ${mt} the whole time. Ask anyone.`;
     else if (o.k === 'ind-full') alibi = `I was at ${o.what} from ${fmt(o.a)} till ${fmt(o.b)}. Go and check.`;
@@ -1474,14 +1475,27 @@ async function runSmoke(){
   try {
     // 1. generator sweep
     const bad = []; const seen = new Set(); let mechs = {};
-    for (let lv = 1; lv <= 3; lv++) for (let i = 1; i <= 160; i++) {
+    for (let lv = 1; lv <= 3; lv++) for (let i = 1; i <= 700; i++) {
       const sd = i * 7919 + lv * 31, c = genCase(sd, lv), e = checkCase(c);
       if (e) bad.push(`L${lv} seed ${sd}: ${e}`);
       seen.add(c.title); mechs[c.mech] = 1;
       if (c.suspects.length !== (lv === 1 ? 4 : lv === 2 ? 5 : 6)) bad.push('wrong suspect count');
     }
-    ok('480 generated cases: evidence alone proves every mark, one culprit, no pillar can be skipped, clean text', !bad.length, bad.length + ' bad: ' + bad.slice(0, 6).join(' | '));
+    ok('2100 generated cases: evidence alone proves every mark, one culprit, no pillar can be skipped, clean text', !bad.length, bad.length + ' bad: ' + bad.slice(0, 6).join(' | '));
     ok('every theme and every means type shows up', seen.size === THEMES.length && Object.keys(mechs).length === 4, [...seen].join(',') + ' ' + Object.keys(mechs));
+    // bots: a careful reader always wins; lazy shortcuts don't
+    const keys = MMO.map(m => m.key), bot = { read:0, rand:0, skip:0, liar:0, n:0 };
+    for (let lv = 1; lv <= 3; lv++) for (let i = 1; i <= 300; i++) {
+      const c = genCase(i * 104729 + lv, lv), S = c.suspects, sol = solveFromEvidence(c); bot.n++;
+      const k3 = S.filter(s => keys.every(k => sol[s.id][k])); bot.read += k3.length === 1 && k3[0].id === c.culprit ? 1 : 0;
+      bot.rand += 1 / S.length;
+      bot.skip = Math.max(bot.skip, ...keys.map(k => { const cand = S.filter(s => keys.filter(x => x !== k).every(x => sol[s.id][x])); return cand.some(s => s.id === c.culprit) ? 1 / cand.length : 0; }).map(v => v));
+      const liars = S.filter(s => s.lie); bot.liar += liars.length ? (liars.some(s => s.id === c.culprit) ? 1 / liars.length : 0) : 1 / S.length;
+    }
+    const pc = v => Math.round(100 * v / bot.n);
+    out.push(`     bots over ${bot.n} cases: reads everything ${pc(bot.read)}%, random guess ${pc(bot.rand)}%, accuse whoever lied ${pc(bot.liar)}%`);
+    ok('a careful reader cracks every case; skipping any one pillar never gives better than a coin flip', pc(bot.read) === 100 && bot.skip <= .5, `${pc(bot.read)}% ${bot.skip}`);
+    ok('guessing and "accuse the liar" both lose most of the time', pc(bot.rand) <= 25 && pc(bot.liar) <= 40, `${pc(bot.rand)} ${pc(bot.liar)}`);
     const a = genCase(4242, 2), b = genCase(4242, 2);
     ok('same seed builds the same case', JSON.stringify(a) === JSON.stringify(b));
     ok('level follows cases closed', levelFor(0) === 1 && levelFor(2) === 2 && levelFor(5) === 3);
