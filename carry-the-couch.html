@@ -674,7 +674,7 @@ function itemPost(g,it,dt,playing){const K=it.K;const sp=hyp(it.vx,it.vy);
 function moverPost(g,m,dt){
   if(m.lifting&&m.hold){const it=m.hold,K=it.K;const lifters=it.grabbers.filter(x=>x.lifting).length||1;
     let f=1;const st=stairsAt(g.lv,it.x,it.y);
-    if(st){const s=((m.x-it.x)*st.d[0]+(m.y-it.y)*st.d[1])/Math.max(.3,K.w/2);f=clamp(1+.8*clamp(s,-1,1),.25,1.9)}
+    if(st){const s=((m.x-it.x)*st.d[0]+(m.y-it.y)*st.d[1])/Math.max(.3,K.w/2);f=clamp(1+.55*clamp(s,-1,1),.45,1.55)}
     m.drainF=f;m.st-=PH.drain*K.wt*K.heavy/lifters*f*dt;
     if(m.st<=0){m.st=0;m.tired=PH.tiredT;m.liftWant=false;m.lifting=false;ev(g,{k:'tired',s:m.seat})}}
   else{m.drainF=0;m.st=Math.min(1,m.st+(m.hold?PH.regenHold:PH.regen)*dt)}
@@ -1311,7 +1311,7 @@ function hud(g,dt){hudT-=dt;if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').styl
   let h='';const me=g.movers.find(m=>m.local&&!m.bot);const touch=TOUCH;
   if(me&&g.phase==='play'){const it=me.hold||(me.holdId!=null?g.items[me.holdId]:null);
     const G_=touch?'GRAB':'<kbd>E</kbd>',L_=touch?'LIFT':'<kbd>Shift</kbd>';
-    if(!it){if(me.cand)h=G_+' grab the '+esc(me.cand.K.name.toLowerCase());else if(g.J.id==='studio')h='Walk up to the furniture';}
+    if(!it){if(me.cand)h=(touch?'GRAB the ':'<kbd>E</kbd> grab the ')+esc(me.cand.K.name.toLowerCase());else if(g.J.id==='studio')h='Walk up to the furniture';}
     else if(it.need&&!it.lifted)h='The '+esc(it.K.name.toLowerCase())+' needs '+it.K.wt+' lifters. '+(g.solo?'Your buddy is coming.':'Get someone on the other end.');
     else if(it.slide)h='Hold '+L_+'! It is sliding down the stairs';
     else if(!it.lifted&&me.st<.3)h='Resting. Your grip is coming back';
@@ -1876,6 +1876,49 @@ function runSmoke(){const out=[];let pass=0,fail=0;const t0=now();
     ok('a guest\'s stick, lift, grab and call reach the host',gm.in.mx===-1&&gm.in.l===1&&gm.in.g===5&&gm.in.cc===2);
     runFor(h,PH.dt);ok('...and the grab press toggles their grip',!gm.hold);
     G=keepG;MODE=keepM}catch(e){ok('net test threw: '+e.message+' '+(e.stack||'').split('\n')[1],false);G=null;MODE='menu'}
+  // ── regressions from the overhaul ──
+  // a NaN from anywhere (a bad stick value) must not spread through the physics and "load" everything
+  try{const g=testGame('studio',2);g.movers[0].in.mx=NaN;g.movers[1].in.my=Infinity;runFor(g,.5);
+    const it=g.items[0];it.body.setLinearVelocity(V(NaN,0));runFor(g,.5);
+    ok('a NaN input or velocity is contained (nothing loaded, poses finite)',g.items.every(i=>i.state==='floor'&&isFinite(i.x)&&isFinite(i.y))&&g.movers.every(m=>isFinite(m.x)))}catch(e){ok('nan test threw: '+e.message,false)}
+  // the buddy goes with you: you pull the couch alone with the buddy on the far end, it must not drag its feet
+  try{const g=makeGame(JOB('studio'),{sim:true,seats:[{seat:0,name:'L',local:true},{seat:1,name:'B',bot:true}],solo:true,mode:'test'});g.phase='play';g.countT=0;
+    const it=g.items[0];for(const o of g.items)if(o!==it){dropItemBody(g,o);o.state='loaded'}gripEnds(g,it,g.movers);const L=g.movers[0];const x0=it.x;
+    runFor(g,2,()=>{L.in.mx=1;L.in.my=0;L.in.l=1});ok('the buddy keeps pace instead of braking (couch moved '+(it.x-x0).toFixed(2)+' m in 2 s)',it.lifted&&it.x-x0>1.6)
+    // and the stop-while-jammed case that used to make NaN
+    g.movers[1].bot.jam=1;runFor(g,.3,()=>{L.in.mx=0;L.in.my=0});ok('the leader stopping while the buddy feels jammed is safe',isFinite(g.movers[1].in.mx)&&isFinite(it.x)&&!g.nanFix)}catch(e){ok('buddy pace threw: '+e.message,false)}
+  // long walks across a whole level find a path (the walker used to give up and walk into walls)
+  try{const g=testGame('walkup',1);const p=navPath(g,20.49,8.34,3.4,7.6,{});ok('a walk from the street door up to the 3rd floor bedroom finds a path ('+(p?p.length:0)+' turns)',!!p&&p.length>3)}catch(e){ok('nav threw: '+e.message,false)}
+  // a doorway forgives a near miss: a dresser 6 cm off the opening still goes through
+  try{const g=testGame('walkup',2);const it=g.items.find(i=>i.K.id==='dresser');for(const o of g.items)if(o!==it){dropItemBody(g,o);o.state='loaded'}
+    const d=JOB('walkup').doors[1];// the living room door, opening y 2.25..3.75
+    const y=d[1]+d[3]-it.K.h/2+.06;it.body.setPosition(V(d[0]-1.1,y));it.body.setAngle(0);it.x=d[0]-1.1;it.y=y;it.a=0;gripEnds(g,it,g.movers);
+    runFor(g,3,()=>{for(const m of g.movers){m.in.mx=1;m.in.my=0;m.in.l=1}});ok('a dresser 6 cm off the doorway eases through it (x '+it.x.toFixed(2)+' past '+(d[0]+.5)+')',it.x>d[0]+.5)}catch(e){ok('door assist threw: '+e.message,false)}
+  try{// the CPU buddy plans the walk-up couch's route and takes its end down both flights with a leader who just follows the plan
+    const g=makeGame(JOB('walkup'),{sim:true,seats:[{seat:0,name:'L',local:true},{seat:1,name:'B',bot:true}],solo:true,mode:'test'});g.phase='play';g.countT=0;g.headless=true;
+    const it=g.items[0];for(const o of g.items)if(o!==it){dropItemBody(g,o);o.state='loaded'}const L=g.movers[0],c=Math.cos(it.a),sn=Math.sin(it.a);teleport(g,L,it.x+(it.K.w/2+.25)*c,it.y+(it.K.w/2+.25)*sn);tryGrab(g,L);
+    runFor(g,8,()=>{L.in.mx=L.in.my=0;return it.grabbers.length<2});
+    const r=planRoute(g.lv,crewShape(it.K,it.grabbers),{x:it.x,y:it.y,a:it.a},{goal:vanGoal(g.lv)});const hp=leadHandPath(r.path,L.handleL);const S={k:0,rest:0};let t2=0,planned=false;
+    runFor(g,120,()=>{t2+=PH.dt;leadDrive(g,it,L,hp,S);if(g.movers[1].bot.plan&&g.movers[1].bot.plan.path)planned=true;
+      const onSt=!!stairsAt(g.lv,it.x,it.y);if(!onSt){let soon=false;for(let j=S.k;j<Math.min(hp.length,S.k+24);j++)if(stairsAt(g.lv,hp[j].x,hp[j].y)){soon=true;break}if(soon&&L.st<.6)S.full=1;if(S.full&&L.st>.97&&g.movers[1].st>.97)S.full=0;if(S.full){L.in.mx=L.in.my=0;L.in.l=0}}
+      return it.state==='floor'});
+    ok('solo walk-up: the buddy plans its end and the couch reaches the van ('+t2.toFixed(0)+' s, '+Math.round(it.cond*100)+'%)',planned&&it.state==='loaded'&&it.cond>.6)}catch(e){ok('buddy walk-up threw: '+e.message,false)}
+  // the invoice adds up
+  try{const g=testGame('hall',0);g.items.forEach((it,k)=>{if(k%3===2)return;dropItemBody(g,it);it.state=k%3?'broken':'loaded';it.cond=k%3?0:.8;it.pay=k%3?0:Math.round(it.K.val*.8);g.cash+=it.pay});g.dep=170;g.scuffs=3;g.scratches=4;g.timeLeft=40;
+    const inv=invoiceOf(g);const items=inv.lines.reduce((a,l)=>a+(l.v|0),0);ok('the invoice adds up (items '+money(items)+' + deposit '+money(inv.dep)+' = '+money(inv.total)+', no bonus with things left)',inv.total===items+inv.dep&&inv.bonus===0&&inv.depLost===JOB('hall').deposit-170)}catch(e){ok('invoice threw: '+e.message,false)}
+  // a dent lands where the hit was
+  try{const it={K:KIND.dresser,x:5,y:5,a:Math.PI/2,marks:null};addMark(it,5,5+KIND.dresser.w/2+.1,.5);const m=it.marks[0];ok('a dent is drawn where the piece was hit (local '+m.x.toFixed(2)+','+m.y.toFixed(2)+')',Math.abs(m.x-KIND.dresser.w/2)<.05&&Math.abs(m.y)<.05)}catch(e){ok('marks threw: '+e.message,false)}
+  // every piece and mover draws without throwing, on a real canvas
+  try{const c=document.createElement('canvas').getContext('2d');let n=0;for(const k in KIND){const it={K:KIND[k],seed:n*7+1,cond:.4,marks:null,flash:.1};addMark(it,0,0,.6);drawItem(c,it,1,1,.3,.5,.4,40);n++}
+    const m={col:COLORS[1],skin:SKIN[1],st:.1,lifting:true,tired:0,vx:1,vy:0,walkPh:2,seat:1,gx:1.3,gy:1};drawMover(c,m,1,1,0,1);
+    ok('every piece ('+n+') and a straining mover draw without errors',true)}catch(e){ok('drawing threw: '+e.message,false)}
+  // online: a dropped player who joins again goes straight back into the running job
+  try{const keepG=G,keepM=MODE,keepS=net.send;const sent=[];net.send=o=>sent.push(o);MODE='host';LOBBY.players=[{seat:0,name:'H',cid:'h'},{seat:1,name:'A',cid:'a'},{seat:2,name:'B',cid:'b'}];
+    G=makeGame(JOB('studio'),{sim:true,seats:LOBBY.players.map(p=>({seat:p.seat,name:p.name,cid:p.cid,local:p.cid==='h'})),mode:'test'});G.phase='play';
+    removeMover(G,G.movers.find(m=>m.cid==='b'));handleNet({t:'hi',cid:'b',name:'B'});
+    const back=G.movers.find(m=>m.cid==='b'),go=sent.find(o=>o.t==='go');ok('a dropped player who rejoins is put back in the job (seat '+(back&&back.seat)+') and told to hop in',!!back&&back.seat===2&&!!go&&go.to==='b'&&sent.some(o=>o.t==='mv'));
+    G=keepG;MODE=keepM;net.send=keepS}catch(e){ok('rejoin threw: '+e.message,false);G=null;MODE='menu'}
+  try{const keepM=MODE;MODE='guest';LAST_ROS=1;handleNet({t:'lob'});ok('a guest back in the lobby counts the host as still there',now()-LAST_ROS<100);MODE=keepM;G=null}catch(e){ok('lobby threw: '+e.message,false)}
   // the page itself
   ok('all screens are on the page',SCREENS.every(s=>$(s)));
   {const el=document.createElement('div');jobCards(el,{pick:()=>{}});ok('job board shows '+JOBS.length+' jobs, the first one open',el.querySelectorAll('.job').length===JOBS.length&&!el.querySelector('.job').disabled)}
@@ -1890,7 +1933,7 @@ if(SMOKE){setTimeout(runSmoke,50)}
 else if(!pl){show('s-title');$('b-online').disabled=$('b-solo').disabled=$('b-local').disabled=true;$('s-title').querySelector('.sub').textContent="Couldn't load the physics engine. Check your connection and reload."}
 else{
   if(DEBUG)window.__CTC={SET,auVol,get G(){return G},set G(v){G=v},JOBS,KIND,PH,planRoute,crewShape,crewDrive,gripEnds,simStep,makeGame,startLocal,hostRoom,joinRoom,handleNet,packSnap,NETIN,MY_CID,LOBBY,net,get MODE(){return MODE},showResult,invoiceOf,CAM,
-    AU,snd,SMAP,drawItem,drawMover,itemSprite,addMark,farGrip,crewWidth,vanGoal,navPath,nearestItem,tryGrab,release,leadDrive,leadHandPath,closestOnPose,runFor,testGame,stairsAt,inVanZone,teleport,buildLevel,floorAt,dropItemBody,RES,KEYS,TJ,TL,get PAUSED(){return PAUSED},get SCR(){return SCR}};
+    leadDrive,stairsAt,AU,snd,SMAP,drawItem,drawMover,itemSprite,addMark,farGrip,crewWidth,vanGoal,navPath,nearestItem,tryGrab,release,leadDrive,leadHandPath,closestOnPose,runFor,testGame,stairsAt,inVanZone,teleport,buildLevel,floorAt,dropItemBody,RES,KEYS,TJ,TL,get PAUSED(){return PAUSED},get SCR(){return SCR}};
   const jm=HASH.match(/job=(\w+)/);
   if(jm){PLAYMODE=/local/.test(HASH)?'local':'solo';startLocal(jm[1],PLAYMODE);if(/nocount/.test(HASH)){G.phase='play';G.countT=0}}
   else if(!autoRoom())show('s-title');
