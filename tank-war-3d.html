@@ -590,8 +590,8 @@ const SFX=(()=>{
   const shots=[],flybyT=new WeakMap(),hornSeen=new WeakSet();
   function init(off){   // off: an OfflineAudioContext, used to test-render the sounds
     if(ac)return;try{ac=off||new (window.AudioContext||window.webkitAudioContext)();}catch(e){ac=null;return;}
-    const comp=ac.createDynamicsCompressor();comp.threshold.value=-16;comp.knee.value=8;comp.ratio.value=5;comp.attack.value=.002;comp.release.value=.3;
-    master=ac.createGain();master.gain.value=muted?0:.85;master.connect(comp);comp.connect(ac.destination);
+    const comp=ac.createDynamicsCompressor();comp.threshold.value=-14;comp.knee.value=6;comp.ratio.value=12;comp.attack.value=.001;comp.release.value=.25;   // close to a limiter: a barrage stays loud without clipping
+    master=ac.createGain();master.gain.value=muted?0:.8;master.connect(comp);comp.connect(ac.destination);
     // outdoor impulse response: a faint early slap off the terrain, then a long diffuse tail
     const sr=ac.sampleRate,len=sr*2.6|0,ir=ac.createBuffer(2,len,sr);
     for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<len;i++){const t=i/sr;d[i]=(Math.random()*2-1)*Math.pow(1-t/2.6,3.2)*(t<.06?.25:t<.12?.9:.6);}}
@@ -621,7 +621,7 @@ const SFX=(()=>{
   }
   const wake=()=>{init();if(ac&&ac.state==='suspended'&&!(window.OfflineAudioContext&&ac instanceof OfflineAudioContext))ac.resume();};
   addEventListener('pointerdown',wake,true);addEventListener('keydown',wake,true);
-  function toggleMute(){muted=!muted;SAVE.set('mute',muted);if(master)master.gain.setTargetAtTime(muted?0:.85,ac.currentTime,.05);selMsg=muted?'Sound off (M)':'Sound on (M)';selMsgT=90;}
+  function toggleMute(){muted=!muted;SAVE.set('mute',muted);if(master)master.gain.setTargetAtTime(muted?0:.8,ac.currentTime,.05);selMsg=muted?'Sound off (M)':'Sound on (M)';selMsgT=90;}
   addEventListener('keydown',e=>{if(e.code==='KeyM'&&!e.repeat)toggleMute();});
   // where a sound at world (x,y) is heard from the player: gain, pan, air-absorption cutoff, arrival delay
   function where(x,y){
@@ -649,7 +649,8 @@ const SFX=(()=>{
     o.connect(g);g.connect(dst);o.start(t);o.stop(t+dur+.05);
   }
   const live=()=>ac&&(ac.state==='running'||typeof OfflineAudioContext!=='undefined'&&ac instanceof OfflineAudioContext);
-  const ok=()=>live()&&!muted;
+  let hush=false;   // self-test switch: schedule nothing while it drives thousands of steps
+  const ok=()=>live()&&!muted&&!hush;
   // tank / ship main gun: supersonic crack, muzzle blast, pressure thump, rolling rumble off the hills
   function cannon(x,y,k){
     const w=where(x,y);if(w.g<.015)return;const t=ac.currentTime+w.delay,o=out(w,1,1.25);k=Math.max(.45,Math.min(1.7,k));
@@ -743,13 +744,13 @@ const SFX=(()=>{
     if(loops){   // engine on the throttle only: rises when you drive, dies away when you let go
       const want={engine:0,tracks:0,rotor:0,jetloop:0,shipengine:0};
       if(drive){if(kind==='land'){want.engine=.55;want.tracks=.25+.35*spd;}else if(kind==='naval')want[pc.amphibious?'engine':'shipengine']=.6;else if(kind==='heli')want.rotor=.6;else want.jetloop=.5;}
-      for(const k in want)setG(loops[k].g.gain,muted?0:want[k],want[k]?.12:.35);
+      for(const k in want)setG(loops[k].g.gain,muted||hush?0:want[k],want[k]?.12:.35);
       const r=.85+.3*spd;for(const k of['engine','shipengine','jetloop'])loops[k].s.playbackRate.setTargetAtTime(r,ac.currentTime,.3);
       loops.tracks.s.playbackRate.setTargetAtTime(.8+.5*spd,ac.currentTime,.2);
       setG(loops.flameloop.g.gain,!muted&&flameOn>frameN?.5:0,flameOn>frameN?.05:.2);
     }else if(eng)setLoop(eng,kind,kind==='jet'||kind==='heli'?Math.max(.5,spd):spd,drive?(kind==='land'?.5:.42):0);
     if(!on)wasNaval=false;
-    if(!on||muted||!sprite)return;
+    if(!on||muted||hush||!sprite)return;
     // aircraft roaring past overhead: one flyby as each comes closest
     for(const list of[aerials,friendlies,tdmEnemies])for(const e of list){
       if(list!==aerials&&!(e.type==='fjet'||e.type==='fheli'||e.pClassKey&&PCLASS[e.pClassKey]?.unitType==='aerial'))continue;
@@ -763,7 +764,7 @@ const SFX=(()=>{
   }
   const far=w=>w.d>560;
   return{
-    frame,init,get ac(){return ac;},get master(){return master;},get ready(){return !!sprite;},toggleMute,get loading(){return loading;},get muted(){return muted;},
+    frame,init,get ac(){return ac;},get master(){return master;},get ready(){return !!sprite;},toggleMute,set hush(v){hush=!!v;},get loading(){return loading;},get muted(){return muted;},
     // first step of every round: pick the right report from what kind of round it is
     shot(b,mine){if(!ok())return;const x=b.x-b.vx*2,y=b.y-b.vy*2;
       if(b.isFlame){flameOn=frameN+8;if(sprite){if(frameN-flameT>40){flameT=frameN;clip('flame',where(x,y),.5,1,.4);}return;}return flame(x,y);}
@@ -11635,7 +11636,7 @@ if(/smoke/.test(location.hash))(async()=>{
   const finite=()=>[player.x,player.y,player.hp,player.angle,player.turret].every(Number.isFinite);
   const click=(x,y)=>{const r=canvas.getBoundingClientRect();canvas.dispatchEvent(new MouseEvent('click',{clientX:r.left+x*r.width/CW,clientY:r.top+y*r.height/CH,bubbles:true}));};
   // all game sound during the test goes into an offline buffer, never to the speakers
-  const off=window.OfflineAudioContext?new OfflineAudioContext(1,48000*8,48000):null;if(off&&!SFX.ac)SFX.init(off);
+  const off=window.OfflineAudioContext?new OfflineAudioContext(1,48000*8,48000):null;if(off&&!SFX.ac)SFX.init(off);SFX.hush=true;
   try{
     const sndLoaded=off?await Promise.race([SFX.loading,W(5000).then(()=>false)]):false;   // (virtual-time runs can't decode audio)
     for(let i=0;i<80&&!GLB_READY;i++)await W(100);
@@ -11702,6 +11703,7 @@ if(/smoke/.test(location.hash))(async()=>{
     const q0=GFX.q;setQuality(1);draw3D();const ok1=renderer.getPixelRatio()<=1.25;setQuality(0);draw3D();const ok0=!sun.castShadow;setQuality(q0);draw3D();
     T('graphics quality steps down (Chromebook, low)',ok1&&ok0&&!errs.length,errs.slice(-1)[0]);
     // sound: render what the test played (offline, no speakers); engines must be silent at the end
+    SFX.hush=false;draw3D();
     if(off&&SFX.ac===off){
       SFX.shot({x:player.x+30,y:player.y,vx:1,vy:0,dmg:50},true);SFX.explosion(player.x+200,player.y,40);
       const rb=await Promise.race([off.startRendering(),W(6000).then(()=>null)]);
@@ -11709,6 +11711,7 @@ if(/smoke/.test(location.hash))(async()=>{
       const d=rb.getChannelData(0);let pk=0,nan=0,tail=0;
       for(let i=0;i<d.length;i++){if(!Number.isFinite(d[i]))nan++;pk=Math.max(pk,Math.abs(d[i]));if(i>d.length-4800)tail=Math.max(tail,Math.abs(d[i]));}
       T(sndLoaded?'recorded sound sprite plays':'fallback sound plays (no sprite here)',pk>.05&&!nan,'peak '+pk.toFixed(2));
+      T('cannon + blast together stay near full scale (limiter)',pk<1.1,pk.toFixed(2));
       T('no engine or noise bed left running',tail<.002,tail.toFixed(4));}
     }else T('sound test skipped (no offline audio)',true);
     T('no errors',!errs.length,errs.slice(0,3).join(' | '));
