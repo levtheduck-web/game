@@ -22,7 +22,8 @@ html,body{margin:0;height:100%;background:var(--ink);color:var(--bone);overflow:
 #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
 #stage{position:relative}
 canvas#game{display:block;image-rendering:pixelated;image-rendering:crisp-edges;cursor:none}
-.hud{position:absolute;pointer-events:none;font-size:14px;text-shadow:0 2px 0 #000}
+.hud{position:absolute;pointer-events:none;font-size:14px;text-shadow:0 2px 0 #000;transition:opacity .2s}
+.hud.behind{opacity:.28}
 #hudTL{left:10px;top:8px}
 #hudTR{right:10px;top:8px;text-align:right;color:var(--parch)}
 #hudMode{left:50%;bottom:76px;transform:translateX(-50%);display:flex;gap:12px;font-size:12px;white-space:nowrap;color:var(--dim)}
@@ -448,7 +449,7 @@ function sndInit(){
   if (SND.ctx || SMOKE || !SND.map) return;
   try {
     SND.ctx = new (window.AudioContext || window.webkitAudioContext)();
-    fetch('sfx/inheritance-sfx.m4a?v=202611152019').then(r => r.arrayBuffer()).then(b => SND.ctx.decodeAudioData(b)).then(b => SND.buf = b).catch(() => {});
+    fetch('sfx/inheritance-sfx.m4a?v=202612021335').then(r => r.arrayBuffer()).then(b => SND.ctx.decodeAudioData(b)).then(b => SND.buf = b).catch(() => {});
   } catch(e){}
 }
 function sfx(name, vol = 1, rate = 1){
@@ -1618,7 +1619,7 @@ function foeDies(e, src){
 
 /* ---------- the Heir ---------- */
 function spawnHeir(h){
-  const f = RUN.floor, hp = Math.round((h.maxHp * 1.8 + 35 * f) * (1 + (h.hpBonus || 0)));
+  const f = RUN.floor, hp = Math.round((h.maxHp * 1.5 + 28 * f) * (1 + (h.hpBonus || 0)));   // (was 1.8x + 35/floor while Heirs only kept the one mode they died in)
   const e = makeCaster({team:'e', isHeir:true, heir:h, label:h.name + ' (your Heir)', x:room ? room.pw / 2 : 160, y:room ? Math.max(64, entryPoint().y - 150) : 64, r:5,
     hp, maxHp:hp, spells:padSlots(h.spells), runes:h.runes.slice(), ranks:Object.assign({}, h.ranks || {}), dmgMult:0.45, cdMult:1.25,
     habits:h.habits, look:h.look, potions:h.potions, potCd:0, castT:1.2, dashCheck:0, wander:rnd() * 6, type:'heir'});
@@ -1747,7 +1748,9 @@ function spawnFounder(){
 function updateFounder(e, dt){
   const dx = P.x - e.x, dy = P.y - e.y, d = Math.hypot(dx, dy) || 1;
   e.t += dt; e.cd -= dt; e.face = dx < 0 ? -1 : 1;
-  if (e.slam > 0) { e.slam -= dt; moveCircle(e, e.sx * 160 * dt, e.sy * 160 * dt); if (dist(e, P) < e.r + P.r) damage(P, 16, e); return; }
+  if (e.slam > 0) { e.slam -= dt; moveCircle(e, e.sx * 160 * dt, e.sy * 160 * dt); if (dist(e, P) < e.r + P.r) damage(P, 16, e); if (rnd() < dt * 40) fx.push({kind:'smoke', x:e.x, y:e.y + 6, t:0, max:0.4}); return; }
+  // the charge: it plants its feet and a red lane shows where it will go, then it goes
+  if (e.slamWind > 0) { e.slamWind -= dt; e.face = e.sx < 0 ? -1 : 1; if (e.slamWind <= 0) { e.slam = 0.55; shake = Math.max(shake, 2); sfx('slam', 0.5, 0.7); } return; }
   moveCircle(e, dx / d * e.spd * dt * (d > 70 ? 1 : -0.5), dy / d * e.spd * dt * (d > 70 ? 1 : -0.5));
   if (dist(e, P) < e.r + P.r) damage(P, 10, e);
   if (e.cd > 0 || d > 210) return;
@@ -1756,7 +1759,7 @@ function updateFounder(e, dt){
   if (ph === 0) { const n = 14 + enr * 6, off = rnd(); for (let i = 0; i < n; i++) { const a = off + i / n * 6.283; shots.push({x:e.x, y:e.y, vx:Math.cos(a)*80, vy:Math.sin(a)*80, r:3, dmg:9, team:'e', owner:e, kind:'bone', life:4, pierce:0, hits:new Set()}); } sfx('cast_nova', 0.6, 0.7); e.cd = 2.2; }
   if (ph === 1) { let k = 0; const vol = () => { if (e.hp <= 0) return; const a = Math.atan2(P.y - e.y, P.x - e.x); for (const o of [-0.25, 0, 0.25]) shots.push({x:e.x, y:e.y, vx:Math.cos(a+o)*130, vy:Math.sin(a+o)*130, r:2, dmg:8, team:'e', owner:e, kind:'arrow', life:3, pierce:0, hits:new Set()}); if (++k < 3 + enr) later(0.26, vol); }; vol(); e.cd = 2.4; }
   if (ph === 2) { for (let i = 0; i < 2 + enr; i++) { const p = randFloorPoint(P, 60, 170); spawnFoe(pick(['skel','rat','ghoul']), p.x, p.y).gold = 0; } sfx('heir_appear', 0.4, 1.5); e.cd = 3; }
-  if (ph === 3) { e.slam = 0.55; e.sx = dx / d; e.sy = dy / d; fx.push({kind:'ring', x:e.x, y:e.y, t:0, max:0.3, r:16, col:C.crimson}); e.cd = 2; }
+  if (ph === 3) { e.slamWind = 0.6; e.sx = dx / d; e.sy = dy / d; fx.push({kind:'ring', x:e.x, y:e.y, t:0, max:0.3, r:16, col:C.crimson}); sfx('dig', 0.5, 0.6); e.cd = 2.6; }
 }
 
 /* ---------- run flow ---------- */
@@ -1937,11 +1940,25 @@ function playerDies(){
   state = 'dying'; RUN.dyingT = 1.4; P.sandT = 0; P.infT = 0; P.snapWind = 0; P.purpWind = 0; P.stopT = 0; P.kameT = 0; P.kameCharge = 0; P.lungeT = 0; P.rasWind = 0; P.hakiT = 0; sfx('player_die', 0.9);
   for (let i = 0; i < 20; i++) fx.push({kind:'spark', x:P.x, y:P.y, vx:(rnd()-.5)*120, vy:(rnd()-.5)*120, t:0, max:0.8, col:pick([C.crimson, C.bone])});
 }
+// the Heir fights in the mode you died in; a slot that mode left empty (you died right after switching to a mode
+// you had barely unlocked) takes what you used most in that slot, from your own spells or any other mode
+function heirKit(){
+  const kit = P.spells.slice(), casts = (RUN && RUN.habits.casts) || {};
+  const kits = [ownKit(), ...MODES.slice(1).map((m, k) => modeKit(k + 1))];
+  for (let i = 0; i < SLOTS; i++) {
+    if (kit[i]) continue;
+    const c = kits.map(k => k[i]).filter(id => id && !kit.includes(id)).sort((a, b) => (casts[b] || 0) - (casts[a] || 0));
+    if (c[0]) kit[i] = c[0];
+  }
+  return kit;
+}
+// abilities that never hurt anyone by themselves: an Heir holding only these gets a plain Bolt so it can still fight
+const NO_HARM = new Set(['ward', 'summon', 'sharingan', 'inf', 'wheel', 'clones', 'world', 'transmission', 'solarflare']);
 function heirFromRun(will){
-  const s = summarize(RUN.habits, P.spells);
-  const spells = P.spells.map(id => will && will.kind === 'spell' && will.id === id ? null : id);
+  const spells = heirKit().map(id => will && will.kind === 'spell' && will.id === id ? null : id);
   const runes = P.runes.map(id => will && will.kind === 'rune' && will.id === id ? null : id);
-  if (!spells.some(Boolean)) spells[0] = 'bolt';
+  if (!spells.some(id => id && !NO_HARM.has(id))) { const i = spells.indexOf(null); spells[i >= 0 ? i : 0] = 'bolt'; }
+  const s = summarize(RUN.habits, spells);
   const counts = {}; runes.forEach(r => r && (counts[r] = 1));
   const domRune = runes.find(Boolean);
   const fav = Object.entries(s.weights).sort((a, b) => b[1] - a[1])[0];
@@ -2442,7 +2459,7 @@ function drawEnt(e){
   if (sink) { cx.save(); cx.beginPath(); cx.rect(x - 2, y - 2, w + 4, Math.max(0, h - sink + 2)); cx.clip(); }
   if (e.sandWind > 0) { const t = tintSprite(e.look, e.isMirror ? 'mirror' : true, SANDE_COLS[Math.floor(performance.now() / 50) % SANDE_COLS.length]); cx.drawImage(e.face < 0 ? t.l : t.r, x, y, w, h); }
   else if (e === P && P.frozenT > 0) { const t = tintSprite(RUN.look, undefined, '#b8a878'); cx.drawImage(e.face < 0 ? t.l : t.r, x, y, w, h); }
-  else if ((e.wind > 0 || e.slam > 0) && Math.floor(performance.now() / 60) % 2) { cx.drawImage(spr.w, x, y, w, h); }
+  else if ((e.wind > 0 || e.slam > 0 || e.slamWind > 0) && Math.floor(performance.now() / 60) % 2) { cx.drawImage(spr.w, x, y, w, h); }
   else cx.drawImage(img, x, y, w, h);
   if (sink) cx.restore();
   if (e.elite) { cx.fillStyle = C.gold; cx.fillRect(x + w / 2 - 1, y - 3, 2, 2); }
@@ -2662,6 +2679,13 @@ function drawHack(h){
 }
 // a red cross on the floor where something is about to land (a spider, Mantis Blades), drawn under everyone so it shows
 function drawLandingCross(e){
+  if (e.type === 'founder' && e.slamWind > 0) {
+    const L = 0.55 * 160, cs = e.sx, sn = e.sy, w = e.r + 2, flash = Math.floor(performance.now() / 70) % 2;
+    cx.save(); cx.globalAlpha = 0.18 + 0.2 * flash; cx.fillStyle = C.crimson;
+    cx.beginPath(); cx.moveTo(e.x - sn * w, e.y + cs * w); cx.lineTo(e.x - sn * w + cs * L, e.y + cs * w + sn * L); cx.lineTo(e.x + sn * w + cs * L, e.y - cs * w + sn * L); cx.lineTo(e.x + sn * w, e.y - cs * w); cx.closePath(); cx.fill();
+    cx.globalAlpha = 0.8; cx.strokeStyle = C.crimson; cx.lineWidth = 1; cx.stroke(); cx.restore();
+    return;
+  }
   let lx, ly, big;
   if (e.type === 'spider' && e.wind > 0 && e.lx1 != null) { lx = e.lx1; ly = e.ly1; big = 3; }
   else if (e.mantisWind > 0 && e.mlx1 != null) { lx = e.mlx1; ly = e.mly1; big = 7; }
@@ -2750,6 +2774,10 @@ function hud(){
   const show = RUN && (state === 'play' || state === 'dying' || state === 'modal');
   for (const id of ['hudTL','hudTR','hudB','hudMode']) $(id).style.display = show ? '' : 'none';
   if (!show) { $('boss').style.display = 'none'; return; }
+  // you walked behind the slots (the small rooms are exactly one screen): let them go see-through
+  const psx = P.x - cam.x, psy = P.y - cam.y, behind = psy > H - 44 && Math.abs(psx - W / 2) < 88;
+  $('hudB').classList.toggle('behind', behind); $('hudMode').classList.toggle('behind', behind);
+  $('hudTL').classList.toggle('behind', psx < 70 && psy < 34);
   $('hudTL').innerHTML = `<div class="hpbar"><i style="width:${Math.max(0, P.hp / P.maxHp * 100)}%"></i><b style="transform:scaleX(${P.ward > 0 ? P.ward / 20 : 0})"></b></div>
     <div class="row"><span style="color:var(--crimson)">♥ ${Math.max(0, Math.ceil(P.hp))}/${P.maxHp}</span><span>⚗ ${RUN.potions} <span class="dim">[F]</span></span><span style="color:var(--gold)">● ${RUN.gold}</span></div>
     <div class="row" style="font-size:12px">${P.hexT > 0 ? '<span style="color:#9be05a">HEXED +30% dmg taken</span>' : ''}${P.rootT > 0 ? '<span style="color:#c98a5a">HELD</span>' : ''}${P.inWeb ? '<span style="color:#dcd6e8">WEBBED</span>' : ''}${rites(P) ? '<span style="color:#e05a3a">LAST RITES</span>' : ''}${P.sandT > 0 ? `<span style="color:#ff5ac8">SANDEVISTAN ${P.sandT.toFixed(1)}s</span>` : ''}${P.infT > 0 ? `<span style="color:#6fc3ff">INFINITY ${P.infT.toFixed(1)}s</span>` : ''}${P.snapWind > 0 ? `<span style="color:var(--gold)">STONES ${P.snapLit}/6 · HITS ${P.snapHits}/3</span>` : ''}${P.purpWind > 0 ? '<span style="color:#b45cff">HOLLOW PURPLE</span>' : ''}${P.stopT > 0 ? `<span style="color:#f0d040">TIME STOPPED ${P.stopT.toFixed(1)}s</span>` : ''}${P.frozenT > 0 ? `<span style="color:#f0d040">FROZEN IN TIME ${P.frozenT.toFixed(1)}s</span>` : ''}${P.silT > 0 ? '<span style="color:#e04060">OVERWHELMED: no casting</span>' : ''}${P.eyes > 0 ? `<span style="color:#e0303a">SHARINGAN ${P.eyes}</span>` : ''}${clones.some(cl => cl.owner === P) ? `<span style="color:#ff9a3c">CLONES ${clones.filter(cl => cl.owner === P).length}</span>` : ''}${P.wheelT > 0 || P.adapt ? `<span style="color:#e8d8a0">${P.wheelT > 0 ? 'WHEEL ' + P.wheelT.toFixed(0) + 's ' : ''}${P.adapt && Object.keys(P.adapt).length ? 'ADAPTED: ' + Object.entries(P.adapt).map(([k2, v]) => k2 + (v >= 2 ? '' : ' ½')).join(', ') : ''}</span>` : ''}</div>
@@ -3052,12 +3080,14 @@ function showShop(){
   }
   const stock = RUN.stock[key];
   const label = o => o.t === 'potion' ? 'Potion' : o.t === 'hp' ? 'Heart candle' : itemName(o.it);
+  // a flask you have no room for, or a rank you already reached elsewhere, can't be bought
+  const full = o => !o.sold && ((o.t === 'potion' && RUN.potions >= 4) || (o.it && o.it.kind === 'rankup' && owns(o.it)));
   const desc = o => o.t === 'potion' ? `Heals ${potionHeal()}. Carry up to 4.` : o.t === 'hp' ? '+15 max health, healed now.' : itemDesc(o.it);
   ov(`<h2>The Gravekeeper's Stall</h2><p class="dim">You have <b style="color:var(--gold)">${RUN.gold}</b> gold.</p><div class="cards">${stock.map((o, i) =>
-    `<div class="card ${o.sold || RUN.gold < o.price ? 'off' : ''}" data-i="${i}" ${o.it ? `data-k="${o.it.kind}" data-id="${o.it.id}"` : ''}><div class="t"><span class="ic"></span>${label(o)}<span class="pr" style="margin-left:auto">${o.sold ? 'sold' : o.price + 'g'}</span></div><div class="d">${desc(o)}</div></div>`).join('')}</div><button class="btn main" id="bLeave">Leave</button>`);
+    `<div class="card ${o.sold || full(o) || RUN.gold < o.price ? 'off' : ''}" data-i="${i}" ${o.it ? `data-k="${o.it.kind}" data-id="${o.it.id}"` : ''}><div class="t"><span class="ic"></span>${label(o)}<span class="pr" style="margin-left:auto">${o.sold ? 'sold' : full(o) ? 'full' : o.price + 'g'}</span></div><div class="d">${desc(o)}</div></div>`).join('')}</div><button class="btn main" id="bLeave">Leave</button>`);
   fillIcons();
   bindBtn('.card[data-i]', (e, b) => {
-    const o = stock[+b.dataset.i]; if (o.sold || RUN.gold < o.price) return;
+    const o = stock[+b.dataset.i]; if (o.sold || full(o) || RUN.gold < o.price) return;
     const done = () => { RUN.gold -= o.price; o.sold = true; sfx('shop_buy', 0.7); showShop(); };
     if (o.t === 'potion') { if (RUN.potions >= 4) return; done(); RUN.potions++; }
     else if (o.t === 'hp') { P.maxHp += 15; P.hp += 15; done(); }
@@ -3817,7 +3847,7 @@ if (SMOKE) {
     fresh(); RUN.floor = 1; const sg1 = spawnFoe('ghoul', 100, 100); RUN.floor = 5; const sg5 = spawnFoe('ghoul', 140, 100);
     RUN.floor = 10; const sg10 = spawnFoe('ghoul', 180, 100);
     ok(Math.abs(sg1.dmg - 14 * 0.85) < 1e-9 && Math.abs(sg5.hp / sg1.hp - 1.72) < 1e-9 && Math.abs(sg10.dmg / sg1.dmg - 1.63) < 1e-9, `foes hit 15% softer and grow gently over ten floors (floor 10 ghoul: ${sg10.hp.toFixed(0)} health, ${sg10.dmg.toFixed(1)} damage)`);
-    fresh(); RUN.floor = 1; const easyH = spawnHeir(heirFromRun(null)); ok(easyH.maxHp === 215 && easyH.dmgMult === 0.45 && spawnFounder().maxHp === 800, `a fresh 100-health Heir has ${easyH.maxHp} health and hits at 45%; the Founder has 800`);
+    fresh(); RUN.floor = 1; const easyH = spawnHeir(heirFromRun(null)); ok(easyH.maxHp === 178 && easyH.dmgMult === 0.45 && spawnFounder().maxHp === 800, `a fresh 100-health Heir has ${easyH.maxHp} health and hits at 45%; the Founder has 800`);
     // 29 big halls: the size, the layout, the camera, the edges
     fresh(3); RUN.ri = 1; enterRoom();
     ok(room.w === 40 && room.h === 24 && room.pw === 640 && P.x === 320 && P.y === (room.h - 2) * T + 6, 'combat rooms are four screens big and you walk in at the bottom middle');
@@ -3869,6 +3899,21 @@ if (SMOKE) {
     showBestiary(); ok(document.querySelectorAll('.beast').length === Object.keys(LORE).length && document.querySelectorAll('.beast canvas').length === 8, 'the bestiary lists every foe');
     ovOff();
     ok(Object.keys(SPELLS).every(id => GLYPH[id]) && Object.keys(RUNES).every(id => GLYPH[id] && RUNE_COL[id]) && POWER_IDS.every(id => GLYPH[id] && iconCanvas({kind:'spell', id}).width === 16), 'every spell, rune and power has an icon');
+    // 30 overhaul pass (2026-12): fixes found by bot playthroughs
+    fresh(); RUN.gold = 99; RUN.potions = 4; RUN.ri = 2; showShop();
+    const potCard = document.querySelector('.card[data-i="0"]'); ok(potCard.classList.contains('off') && potCard.textContent.includes('full'), 'the stall shows a potion as full when you carry 4');
+    potCard.click(); ok(RUN.gold === 99 && RUN.potions === 4, 'and clicking it does nothing'); ovOff(); state = 'play';
+    fresh(); P.spells = ['bolt', 'beam', null, null, 'nova', null]; unlock('kame'); P.modeCd = 0; switchMode(4); RUN.habits.casts = {bolt:30, beam:9, kame:2};
+    const thinH = heirFromRun(null);
+    ok(thinH.mode === 4 && thinH.spells[4] === 'kame' && thinH.spells[0] === 'bolt' && thinH.spells[1] === 'beam', 'dying in a barely unlocked mode leaves an Heir with your other spells in the empty slots (' + thinH.spells.join() + ')');
+    ok(thinH.habits.weights.bolt > thinH.habits.weights.kame, 'and it favours what you actually cast');
+    fresh(); P.spells = [null, null, 'ward', null, null, null]; unlock('clones'); P.modeCd = 0; switchMode(3); const harmless = heirFromRun(null);
+    ok(harmless.spells.includes('bolt'), 'an Heir left holding only Ward and Shadow Clones still gets a Bolt to fight with');
+    fresh(); RUN.floor = LAST_FLOOR; room.cleared = false; const fdr = spawnFounder(); fdr.x = P.x; fdr.y = P.y - 120; fdr.phase = 3; fdr.cd = 0; P.hp = P.maxHp = 1e4;
+    step(1); const fx0 = fdr.x, fy0 = fdr.y; step(20); ok(fdr.slamWind > 0 && Math.hypot(fdr.x - fx0, fdr.y - fy0) < 0.5, 'the Founder plants its feet before it charges');
+    draw(); step(30); ok(!(fdr.slamWind > 0) && Math.hypot(fdr.x - fx0, fdr.y - fy0) > 20, 'then charges along the lane it showed');
+    fresh(); P.y = 90; hud(); ok(!$('hudB').classList.contains('behind'), 'the slots are solid while you stand clear of them');
+    P.y = room.ph - 20; P.x = room.pw / 2; hud(); ok($('hudB').classList.contains('behind'), 'and go see-through when you walk behind them');
   } catch (err) { fail++; out.push('FAIL threw: ' + err.message + '\n' + err.stack); }
   const pre = document.createElement('pre'); pre.id = 'smokeout'; pre.textContent = `SMOKE ${fail ? 'FAIL' : 'PASS'} ${pass}/${pass + fail}\n` + out.join('\n'); document.body.appendChild(pre);
   document.title = `SMOKE ${fail ? 'FAIL' : 'PASS'} ${pass}/${pass + fail}`;
