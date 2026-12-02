@@ -108,7 +108,16 @@
   /* ---------- box-lid cards (menu + results) ---------- */
   .overlay{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; padding:14px;
     background:rgba(18,10,5,.58); z-index:20; }
-  .overlay.soft{ background:rgba(18,10,5,.30); }
+  .overlay.soft{ background:rgba(18,10,5,.16); }
+  .lid.result{ padding:16px 18px 10px; }
+  .lid.result h2{ font-size:clamp(26px,5.5vh,36px); }
+  .lid.result p{ margin-top:4px; }
+  .lid.result .stats{ margin-top:10px; }
+  .btns.two{ flex-direction:row; margin-top:12px; }
+  .btns.two .btn{ width:auto; flex:1 1 0; padding:12px 10px; white-space:nowrap; }
+  .btns.two .btn.primary{ flex:1.5 1 0; }
+  .lid.result .status{ margin-top:6px; min-height:0; }
+  .lid.result .status:empty{ display:none; }
   .hidden{ display:none !important; }
   .lid{ position:relative; width:min(92vw,392px); max-height:calc(100% - 8px); overflow:auto; text-align:center;
     color:var(--ink); border-radius:14px; padding:22px 22px 16px;
@@ -239,13 +248,13 @@
 
 <!-- GAME OVER -->
 <div class="overlay soft hidden" id="overlay">
-  <div class="lid">
+  <div class="lid result">
     <h2 id="ov-title">You win!</h2>
     <p id="ov-sub"></p>
     <div class="stats" id="ov-stats"></div>
-    <div class="btns">
+    <div class="btns two">
       <button class="btn primary" id="ov-btn">Play again</button>
-      <button class="btn" id="ov-menu">Main menu</button>
+      <button class="btn" id="ov-menu">Menu</button>
     </div>
     <div class="status" id="ov-status"></div>
   </div>
@@ -538,7 +547,9 @@ function applyWall(who,o,r,c){
 }
 function nextTurn(){
   S.turn=other(S.turn);
-  S.mode='move'; S.pending=null; S.hoverWall=null; S.hoverCell=null;
+  // your own action puts the tool back to Move; a wall picked during their turn stays picked
+  if(S.turn!==S.me) S.mode='move';
+  S.pending=null; S.hoverWall=null; S.hoverCell=null;
   computeLegal(); syncUI();
   // the piece lands (or the wall seats), then the clock gets pressed
   Sfx.play('press',{delay:.34, vol:.75});
@@ -694,10 +705,11 @@ function syncUI(){
 }
 function syncHint(){
   const h=$('hint'); if(!S){ h.textContent=''; return; }
-  if(now()-refuseT<1800 && h.classList.contains('err')) return;
+  if(isMyTurn() && now()-refuseT<1800 && h.classList.contains('err')) return;
   h.classList.remove('err');
   let t='';
-  if(S.over) t= S.winner===S.me ? 'You win!' : (S.vs==='cpu'?'The CPU wins.':'Your rival wins.');
+  if(S.idle) t='';
+  else if(S.over) t= S.winner===S.me ? 'You win!' : (S.vs==='cpu'?'The CPU wins.':'Your rival wins.');
   else if(S.vs==='online' && !net.live) t='Connecting...';
   else if(S.turn!==S.me) t= S.vs==='cpu' ? 'CPU is thinking...' : "Your rival's turn...";
   else if(S.mode==='move') t= S.n<2 ? 'Your move. Race to the far side.' : 'Your move.';
@@ -975,7 +987,7 @@ function render(t,dt){
   // goal row glow for the winner
   if(S.over&&S.how==='goal'){
     const k=Math.min(1,(t-S.winAt)/600), row=dCell(GOAL[S.winner],0).r;
-    g.fillStyle= S.winner==='blue'?`rgba(120,170,255,${.35*k})`:`rgba(255,140,110,${.35*k})`;
+    g.fillStyle=`rgba(255,206,110,${.32*k})`;
     for(let c=0;c<N;c++){ const cc=Math.abs(c-4)/4; if(cc<=k*1.2){ rr(g,cellX(c),cellY(row),C,C,.1); g.fill(); } }
   }
   // legal moves
@@ -1059,7 +1071,26 @@ function showResult(){
   $('ov-status').textContent= S.vs==='online' && !net.live ? (net.leftMsg||'Your rival left.') : (net.rmThem&&S.vs==='online' ? 'Your rival wants a rematch.' : '');
   $('ov-status').classList.remove('err');
   $('overlay').classList.remove('hidden');
+  placeResult();
 }
+// Keep the finished board in view: the card sits over the side panel on wide
+// screens, and at the end of the board the winner did NOT finish on in portrait.
+function placeResult(){
+  const ov=$('overlay'), card=ov.querySelector('.lid');
+  if(ov.classList.contains('hidden')||!S) return;
+  ov.style.alignItems=ov.style.justifyContent=ov.style.paddingTop=ov.style.paddingBottom='';
+  card.style.width=card.style.marginLeft='';
+  if(matchMedia('(min-aspect-ratio:5/4)').matches){
+    const rk=$('rack-top').getBoundingClientRect(), w=Math.min(392, rk.width+28);
+    ov.style.justifyContent='flex-start'; card.style.width=w+'px';
+    card.style.marginLeft=Math.max(0, rk.left+rk.width/2-w/2-14)+'px';
+  } else if(S.winner){
+    const goalAtTop = dCell(GOAL[S.winner],0).r===0;
+    ov.style.alignItems= goalAtTop ? 'flex-end' : 'flex-start';
+    if(!goalAtTop) ov.style.paddingTop='52px'; else ov.style.paddingBottom='10px';
+  }
+}
+addEventListener('resize',()=>placeResult());
 
 // ---------- menu ----------
 function showPanel(id){ ['panel-home','panel-online','panel-wait'].forEach(p=>$(p).classList.toggle('hidden',p!==id)); }
@@ -1088,7 +1119,7 @@ function startOnline(color){
 $('m-resume').onclick=()=>{ Sfx.unlock(); Sfx.play('click',{vol:.6}); closeMenu(); };
 $('m-cpu').onclick=()=>{ Sfx.unlock(); Sfx.play('click',{vol:.6}); startCPU(); };
 $('m-online').onclick=()=>{ Sfx.unlock(); Sfx.play('click',{vol:.6}); showPanel('panel-online'); setStatus(''); };
-$('m-back1').onclick=()=>{ net.close(); showPanel('panel-home'); };
+$('m-back1').onclick=()=>{ if(!(net.live&&S&&S.vs==='online'&&!S.over)) net.close(); openMenu(); };
 $('m-cancel').onclick=()=>{ net.close(); showPanel('panel-online'); setStatus(''); };
 $('m-snd').onclick=()=>{ Sfx.on=!Sfx.on; $('m-snd').textContent=Sfx.on?'on':'off'; Sfx.play('click',{vol:.6}); };
 $('m-create').onclick=()=>{ Sfx.unlock(); const c=code4(); net.connect(c,'host',()=>net.send({t:'create',code:c})); };
@@ -1210,15 +1241,16 @@ async function loadWaitFriends(){
 }
 
 // ---------- account-backed save (GLITCHBOX), CPU games only ----------
-if(window.GBSave) GBSave.register({
-  save:()=> (S && S.vs==='cpu' && !S.over) ? {
+const SAVE={
+  save:()=> (S && S.vs==='cpu' && !S.over && !S.idle) ? {
     blue:{...S.p.blue}, red:{...S.p.red},
     H:[...S.H].map((v,i)=>v?((i>>3)+','+(i&7)):null).filter(Boolean),
     V:[...S.V].map((v,i)=>v?((i>>3)+','+(i&7)):null).filter(Boolean),
     turn:S.turn, clock:{...S.clock}, walls:{...S.walls}, stats:S.stats
   } : null,
   load:d=>{ loadSnapshot(d); }
-});
+};
+if(window.GBSave) GBSave.register(SAVE);
 function loadSnapshot(d){
   net.close(); clearTimeout(cpuTimer); clearTimeout(resultTimer);
   S=newState('cpu','blue');
@@ -1454,6 +1486,20 @@ async function runSmoke(){
       heard.length=0; tryWall('H',3,3);
       ok('a refused wall knocks', heard.includes('nope'));
     } finally { Sfx.play=realPlay; }
+
+    startCPU(); tryMove(7,4); $('btn-v').click();
+    for(let i=0;i<60&&S.turn!=='blue';i++) await wait(20);
+    ok('a wall picked during the CPU turn is still picked on yours', S.mode==='wall'&&S.orient==='V');
+    tryWall('V',4,4);
+    ok('after your wall the tool goes back to Move', S.mode==='move');
+
+    // --- menu safety ---
+    startOnline('blue'); net.live=true; openMenu(); $('m-online').click(); $('m-back1').click();
+    ok('peeking at the online panel mid-game keeps the game', net.live && !S.over && !$('m-resume').classList.contains('hidden'));
+    net.close(); S=newState('cpu','blue'); S.idle=true; syncUI(); openMenu();
+    ok('the idle board behind the menu is not saveable and says nothing', SAVE.save()===null && $('hint').textContent==='');
+    startCPU(); tryMove(7,4);
+    ok('a CPU game in progress is saveable', SAVE.save() && SAVE.save().blue.r===7);
 
     // --- rendering ---
     for(let i=0;i<30;i++) render(now()+i*16,.016);
