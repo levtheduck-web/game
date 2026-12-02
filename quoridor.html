@@ -453,7 +453,8 @@ const isTouchDev=()=>matchMedia('(hover:none)').matches;
 
 // ---------- sound (real recordings in one sprite; silent if it fails to load) ----------
 const Sfx=(()=>{
-  const MAP={};   // filled in when the sprite ships
+  // [start, length] in seconds inside sfx/quoridor-sfx.m4a (built by ~/quoridor-sound/build-sfx.mjs)
+  const MAP={"move":[[0.1,0.14],[0.44,0.15],[0.79,0.21]],"jump":[[1.2,0.23]],"slide":[[1.63,0.26]],"thunk":[[2.09,0.26],[2.55,0.26]],"nope":[[3.01,0.16]],"press":[[3.37,0.18]],"click":[[3.75,0.14]],"tick":[[4.09,0.14]],"win":[[4.43,1.94]],"lose":[[6.57,1.84]]};
   let ctx=null, buf=null, loading=false, on=true;
   try{ on=localStorage.getItem('quoridor.sound')!=='off'; }catch(e){}
   if(SMOKE) on=false;
@@ -476,6 +477,7 @@ const Sfx=(()=>{
     src.start(ctx.currentTime+(o.delay||0), st, len);
   }
   return { unlock, play, MAP,
+    get ready(){ return !!buf; },
     get on(){ return on; },
     set on(v){ on=!!v; try{ localStorage.setItem('quoridor.sound', on?'on':'off'); }catch(e){} if(on) unlock(); } };
 })();
@@ -538,7 +540,8 @@ function nextTurn(){
   S.turn=other(S.turn);
   S.mode='move'; S.pending=null; S.hoverWall=null; S.hoverCell=null;
   computeLegal(); syncUI();
-  Sfx.play('press',{delay:.05, vol:.7});
+  // the piece lands (or the wall seats), then the clock gets pressed
+  Sfx.play('press',{delay:.34, vol:.75});
   if(S.vs==='cpu' && S.turn!==S.me) scheduleCPU();
 }
 function finish(winner, reason, how){
@@ -1427,6 +1430,30 @@ async function runSmoke(){
     ok('save loads walls, clocks and positions', S.H[2*W+3]===1&&S.V[5*W+5]===1&&S.clock.red===150&&S.walls.red===8&&S.p.blue.r===7);
     for(let i=0;i<60&&S.turn!=='blue';i++) await wait(20);
     ok('loading on the CPU turn lets the CPU move', S.turn==='blue'&&S.n===1, 'n='+S.n);
+
+    // --- sound cues (spy on the calls; the sprite itself is checked by the build) ---
+    const used=['move','jump','slide','thunk','nope','press','click','tick','win','lose'];
+    ok('every sound cue is in the sprite map', used.every(n=>Array.isArray(Sfx.MAP[n])&&Sfx.MAP[n].length), used.filter(n=>!Sfx.MAP[n]).join(','));
+    const heard=[], realPlay=Sfx.play; Sfx.play=n=>heard.push(n);
+    try{
+      startCPU(); S.clock.blue=12.2;
+      for(let i=0;i<7;i++) tickClock(.25);
+      const ticksHigh=heard.filter(n=>n==='tick').length; heard.length=0;
+      for(let i=0;i<12;i++) tickClock(.25);
+      ok('clock tick: silent above ten seconds, then once a second', ticksHigh===0 && heard.filter(n=>n==='tick').length===3, ticksHigh+' / '+heard.filter(n=>n==='tick').length+' at '+S.clock.blue.toFixed(2));
+      heard.length=0; S.turn='red'; S.clock.red=9.6; for(let i=0;i<8;i++) tickClock(.25);
+      ok('no tick for the rival clock', !heard.includes('tick'));
+      startCPU(); heard.length=0; tryMove(7,4);
+      ok('a move presses the clock', heard.includes('press'));
+      startCPU(); S.p.blue={r:1,c:3}; computeLegal(); heard.length=0; tryMove(0,3); await wait(500);
+      ok('winning plays the win sting, not the lose one', heard.includes('win')&&!heard.includes('lose'));
+      startCPU(); heard.length=0; S.clock.blue=.1; tickClock(.2); await wait(200);
+      ok('losing on time plays the lose sting', heard.includes('lose')&&!heard.includes('win'));
+      startCPU(); heard.length=0; $('btn-h').click(); tryWall('H',3,3); heard.length=0; await wait(30);
+      for(let i=0;i<60&&S.turn!=='blue';i++) await wait(20);
+      heard.length=0; tryWall('H',3,3);
+      ok('a refused wall knocks', heard.includes('nope'));
+    } finally { Sfx.play=realPlay; }
 
     // --- rendering ---
     for(let i=0;i<30;i++) render(now()+i*16,.016);
