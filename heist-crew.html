@@ -110,8 +110,8 @@ function shuffle(r,a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.flo
 
 // ═══════════════════════ data ═══════════════════════
 const ROLES={
-  hacker:{n:'Hacker',e:'💻',col:'#3ddc84',d:'Hacks keycard doors and security terminals — loops the cameras, kills the art sensors and releases the vault time-lock.'},
-  locksmith:{n:'Locksmith',e:'🔓',col:'#ffb020',d:'Picks locks and cracks safes silently. Everyone else has to crowbar and drill — loudly.'},
+  hacker:{n:'Hacker',e:'💻',col:'#3ddc84',d:'Hacks keycard doors and the security room: loops the cameras, kills the art sensors, releases the vault time-lock.'},
+  locksmith:{n:'Locksmith',e:'🔓',col:'#ffb020',d:'Picks locks and cracks safes without a sound. Everyone else has to crowbar and drill, loudly.'},
   muscle:{n:'Muscle',e:'💪',col:'#ff5a4a',d:'Takes guards down from behind, ties up civilians fast and carries two bags.'},
   lookout:{n:'Lookout',e:'👁️',col:'#39d0ff',d:'Sees every guard and camera through walls. [Q] throws a smoke bomb that blocks sight.'},
 };
@@ -243,8 +243,9 @@ function newWorld(seed,type,diff,crew){
     guards:M.guards.map(g=>({id:g.id,x:g.x,y:g.y,d:0,st:'patrol',ri:g.ri,wait:0,tx:0,ty:0,path:null,lost:0,seen:null})),
     civs:M.civs.map(c=>({id:c.id,x:c.x,y:c.y,d:Math.random()*6.28,st:'idle',t:0,tx:c.x,ty:c.y})),
     alarm:-1,alarmWhy:'',loopT:0,timeLock:false,sensorsOff:false,smokes:[],players:{},secured:0,bagsLying:[],phase:'play',res:null,driveT:0,everAlarm:false};
-  crew.forEach((c,i)=>{G.players[c.cid]={cid:c.cid,name:c.name,hue:c.hue,role:c.role,x:M.spawn[0]+(i-1.5)*.8,y:M.spawn[1],d:-Math.PI/2,carry:[],down:false,esc:false,det:0,sn:false,mv:0,smokeCD:0}});
+  crew.forEach((c,i)=>addCrew(c,i));
 }
+function addCrew(c,i){G.players[c.cid]={cid:c.cid,name:c.name,hue:c.hue,role:c.role,x:M.spawn[0]+(i-1.5)*.8,y:M.spawn[1],d:-Math.PI/2,carry:[],down:false,esc:false,det:0,sn:false,mv:0,smokeCD:0}}
 const has=(p,role)=>p.role===role||p.role==='all';
 const cap=p=>has(p,'muscle')?2:1;
 const isSolidAt=(x,y)=>{const tx=Math.floor(x),ty=Math.floor(y);if(tx<0||ty<0||tx>=MW||ty>=MH)return true;const t=M.T[M.at(tx,ty)];if(t===2)return true;if(t===3){const d=doorAt(tx,ty);return !d||!G.doors[d.id].open}return !!M.SOLID[M.at(tx,ty)]};
@@ -261,9 +262,11 @@ function los(x0,y0,x1,y1){
 function camAngle(c){return c.base+Math.sin(G.t*2*Math.PI/c.period+c.phase)*c.sweep}
 function sees(ox,oy,od,half,range,x,y){const d=dist(ox,oy,x,y);if(d>range||d<.05)return d<.05;if(Math.abs(angDiff(Math.atan2(y-oy,x-ox),od))>half)return false;return los(ox,oy,x,y)}
 const GUARD_HALF=.72,GUARD_RANGE=6.5,CAM_HALF=.55,CAM_RANGE=7,CIV_HALF=1.2,CIV_RANGE=5;
+// detection + chase numbers (tuned with the scripted careful/careless thieves)
+const TUNE={gNear:1.2,gFar:.25,cam:.7,decay:.4,chase:2.7,chaseHalf:1.4,chaseRange:8,grab:.45,civ:2.5,call:4};
 
 // ── actions (host / solo) ──
-function startAlarm(why){if(G.alarm>=0||G.phase!=='play')return;G.alarm=M.police;G.alarmWhy=why;G.everAlarm=true;for(const g of G.guards)if(g.st!=='ko')g.st='alert';hmsg('🚨 ALARM — '+why+'. Police in '+M.police+'s.','bad');sfx('alarm')}
+function startAlarm(why,wx,wy){if(G.alarm>=0||G.phase!=='play')return;G.alarm=M.police;G.alarmWhy=why;G.everAlarm=true;for(const g of G.guards)if(g.st!=='ko'){g.st='alert';g.path=null;g.repath=0;g.onRoute=false;g.seen=wx!=null?{x:wx,y:wy}:null}hmsg('🚨 ALARM! '+why[0].toUpperCase()+why.slice(1)+'. Police in '+M.police+'s.','bad');sfx('alarm')}
 function noise(x,y,r){for(const g of G.guards){if(g.st==='ko'||g.st==='alert')continue;if(dist(g.x,g.y,x,y)<=r){g.st='investigate';g.tx=x;g.ty=y;g.path=null;g.lost=4}}}
 // what a player can do, and how long it takes (seconds held)
 function interactions(p){
@@ -271,7 +274,7 @@ function interactions(p){
   const near=(x,y,r)=>dist(p.x,p.y,x,y)<=r;
   for(const d of M.doors){const s=G.doors[d.id];if(s.lock==='none'||!near(d.x+.5,d.y+.5,1.5))continue;
     if(s.lock==='key')out.push(has(p,'locksmith')?{a:'pick',id:d.id,t:1.5,txt:'Pick the lock'}:{a:'crowbar',id:d.id,t:4,txt:'Crowbar the door (loud)',loud:6});
-    else if(s.lock==='card')out.push(has(p,'hacker')?{a:'hackdoor',id:d.id,t:2,txt:'Hack the keycard reader'}:{a:'none',txt:'Keycard lock: needs the hacker',dd:dist(p.x,p.y,d.x+.5,d.y+.5)});
+    else if(s.lock==='card')out.push(has(p,'hacker')?{a:'hackdoor',id:d.id,t:2,txt:'Hack the keycard reader'}:{a:'force',id:d.id,t:6,txt:'Force the keycard door (loud)',loud:8});
     else if(s.lock==='vault')out.push(G.timeLock?{a:'vault',id:d.id,t:2.5,txt:'Spin the vault door open'}:{a:'none',txt:'Vault time-lock is engaged',dd:dist(p.x,p.y,d.x+.5,d.y+.5)});}
   for(const t of M.terms){if(!near(t.x,t.y,1.6))continue;if(has(p,'hacker'))out.push({a:'hack',id:t.id,t:t.main?3:4,txt:t.main?'Hack security (loop cameras, kill sensors, release vault)':'Hack this PC (loop cameras)'})}
   const capLeft=cap(p)-p.carry.length;
@@ -283,10 +286,10 @@ function interactions(p){
   for(let i=0;i<G.bagsLying.length;i++){const b=G.bagsLying[i];if(near(b.x,b.y,1.1)&&capLeft>0)out.push({a:'bag',id:i,t:.3,txt:'Pick up the bag'})}
   for(const g of G.guards){const gi=G.guards.indexOf(g);if(g.st==='ko'||!near(g.x,g.y,1.1))continue;if(has(p,'muscle')&&!sees(g.x,g.y,g.d,GUARD_HALF,GUARD_RANGE,p.x,p.y))out.push({a:'ko',id:gi,t:.25,txt:'Take him down'})}
   for(let ci=0;ci<G.civs.length;ci++){const c=G.civs[ci];if(c.st==='tied'||!near(c.x,c.y,1.1))continue;out.push({a:'tie',id:ci,t:has(p,'muscle')?.6:1.5,txt:'Zip-tie them'})}
-  for(const q of Object.values(G.players)){if(q===p||!q.down||!near(q.x,q.y,1.1))continue;out.push({a:'revive',id:q.cid,t:2.5,txt:'Get '+q.name+' back up'})}
+  for(const q of Object.values(G.players)){if(q===p||!q.down||q.left||!near(q.x,q.y,1.1))continue;out.push({a:'revive',id:q.cid,t:2.5,txt:'Get '+q.name+' back up'})}
   // whatever you're closest to comes first, so E never reaches past the safe for the door behind you
   const at=o=>{const f=(a,id)=>a.find(z=>z.id===id);let q;
-    if(o.a==='pick'||o.a==='crowbar'||o.a==='hackdoor'||o.a==='vault'){q=f(M.doors,o.id);return q&&[q.x+.5,q.y+.5]}
+    if(o.a==='pick'||o.a==='crowbar'||o.a==='force'||o.a==='hackdoor'||o.a==='vault'){q=f(M.doors,o.id);return q&&[q.x+.5,q.y+.5]}
     if(o.a==='hack'){q=f(M.terms,o.id);return q&&[q.x,q.y]}if(o.a==='grab'){q=f(M.loot,o.id);return q&&[q.x,q.y]}
     if(o.a==='bag'){q=G.bagsLying[o.id];return q&&[q.x,q.y]}if(o.a==='ko'){q=G.guards[o.id];return q&&[q.x,q.y]}
     if(o.a==='tie'){q=G.civs[o.id];return q&&[q.x,q.y]}if(o.a==='revive'){q=G.players[o.id];return q&&[q.x,q.y]}return null};
@@ -299,10 +302,10 @@ function doAction(p,act){
   const opts=interactions(p),o=opts.find(x=>x.a===act.a&&x.id===act.id);if(!o)return false;
   if(o.loud)noise(p.x,p.y,o.loud);
   switch(o.a){
-    case'pick':case'crowbar':case'hackdoor':G.doors[o.id].lock='none';G.doors[o.id].open=1;G.doors[o.id].openT=3;sfx('unlock');break;
+    case'pick':case'crowbar':case'force':case'hackdoor':G.doors[o.id].lock='none';G.doors[o.id].open=1;G.doors[o.id].openT=3;sfx('unlock');break;
     case'vault':G.doors[o.id].lock='none';G.doors[o.id].open=1;G.doors[o.id].openT=1e9;sfx('vault');hmsg('🔓 The vault door swings open.','good');break;
     case'hack':{const t=M.terms[o.id];G.loopT=45;if(t.main){G.sensorsOff=true;G.timeLock=true;for(const d of M.doors)if(G.doors[d.id].lock==='card')G.doors[d.id].lock='none';hmsg('💻 Cameras looped, sensors off, vault time-lock released, keycard doors open.','good')}else hmsg('💻 Cameras looped for 45 seconds.','good');sfx('hack');break}
-    case'grab':{const l=M.loot[o.id];G.loot[o.id].taken=true;p.carry.push({kind:l.kind,v:l.v});if(l.cont==='wall'&&!G.sensorsOff)startAlarm('a painting\'s pressure sensor went off');sfx('grab');break}
+    case'grab':{const l=M.loot[o.id];G.loot[o.id].taken=true;p.carry.push({kind:l.kind,v:l.v});if(l.cont==='wall'&&!G.sensorsOff)startAlarm('a painting\'s pressure sensor went off',l.x,l.y);sfx('grab');break}
     case'bag':{const b=G.bagsLying.splice(o.id,1)[0];p.carry.push({kind:b.kind,v:b.v});sfx('grab');break}
     case'ko':G.guards[o.id].st='ko';sfx('ko');break;
     case'tie':G.civs[o.id].st='tied';sfx('tie');break;
@@ -322,20 +325,25 @@ function simStep(dt){
   const pls=Object.values(G.players);
   for(const p of pls)if(p.smokeCD>0)p.smokeCD=Math.max(0,p.smokeCD-dt);
   // doors: unlocked doors swing open for anyone close, and close again behind them
-  M.doors.forEach((d,i)=>{const s=G.doors[i];if(s.lock!=='none')return;const cx=d.x+.5,cy=d.y+.5;const someone=pls.some(p=>!p.down&&!p.esc&&dist(p.x,p.y,cx,cy)<1.25)||G.guards.some(g=>g.st!=='ko'&&dist(g.x,g.y,cx,cy)<1.25)||G.civs.some(c=>dist(c.x,c.y,cx,cy)<1.2);
+  M.doors.forEach((d,i)=>{const s=G.doors[i];const cx=d.x+.5,cy=d.y+.5;if(s.lock!=='none'){if(s.lock!=='vault'){const gd=G.guards.some(g=>g.st!=='ko'&&dist(g.x,g.y,cx,cy)<1.25);if(gd){s.open=1;s.openT=1.2}else if(s.open){s.openT-=dt;if(s.openT<=0)s.open=0}}return}const someone=pls.some(p=>!p.down&&!p.esc&&dist(p.x,p.y,cx,cy)<1.25)||G.guards.some(g=>g.st!=='ko'&&dist(g.x,g.y,cx,cy)<1.25)||G.civs.some(c=>dist(c.x,c.y,cx,cy)<1.2);
     if(someone){s.open=1;s.openT=Math.max(s.openT,2)}else if(s.openT<1e8){s.openT-=dt;if(s.openT<=0)s.open=0}});
   // guards
   for(const g of G.guards){
     if(g.st==='ko')continue;
-    const fast=g.st==='alert'?3.3:g.st==='investigate'?2.2:1.6;
+    const fast=g.st==='alert'?TUNE.chase:g.st==='investigate'?2.2:1.6;
     let tx,ty;
     if(g.st==='alert'){
-      let tgt=null,bd=99;for(const p of pls){if(p.down||p.esc)continue;const d=dist(g.x,g.y,p.x,p.y);if(d<bd&&(sees(g.x,g.y,g.d,Math.PI,9,p.x,p.y)||d<2)){bd=d;tgt=p}}
-      if(tgt){g.seen={x:tgt.x,y:tgt.y};g.lost=6;if(bd<.62){tgt.down=true;tgt.carry.forEach(b=>G.bagsLying.push({x:tgt.x,y:tgt.y,kind:b.kind,v:b.v}));tgt.carry=[];hmsg('🚔 '+tgt.name+' got tackled and cuffed!','bad');sfx('down')}}
+      let tgt=null,bd=99;for(const p of pls){if(p.down||p.esc)continue;const d=dist(g.x,g.y,p.x,p.y);if(d<bd&&(sees(g.x,g.y,g.d,TUNE.chaseHalf,TUNE.chaseRange,p.x,p.y)||d<2)){bd=d;tgt=p}}
+      if(tgt){if(!g.seen)g.path=null;g.seen={x:tgt.x,y:tgt.y};g.lost=6;
+        // a tackle takes a moment of grabbing: keep running and you can tear free
+        if(bd<.62){g.grab=(g.grab||0)+dt;if(g.grab>=TUNE.grab){g.grab=0;tgt.down=true;tgt.det=0;tgt.carry.forEach(b=>G.bagsLying.push({x:tgt.x,y:tgt.y,kind:b.kind,v:b.v}));tgt.carry=[];hmsg('🚔 '+(tgt.cid==='solo'?'You got':tgt.name+' got')+' tackled and cuffed!','bad');sfx('down')}}else g.grab=Math.max(0,(g.grab||0)-dt*2)}
       else g.lost-=dt;
-      const goal=g.seen||{x:g.x,y:g.y};
-      if(!g.path||g.repath<=0){g.path=M.pathTo(Math.floor(g.x),Math.floor(g.y),Math.floor(goal.x),Math.floor(goal.y))||[];g.repath=.5}g.repath-=dt;
-      const nx=g.path[0];if(nx){tx=nx[0];ty=nx[1];if(dist(g.x,g.y,tx,ty)<.15)g.path.shift()}else{tx=goal.x;ty=goal.y}
+      const goal=g.seen;
+      if(goal){g.onRoute=false;if(!g.path||g.repath<=0){g.path=M.pathTo(Math.floor(g.x),Math.floor(g.y),Math.floor(goal.x),Math.floor(goal.y))||[];g.repath=.5}g.repath-=dt;
+        const nx=g.path[0];if(nx){tx=nx[0];ty=nx[1];if(dist(g.x,g.y,tx,ty)<.15)g.path.shift()}else{tx=goal.x;ty=goal.y;if(!tgt&&dist(g.x,g.y,tx,ty)<.3){g.seen=null;g.path=null}}}
+      else if(!g.onRoute){const rp=M.guards[g.id].route[g.ri];if(!g.path||g.repath<=0){g.path=M.pathTo(Math.floor(g.x),Math.floor(g.y),Math.floor(rp.x),Math.floor(rp.y))||[];g.repath=3}g.repath-=dt;
+        const nx=g.path[0];if(nx){tx=nx[0];ty=nx[1];if(dist(g.x,g.y,tx,ty)<.15)g.path.shift()}else{g.onRoute=true;g.path=null}}
+      else{const route=M.guards[g.id].route,wp=route[g.ri];tx=wp.x;ty=wp.y;if(dist(g.x,g.y,tx,ty)<.12)g.ri=(g.ri+1)%route.length}
     }else if(g.st==='investigate'){
       if(!g.path){g.path=M.pathTo(Math.floor(g.x),Math.floor(g.y),Math.floor(g.tx),Math.floor(g.ty))||[]}
       const nx=g.path[0];if(nx){tx=nx[0];ty=nx[1];if(dist(g.x,g.y,tx,ty)<.15)g.path.shift()}else{g.lost-=dt;g.d+=dt*1.6*Math.sin(G.t*1.3);if(g.lost<=0){g.st='return';g.path=null}}
@@ -349,14 +357,16 @@ function simStep(dt){
     }
     if(tx!=null){const a=Math.atan2(ty-g.y,tx-g.x),d=dist(g.x,g.y,tx,ty),s=Math.min(d,fast*dt);g.x+=Math.cos(a)*s;g.y+=Math.sin(a)*s;if(d>.02)g.d+=angDiff(a,g.d)*Math.min(1,dt*8)}
     // a knocked-out colleague is a dead giveaway
-    if(g.st!=='alert')for(const o of G.guards)if(o.st==='ko'&&sees(g.x,g.y,g.d,GUARD_HALF,GUARD_RANGE,o.x,o.y))startAlarm('a guard found an unconscious colleague');
+    if(g.st!=='alert')for(const o of G.guards)if(o.st==='ko'&&sees(g.x,g.y,g.d,GUARD_HALF,GUARD_RANGE,o.x,o.y))startAlarm('a guard found a knocked-out colleague',o.x,o.y);
   }
   // civilians wander, and panic if they spot a masked crew member
   for(const c of G.civs){
     if(c.st==='tied')continue;
-    if(c.st==='panic'){c.t-=dt;if(c.t<=0){startAlarm('a civilian called the police');c.st='hide'}continue}
+    if(c.st==='panic'){c.t-=dt;if(c.t<=0){startAlarm('a civilian called the police',c.x,c.y);c.st='hide'}continue}
     if(c.st==='hide')continue;
-    for(const p of pls)if(!p.down&&!p.esc&&sees(c.x,c.y,c.d,CIV_HALF,CIV_RANGE,p.x,p.y)){c.st='panic';c.t=3.2;sfx('scream');break}
+    let spot=false;for(const p of pls)if(!p.down&&!p.esc&&sees(c.x,c.y,c.d,CIV_HALF,CIV_RANGE,p.x,p.y)){spot=true;break}
+    c.sus=spot?(c.sus||0)+dt*TUNE.civ:Math.max(0,(c.sus||0)-dt);
+    if(c.sus>=1){c.st='panic';c.t=TUNE.call;sfx('scream')}
     if(c.st!=='idle')continue;
     c.t-=dt;if(c.t<=0){const rm=M.rooms[M.civs[c.id].room];c.tx=rm.x+.5+Math.random()*(rm.w-1);c.ty=rm.y+.5+Math.random()*(rm.h-1);c.t=3+Math.random()*4}
     const a=Math.atan2(c.ty-c.y,c.tx-c.x),d=dist(c.x,c.y,c.tx,c.ty);if(d>.2){const nx=c.x+Math.cos(a)*Math.min(d,.7*dt),ny=c.y+Math.sin(a)*Math.min(d,.7*dt);if(!isSolidAt(nx,ny)){c.x=nx;c.y=ny;c.d+=angDiff(a,c.d)*Math.min(1,dt*5)}else c.t=0}
@@ -365,10 +375,10 @@ function simStep(dt){
   for(const p of pls){
     if(p.down||p.esc){p.det=0;continue}
     let rate=0;const mvMul=p.mv>2.2?1.6:p.sn?.55:1;
-    for(const g of G.guards){if(g.st==='ko')continue;const d=dist(g.x,g.y,p.x,p.y);if(g.st!=='alert'&&sees(g.x,g.y,g.d,GUARD_HALF,GUARD_RANGE,p.x,p.y))rate=Math.max(rate,(.45+1.8*(1-d/GUARD_RANGE))*mvMul)}
-    if(G.loopT<=0)for(const c of M.cams){if(sees(c.x,c.y,camAngle(c),CAM_HALF,CAM_RANGE,p.x,p.y))rate=Math.max(rate,1.1*mvMul)}
-    if(rate>0)p.det=Math.min(1,p.det+rate*dt);else p.det=Math.max(0,p.det-dt*.3);
-    if(p.det>=1&&G.alarm<0)startAlarm(p.name+' was spotted');
+    for(const g of G.guards){if(g.st==='ko')continue;const d=dist(g.x,g.y,p.x,p.y);if(g.st!=='alert'&&sees(g.x,g.y,g.d,GUARD_HALF,GUARD_RANGE,p.x,p.y))rate=Math.max(rate,(TUNE.gNear*(1-d/GUARD_RANGE)+TUNE.gFar)*mvMul)}
+    if(G.loopT<=0)for(const c of M.cams){if(sees(c.x,c.y,camAngle(c),CAM_HALF,CAM_RANGE,p.x,p.y))rate=Math.max(rate,TUNE.cam*mvMul)}
+    if(rate>0)p.det=Math.min(1,p.det+rate*dt);else p.det=Math.max(0,p.det-dt*TUNE.decay);
+    if(p.det>=1&&G.alarm<0)startAlarm((p.cid==='solo'?'you were':p.name+' was')+' spotted',p.x,p.y);
     // running makes noise
     if(p.mv>2.2&&!p.sn&&Math.random()<dt*3)noise(p.x,p.y,2.6);
     // reaching the van secures everything you carry
@@ -386,11 +396,11 @@ const inVan=p=>p.x>M.van.x-.6&&p.x<M.van.x+M.van.w+.6&&p.y>M.van.y-.8&&p.y<M.van
 function lootTotal(){return M.loot.reduce((a,l)=>a+l.v,0)}
 function endHeist(why){
   if(G.phase!=='play')return;G.phase='end';
-  const pls=Object.values(G.players),caught=pls.filter(p=>p.down||(why==='caught'&&!inVan(p))).length;
+  const pls=Object.values(G.players),caught=pls.filter(p=>!p.left&&(p.down||(why==='caught'&&!inVan(p)))).length;
   const stealth=!G.everAlarm&&why==='escaped';
   const take=why==='downed'?0:Math.round(G.secured*(stealth?1.3:1)-caught*1500);
   const frac=G.secured/Math.max(1,lootTotal());
-  const stars=why==='downed'?0:Math.max(1,Math.min(5,Math.round(frac*6)+(stealth?1:0)-caught));
+  const stars=why==='downed'||!G.secured?0:Math.max(1,Math.min(5,Math.round(frac*6)+(stealth?1:0)-caught));
   G.res={why,take:Math.max(0,take),secured:G.secured,stealth,caught,stars,total:lootTotal()};
   sfx(why==='escaped'?'win':'lose');
 }
@@ -452,7 +462,7 @@ function sfx(k){({unlock:()=>{tone(900,.05,'square',.06);setTimeout(()=>tone(130
 let lastAlarmBeep=0;
 function msg(t,kind){if(quiet)return;const el=document.createElement('div');el.className='tst '+(kind||'');el.textContent=t;const box=$('toast');box.appendChild(el);while(box.children.length>3)box.firstChild.remove();setTimeout(()=>{el.style.opacity='0';setTimeout(()=>el.remove(),450)},kind==='bad'?3600:2800)}
 // host messages reach everyone (the toast rides along in the next snapshot)
-let HMSG=[];function hmsg(t,k){msg(t,k);HMSG.push([t,k||''])}
+let HMSG=[];function hmsg(t,k){msg(t,k);if(NET.mode==='host')HMSG.push([t,k||''])}
 
 // ═══════════════════════ rendering ═══════════════════════
 const cv=$('cv'),ctx=cv.getContext('2d');
@@ -510,7 +520,7 @@ function drawStaticMap(){
   for(const rm of M.rooms)drawFloor(rm,r);
   // furniture
   for(const f of M.furn)drawFurn(f,r);
-  // ── walls: raised blocks — a cap on top, a papered face where they meet the room below, a soft shadow on that floor ──
+  // ── walls: raised blocks: a cap on top, a papered face where they meet the room below, a soft shadow on that floor ──
   for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){
     if(M.T[at(x,y)]!==2)continue;
     const below=y+1<MH?M.T[at(x,y+1)]:0,rmB=y+1<MH?M.RM[at(x,y+1)]:-1;
@@ -773,7 +783,7 @@ function renderHud(){
   $('hLoot').textContent='💰 $'+G.secured.toLocaleString()+' / $'+lootTotal().toLocaleString();
   const al=$('hAlarm');if(G.alarm>=0){al.className='pill alarm';al.textContent='🚨 Police in '+Math.ceil(G.alarm)+'s'}else{al.className='pill stealth';al.textContent=G.loopT>0?'📷 Cameras looped '+Math.ceil(G.loopT)+'s':'🤫 Stealth'}
   const me=G.players[ME];
-  $('hBag').textContent=me?(me.down?'🚔 You\'re cuffed — a teammate can free you':me.carry.length?'🎒 '+me.carry.map(b=>LOOT[b.kind].n+' $'+b.v.toLocaleString()).join(' + '):'🎒 empty'+(has(me,'lookout')?(me.smokeCD>0?' · 💨 '+Math.ceil(me.smokeCD)+'s':' · [Q] smoke'):'')):'';
+  $('hBag').textContent=me?(me.down?'🚔 Cuffed. A teammate can free you':me.carry.length?'🎒 '+me.carry.map(b=>LOOT[b.kind].n+' $'+b.v.toLocaleString()).join(' + '):'🎒 empty'+(has(me,'lookout')?(me.smokeCD>0?' · 💨 '+Math.ceil(me.smokeCD)+'s':' · [Q] smoke'):'')):'';
   const key=Object.values(G.players).map(p=>p.cid+p.down+p.esc+p.carry.length+p.role).join('|');
   if(key!==hudKey){hudKey=key;$('crew').innerHTML=Object.values(G.players).map(p=>`<div class="cr${p.down?' down':''}"><i style="background:${ROLES[p.role]?ROLES[p.role].col:'#ffcf3a'}"></i>${esc(p.name)} · ${ROLES[p.role]?ROLES[p.role].e:'⭐'}${p.down?' cuffed':''}${p.carry.length?' 🎒'.repeat(p.carry.length):''}</div>`).join('')}
   const pr=$('prompt');const opts=currentOpts();
@@ -783,16 +793,16 @@ function renderHud(){
 }
 
 // ═══════════════════════ solo + flow ═══════════════════════
-function startSolo(type,diff){
+function startSolo(type,diff,seed){
   netClose();NET.mode='off';NETROLE='solo';ME='solo';mode='play';hideSheet();$('titleOv').classList.remove('on');
-  newWorld(1+Math.floor(Math.random()*1e9),type,diff,[{cid:'solo',name:'You',hue:45,role:'all'}]);G.players.solo.role='all';
+  newWorld(seed||1+Math.floor(Math.random()*1e9),type,diff,[{cid:'solo',name:'You',hue:45,role:'all'}]);G.players.solo.role='all';
   CAMX=G.players.solo.x;CAMY=G.players.solo.y;msg('Get in, take what you can carry, and get back to the van.');
 }
 let endShown=false;
 function checkEnd(){
   if(!G||G.phase!=='end'||endShown)return;endShown=true;
   setTimeout(()=>{const r=G.res||{};const lbl={escaped:r.stealth?'🚐 Clean getaway!':'🚐 Got away, sirens and all',caught:'🚔 The police arrived',downed:'🚔 The whole crew got cuffed'}[r.why]||'Heist over';
-    if(r.why==='escaped'){try{if(!DEMO&&window.GLITCHBOX&&GLITCHBOX.score)GLITCHBOX.score(r.take)}catch(e){}}
+    if(r.why==='escaped'){try{if(!DEMO&&!/debug|smoke|check/.test(location.hash)&&window.GLITCHBOX&&GLITCHBOX.score)GLITCHBOX.score(r.take)}catch(e){}}
     showSheet(`<h2>${lbl}</h2><div class="stars">${'★'.repeat(r.stars||0)}<span style="opacity:.25">${'★'.repeat(5-(r.stars||0))}</span></div>
       <div class="tl"><div><span>Loot in the van</span><b class="p">$${(r.secured||0).toLocaleString()} of $${(r.total||0).toLocaleString()}</b></div>
       ${r.stealth?'<div><span>Nobody ever knew (stealth bonus)</span><b class="p">+30%</b></div>':''}${r.caught?`<div><span>Crew left behind ×${r.caught}</span><b class="f">-$${(r.caught*1500).toLocaleString()}</b></div>`:''}
@@ -814,17 +824,17 @@ function showHow(){showSheet(`<h2>📋 The crew</h2><div class="how">${ROLE_IDS.
 // ═══════════════════════ multiplayer ═══════════════════════
 // The host simulates the heist; everyone moves their own character.
 //   guest → host  {t:'hi',cid,name,hue} {t:'role',cid,role} {t:'hb'} {t:'bye'}
-//   everyone→all  {t:'p',cid,x,y,d,mv,sn,w}   (15/s — your own position)
+//   everyone→all  {t:'p',cid,x,y,d,mv,sn,w}   (15/s, your own position)
 //   guest → host  {t:'a',cid,act} {t:'drop',cid} {t:'smoke',cid,d,x,y}
 //   host  → all   {t:'st',ph:lobby|play,h,heist,diff,seed,pl:[[cid,name,hue,role]]}  {t:'w',...snapshot}
 const MAXP=4,GONE=15000;
 const CODE_A='ABCDEFGHJKMNPQRSTUVWXYZ';
 const rcode=n=>Array.from({length:n},()=>CODE_A[Math.floor(Math.random()*CODE_A.length)]).join('');
 const MYID=rcode(8);
-const NET={mode:'off',ws:null,code:'',st:null,lastHost:0,lastHb:0,lastP:0,lastW:0};
+const NET={mode:'off',ws:null,code:'',st:null,lastHost:0,lastHb:0,lastP:0,lastW:0,leftAt:0};
 let HS=null,NAME='',HUE=Math.floor(Math.random()*360);try{NAME=localStorage.getItem('heist.name')||''}catch(e){}
 function wsURL(room,role){const b=window.GLITCHBOX_WS&&!/PLACEHOLDER/i.test(window.GLITCHBOX_WS)?window.GLITCHBOX_WS:(location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/ws';return b+'?room='+encodeURIComponent(room)+'&role='+role}
-function netConnect(room,role){netClose();NET.code=room;NET.mode=role;NETROLE=role;NET.lastHost=Date.now();let ws;try{ws=new WebSocket(wsURL(room,role))}catch(e){mpHome('Couldn\'t reach the game server.');return}
+function netConnect(room,role){netClose();NET.code=room;NET.mode=role;NETROLE=role;NET.lastHost=Date.now();NET.leftAt=0;let ws;try{ws=new WebSocket(wsURL(room,role))}catch(e){mpHome('Couldn\'t reach the game server.');return}
   NET.ws=ws;ws.onopen=()=>ws.send(JSON.stringify(role==='host'?{t:'create',code:room,max:MAXP}:{t:'join',code:room}));ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}onNet(m)};
   ws.onclose=()=>{if(NET.ws===ws){NET.ws=null;if(NET.mode!=='off')mpLost('Lost the connection to the game.')}}}
 function netSend(o){if(NET.ws&&NET.ws.readyState===1)NET.ws.send(JSON.stringify(o))}
@@ -833,8 +843,9 @@ const myName=()=>(NAME||'Crew').slice(0,12);
 function onNet(m){
   if(m.t==='created'){HS={ph:'lobby',players:[],heist:'bank',diff:'normal',seed:0,seen:{}};hostIn({t:'hi',cid:MYID,name:myName(),hue:HUE});return}
   if(m.t==='joined'||m.t==='start'){if(NET.mode==='guest')netSend({t:'hi',cid:MYID,name:myName(),hue:HUE});return}
-  if(m.t==='error'){const t=m.msg||'That didn\'t work.';netClose();NET.mode='off';mpHome(t==='No game with that code.'?'No room with that code — check the letters.':t);return}
-  if(m.t==='left')return;
+  if(m.t==='error'){const t=m.msg||'That didn\'t work.';netClose();NET.mode='off';mpHome(t==='No game with that code.'?'No crew with that code. Check the letters.':t);return}
+  if(m.t==='left'){NET.leftAt=Date.now();return}
+  if(m.t==='end'&&NET.mode==='guest'){mpLost('The host closed the crew.');return}
   if(m.t==='p'){if(G&&G.players[m.cid]&&m.cid!==ME){const p=G.players[m.cid];p.tx=m.x;p.ty=m.y;p.d=m.d;p.mv=m.mv;p.sn=m.sn;p.walkT=m.w;if(!p.seenAt){p.x=m.x;p.y=m.y}p.seenAt=Date.now()}if(HS&&m.cid)HS.seen[m.cid]=Date.now();return}
   if(NET.mode==='host'){hostIn(m);return}
   if(m.to&&m.to!==MYID)return;
@@ -845,16 +856,19 @@ function onNet(m){
 const HP=cid=>HS.players.find(p=>p.cid===cid);
 function hostIn(m){
   if(!HS)return;if(m.cid)HS.seen[m.cid]=Date.now();
-  if(m.t==='hi'){const p=HP(m.cid);if(p){p.name=String(m.name||p.name).slice(0,12);p.hue=+m.hue||0}else{if(HS.players.length>=MAXP){netSend({t:'full',to:m.cid});return}HS.players.push({cid:m.cid,name:String(m.name||'Crew').slice(0,12),hue:+m.hue||0,role:ROLE_IDS.find(r=>!HS.players.some(q=>q.role===r))||'muscle'})}hostPush()}
+  if(m.t==='hi'){const p=HP(m.cid);if(p){p.name=String(m.name||p.name).slice(0,12);p.hue=+m.hue||0}else{if(HS.players.length>=MAXP){netSend({t:'full',to:m.cid});return}const np={cid:m.cid,name:String(m.name||'Crew').slice(0,12),hue:+m.hue||0,role:ROLE_IDS.find(r=>!HS.players.some(q=>q.role===r))||'muscle'};HS.players.push(np);if(HS.ph==='play'&&G&&G.phase==='play'&&!G.players[np.cid])addCrew(np,HS.players.length-1)}hostPush()}
   else if(m.t==='role'){const p=HP(m.cid);if(p&&ROLES[m.role]&&HS.ph==='lobby'&&!HS.players.some(q=>q!==p&&q.role===m.role)){p.role=m.role;hostPush()}}
   else if(m.t==='a'){if(G)doAction(G.players[m.cid],m.act)}
   else if(m.t==='drop'){if(G)dropBag(G.players[m.cid])}
   else if(m.t==='smoke'){if(G){const p=G.players[m.cid];if(p){p.d=m.d;smoke(p)}}}
   else if(m.t==='bye')hostDrop(m.cid);
 }
-function hostDrop(cid){if(cid===MYID)return;HS.players=HS.players.filter(p=>p.cid!==cid);if(G&&G.players[cid]){G.players[cid].down=true;G.players[cid].left=true}hostPush()}
+function hostDrop(cid){if(cid===MYID||!HP(cid))return;const who=HP(cid);HS.players=HS.players.filter(p=>p.cid!==cid);delete HS.seen[cid];const q=G&&G.players[cid];if(q&&!q.left){for(const b of q.carry)G.bagsLying.push({x:q.x,y:q.y,kind:b.kind,v:b.v});q.carry=[];q.down=true;q.left=true;if(G.phase==='play')hmsg('📴 '+who.name+' dropped out of the job.','bad')}hostPush()}
 function hostStart(){if(!HS||!HS.players.length)return false;HS.seed=1+Math.floor(Math.random()*1e9);HS.ph='play';hostPush();return true}
-function hostTick(){if(NET.mode!=='host'||!HS)return;const now=Date.now();for(const p of HS.players.slice())if(p.cid!==MYID&&now-(HS.seen[p.cid]||now)>GONE)hostDrop(p.cid);if(now-(HS.lastPush||0)>2000)hostPush()}
+function hostTick(){if(NET.mode!=='host'||!HS)return;const now=Date.now();
+  // the relay says someone left: whoever has gone quiet since then is the one
+  if(NET.leftAt&&now-NET.leftAt>5000){for(const p of HS.players.slice())if(p.cid!==MYID&&(HS.seen[p.cid]||0)<NET.leftAt)hostDrop(p.cid);NET.leftAt=0}
+  for(const p of HS.players.slice())if(p.cid!==MYID&&now-(HS.seen[p.cid]||now)>GONE)hostDrop(p.cid);if(now-(HS.lastPush||0)>2000)hostPush()}
 function hostPush(){HS.lastPush=Date.now();const st={t:'st',ph:HS.ph,h:MYID,heist:HS.heist,diff:HS.diff,seed:HS.seed,pl:HS.players.map(p=>[p.cid,p.name,p.hue,p.role])};netSend(st);clientState(st)}
 const PL=a=>({cid:a[0],name:a[1],hue:a[2],role:a[3]});
 function clientState(m){
@@ -865,6 +879,10 @@ function clientState(m){
     $('mpOv').classList.remove('on');hideSheet();endShown=false;
     ME=MYID;mode='play';newWorld(m.seed,m.heist,m.diff,pl);CAMX=G.players[ME].x;CAMY=G.players[ME].y;
     msg('You\'re the '+ROLES[G.players[ME].role].n+'. '+ROLES[G.players[ME].role].d);
+  }else if(m.ph==='play'&&G&&mode==='play'){
+    // keep the crew list in step: late joiners appear at the van, leavers vanish
+    const pl=m.pl.map(PL);pl.forEach((p,i)=>{if(!G.players[p.cid])addCrew(p,i)});
+    for(const q of Object.values(G.players))if(!pl.some(p=>p.cid===q.cid)){q.left=true;q.down=true}
   }
 }
 // ── snapshots ──
@@ -913,7 +931,7 @@ function renderLobby(){
     <button class="big alt" id="mpLeave">🚪 Leave</button>`;
   $('mpOv').classList.add('on');
 }
-function mpLeave(){if(NET.mode==='guest')netSend({t:'bye',cid:MYID});goTitle()}
+function mpLeave(){if(NET.mode==='guest')netSend({t:'bye',cid:MYID});else if(NET.mode==='host')netSend({t:'end'});goTitle()}
 function mpLost(t){netClose();NET.mode='off';NETROLE='solo';NET.st=null;HS=null;G=null;mpHome(t)}
 document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;ac();
@@ -938,9 +956,12 @@ document.addEventListener('click',e=>{
 });
 setInterval(()=>{
   hostTick();const now=Date.now();
-  if(NET.mode==='guest'){if(now-NET.lastHb>4000){NET.lastHb=now;netSend({t:'hb',cid:MYID})}if(NET.st&&now-NET.lastHost>GONE)mpLost('The host left the game.')}
+  if(NET.mode==='guest'){if(now-NET.lastHb>2000){NET.lastHb=now;netSend({t:'hb',cid:MYID})}
+    if(NET.st&&(now-NET.lastHost>GONE||(NET.leftAt&&now-NET.leftAt>4500&&NET.lastHost<NET.leftAt)))mpLost('The host left the game.');else if(NET.leftAt&&NET.lastHost>NET.leftAt)NET.leftAt=0}
+  // a host in a background tab keeps the heist running for everyone
+  if(document.hidden&&NET.mode==='host'&&G)for(let i=0;i<5;i++)step(.05);
 },250);
-addEventListener('pagehide',()=>{if(NET.mode==='guest')netSend({t:'bye',cid:MYID})});
+addEventListener('pagehide',()=>{if(NET.mode==='guest')netSend({t:'bye',cid:MYID});else if(NET.mode==='host')netSend({t:'end'})});
 
 // ═══════════════════════ touch controls ═══════════════════════
 let TOUCH_E=false;
@@ -975,7 +996,8 @@ function step(dt){
 layout();
 {const h=new URLSearchParams(HASH.replace(/^#/,''));const room=(h.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
  if(room.length>=3&&room.length<=8){$('titleOv').classList.remove('on');mpHome('');$('mpErr').textContent=h.get('host')?'Making the crew…':'Joining…';netConnect(room,h.get('host')?'host':'guest')}}
-if(/debug/.test(location.hash))window.__HC={get G(){return G},get M(){return M},get ME(){return ME},get mode(){return mode},get HS(){return HS},get NET(){return NET},get HOLDING(){return HOLDING},startSolo,hostStart,doAction,interactions,simStep,
+if(/debug/.test(location.hash))window.__HC={get G(){return G},get M(){return M},get ME(){return ME},get mode(){return mode},get HS(){return HS},get NET(){return NET},get HOLDING(){return HOLDING},startSolo,hostStart,doAction,interactions,simStep,step,render,renderHud,KEYS,sees,los,camAngle,inVan,isSolidAt,isSolidAtMove,goTitle,
+  setJoy(x,y){JOY.x=x;JOY.y=y},set sneak(v){SNEAK=!!v},get sneak(){return SNEAK},set sound(v){SOUND=!!v},set touchE(v){TOUCH_E=!!v},TUNE,C:{GUARD_HALF,GUARD_RANGE,CAM_HALF,CAM_RANGE,CIV_HALF,CIV_RANGE,PRAD,MW,MH,BY1},
   path:(x,y)=>M.pathTo(Math.floor(G.players[ME].x),Math.floor(G.players[ME].y),x,y),
   ppath:(sx,sy,tx,ty)=>{const ok=(x,y)=>{if(x<0||y<0||x>=MW||y>=MH)return false;const t=M.T[M.at(x,y)];return t!==2&&!M.SOLID[M.at(x,y)]};const prev=new Int32Array(MW*MH).fill(-1),s0=M.at(sx,sy),t0=M.at(tx,ty);prev[s0]=s0;const q=[s0];while(q.length){const c=q.shift();if(c===t0)break;const cx=c%MW,cy=(c-cx)/MW;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=cx+dx,ny=cy+dy;if(!ok(nx,ny))continue;const n=M.at(nx,ny);if(prev[n]<0){prev[n]=c;q.push(n)}}}if(prev[t0]<0)return null;const out=[];for(let c=t0;c!==s0;c=prev[c])out.push([c%MW+.5,Math.floor(c/MW)+.5]);return out.reverse()},set noGuards(v){if(v&&G){G.guards.forEach(g=>g.st='ko');G.civs.forEach(c=>c.st='tied')}}};
 requestAnimationFrame(frame);
