@@ -691,14 +691,14 @@ f2:{ name:'AMBER', era:'WIRE', kind:'fracture', power:P_STASIS, pips:2, gatedExi
   '',
   '',
   '......................................t.',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
   '..P.....................................',
   '########################################',
-  '',
-  '',
-  '',
-  '',
-  '',
-  '',
   ] },
 
 f3:{ name:'THE DONOR', era:'WIRE', kind:'fracture', power:P_SWAP, pips:4,
@@ -1382,7 +1382,7 @@ function stepActor(base, ibase, btn, aim, gidx){
   if(clinging) WF[base+A_VY] = Math.min(WF[base+A_VY], 60);
 
   // ── jump ──
-  if(btn & BTN_JUMP){ WF[base+A_JBUF] = 6; } else if(WF[base+A_VY] < 0) WF[base+A_VY] *= 0.86;
+  if(btn & BTN_JUMP){ WF[base+A_JBUF] = 6; } else if(WF[base+A_VY] < 0 && !dashing) WF[base+A_VY] *= 0.86;   // letting go of jump cuts a jump, never a dash
   if(grounded) WF[base+A_COY] = BODY.coyote;
   if(WF[base+A_JBUF] > 0 && (WF[base+A_COY] > 0 || clinging) && !dashing){
     if(clinging && WF[base+A_COY] <= 0){
@@ -5116,6 +5116,29 @@ function runSmoke(){
   WF[PL+A_BLADECD] = 0; RUN.powers |= P_BLADE; WF[EN+wt*EN_N+E_HP] = 1;
   bladeSwing(PL, PLI, 0, -1);
   ok('a blade kill hands the air dash back', WI[PLI+AI_ADASH]===1 && WF[PL+A_DASHCD]===0);
+  // letting go of jump cuts a jump, never a dash
+  loadRoom('n12'); WF[PL+A_X] = 870; WF[PL+A_Y] = 600; WI[PLI+AI_GROUND] = 0; WI[PLI+AI_ADASH] = 1;
+  step(BTN_DASH|BTN_JUMP,0,0); const yd0 = WF[PL+A_Y];
+  for(let t=0;t<8;t++) step(0,0,0);
+  ok('releasing jump mid-dash does not cut the dash short', yd0 - WF[PL+A_Y] > 190, (yd0-WF[PL+A_Y]).toFixed(0)+' px');
+  // AMBER: the climb needs a pin. The best bare jump and dash falls short of the top.
+  let bestRise = 0;
+  for(let dt=4; dt<30; dt++){
+    loadRoom('f2'); step(0,0,0); step(0,0,0);
+    const y0 = WF[PL+A_Y]; let hi = y0;
+    for(let t=0;t<90;t++){ step(BTN_JUMP|(t===dt?BTN_DASH:0), -Math.PI/2, 0); hi = Math.min(hi, WF[PL+A_Y]); }
+    bestRise = Math.max(bestRise, y0-hi);
+  }
+  loadRoom('f2'); step(0,0,0);
+  ok('AMBER cannot be cleared by jumping and dashing alone', WF[PL+A_Y] - bestRise > 96 + 24, 'best apex '+(WF[PL+A_Y]-bestRise).toFixed(0)+' vs 96');
+  // a frozen shell is footing, and footing gives the air dash back
+  loadRoom('f2');
+  WF[PL+A_X] = 640; WF[PL+A_Y] = 300; WF[PL+A_VY] = 200; WI[PLI+AI_GROUND] = 0; WI[PLI+AI_ADASH] = 0;
+  const sb = spawnBullet(640, 330, 0, 0, 0, 4);
+  WF[F_STASX] = 640; WF[F_STASY] = 330; WF[F_STAST] = 1.8;
+  for(let t=0;t<30 && WI[PLI+AI_GROUND]===0;t++) step(0,0,0);
+  ok('you can stand on a pinned shell', WI[PLI+AI_GROUND]===3, 'ground '+WI[PLI+AI_GROUND]+' y '+WF[PL+A_Y].toFixed(0));
+  ok('and standing on it gives your air dash back', WI[PLI+AI_ADASH]===1);
 
   // ── G18 THE REAL LOOP: frames, keys, focus ─────────────────────────────
   G('loop');
