@@ -1336,7 +1336,7 @@ function render(dt){
 
 /* ═══════════════════════════ AUDIO ═══════════════════════════ */
 // Real recorded CC0 sounds from one sprite (sfx/be-the-dungeon-sfx.m4a). The old synth only plays if it fails to load.
-const SFXMAP=/*SFXMAP*/{}/*END*/;
+const SFXMAP=/*SFXMAP*/{"dig":[[0.1,0.37],[0.59,0.37],[1.08,0.37],[1.57,0.37]],"fill":[[2.06,0.9],[3.08,0.6]],"place":[[3.8,0.4],[4.32,0.4],[4.84,0.36]],"click":[[5.32,0.14],[5.58,0.13]],"deny":[[5.83,0.31]],"coin":[[6.26,0.55],[6.93,0.39]],"unlock":[[7.44,1.76]],"spike":[[9.32,0.47],[9.91,0.19]],"pit":[[10.22,0.55]],"twang":[[10.89,0.35],[11.36,0.47]],"fire":[[11.95,0.9],[12.97,0.7],[13.79,0.53]],"bolt":[[14.44,1.17]],"fear":[[15.73,1.75]],"cage":[[17.6,0.47]],"chain":[[18.19,0.6]],"door":[[18.91,1],[20.03,1.15]],"dooropen":[[21.3,1.65]],"bash":[[23.07,0.65],[23.84,0.5],[24.46,0.6]],"bell":[[25.18,0.95],[26.25,0.95],[27.32,0.75]],"crash":[[28.19,1.25],[29.56,1.1]],"rumble":[[30.78,1.95]],"trapdoor":[[32.85,0.45]],"disarm":[[33.42,0.3],[33.84,0.3]],"gate":[[34.26,1.15]],"horn":[[35.53,3.25]],"flee":[[38.9,1.21]],"hit":[[40.23,0.35],[40.7,0.33],[41.15,0.25],[41.52,0.3],[41.94,0.3]],"grunt":[[42.36,0.51],[42.99,0.25],[43.36,0.36],[43.84,0.35],[44.31,0.35],[44.78,0.63]],"die":[[45.53,1.1],[46.75,0.61],[47.48,0.53],[48.13,0.75]],"scream":[[49,1.25]],"mdie":[[50.37,0.75],[51.24,1.11]],"squelch":[[52.47,0.43],[53.02,0.45]],"bones":[[53.59,0.9]],"heart":[[54.61,0.52]],"shard":[[55.25,0.61]],"recover":[[55.98,0.21]],"night":[[56.31,2.65]],"win":[[59.08,3.65]],"lose":[[62.85,1.7]],"shatter":[[64.67,0.7]],"g_goblin":[[65.49,1.05]],"g_skel":[[66.66,0.75]],"g_ooze":[[67.53,0.53]],"g_orc":[[68.18,1.22]],"g_mage":[[69.52,1.42]],"g_wraith":[[71.06,1.75]],"g_dragon":[[72.93,1.55]]}/*END*/;
 let AC=null, master=null, sfxBuf=null, sfxTried=false;
 let muted=false; try{ muted=localStorage.getItem('be-the-dungeon-mute')==='1'; }catch(e){}
 function initAudio(){
@@ -1346,18 +1346,22 @@ function initAudio(){
  if(!sfxTried){ sfxTried=true; fetch('sfx/be-the-dungeon-sfx.m4a').then(r=>{ if(!r.ok) throw 0; return r.arrayBuffer(); }).then(b=>new Promise((ok,no)=>AC.decodeAudioData(b,ok,no))).then(buf=>{ sfxBuf=buf; }).catch(()=>{}); }
 }
 function setMuted(m){ muted=m; try{ localStorage.setItem('be-the-dungeon-mute',m?'1':'0'); }catch(e){} if(master) master.gain.value=m?0:.9; syncSnd(); }
-const VOL={hit:.55,twang:.5,bash:.6,grunt:.55,dig:.75,place:.7,click:.5,spike:.8,coin:.7,bones:.7,step:.4};
-function playClip(name,vol,rate){
+const VOL={hit:.5,twang:.45,bash:.6,grunt:.5,dig:.7,place:.65,click:.5,deny:.6,spike:.75,coin:.7,bones:.7,heart:.9,horn:.8,flee:.6,door:.9,win:.85,night:.7,fire:.7,bolt:.6,chain:.55,rumble:.7,g_goblin:.55,g_skel:.55,g_ooze:.55,g_orc:.6,g_mage:.5,g_wraith:.55,g_dragon:.75,mdie:.6,squelch:.6,die:.7,scream:.75,gate:.55,unlock:.7,fill:.65};
+const COMBO={crash:['crash','rumble'],cage:['cage','chain'],lose:['lose','shatter'],trapdoor:['trapdoor','chain']};
+function playClip(name,vol,rate,delay){
  const L=SFXMAP[name]; if(!L||!sfxBuf) return false;
  const [st,du]=L[(Math.random()*L.length)|0];
- const s=AC.createBufferSource(); s.buffer=sfxBuf; s.playbackRate.value=rate||1; const g=AC.createGain(); g.gain.value=vol; s.connect(g); g.connect(master); s.start(0,st,du); return true;
+ const s=AC.createBufferSource(); s.buffer=sfxBuf; s.playbackRate.value=rate||1; const g=AC.createGain(); g.gain.value=vol; s.connect(g); g.connect(master); s.start(AC.currentTime+(delay||0),st,du); return true;
 }
 let lastSfx={};
 function sfx(k,opt){
  if(!AC||muted||HEADLESS) return; const now=performance.now(), gap={hit:70,twang:60,grunt:160,bash:110,heart:220,dig:40,fire:90,bolt:80,die:90,mdie:90,spike:60}[k]||45;
  if(lastSfx[k]&&now-lastSfx[k]<gap) return; lastSfx[k]=now;
  const rate=opt&&opt.rate||(['hit','twang','dig','place','grunt','bash','spike','bones','coin'].includes(k)?.92+Math.random()*.16:1);
- if(playClip(k,(VOL[k]||.85)*(opt&&opt.vol||1),rate)) return;
+ const v=(VOL[k]||.85)*(opt&&opt.vol||1);
+ if(k==='bell'&&sfxBuf){ for(let n=0;n<3;n++) playClip('bell',v*(1-n*.15),1+n*.04,n*.2); return; }
+ if(COMBO[k]&&sfxBuf){ for(const c of COMBO[k]) playClip(c,(VOL[c]||.85)*(opt&&opt.vol||1),rate); return; }
+ if(playClip(k,v,rate)) return;
  if(sfxBuf) return;   // the sprite is loaded but has no clip for this: stay quiet
  synth(k);
 }
@@ -1797,6 +1801,10 @@ if(SMOKE) setTimeout(()=>{
   const old=snap(); delete old.decals; openRites(); restore(JSON.parse(JSON.stringify(old))); ok(!$('modal').classList.contains('show')&&Array.isArray(G.decals),'restore closes modals, old saves get decals');
   // the hero chip shows the hero's own class
   newGame(); G.day=15; G.nextParty=makeParty(15); ui(); ok($('party').querySelector('.pm.hero')&&/Varek/.test($('party').textContent),'hero chip names the hero');
+  // sound: every event the game fires has a real recorded clip in the sprite map
+  const need=['click','unlock','twang','place','hit','fire','crash','trapdoor','spike','shard','recover','pit','lose','horn','heart','grunt','gate','flee','fill','fear','dooropen','door','disarm','dig','deny','coin','cage','bones','bolt','bell','bash','scream','die','mdie','squelch','win','night',...Object.values(GROWL)];
+  const lacking=need.filter(n=>!(SFXMAP[n]||COMBO[n]&&COMBO[n].every(c=>SFXMAP[c]))); ok(!lacking.length,'every sound event has a recorded clip ('+lacking.join(',')+')');
+  ok(Object.values(SFXMAP).flat().every(([st,du])=>st>=0&&du>0&&du<5),'sprite map entries are sane');
 
  }catch(e){ fail++; out.push('EXCEPTION '+e.stack); }
  const res=(fail?'SMOKE FAIL ':'SMOKE PASS ')+pass+'/'+(pass+fail); out.unshift(res); $('smokeout').textContent=out.join('\n'); $('smokeout').style.display='block'; document.title=res;
