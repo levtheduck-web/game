@@ -342,9 +342,11 @@ const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
 const lerp = (a, b, t) => a + (b - a) * t;
 const sstep = (t) => { t = clamp(t); return t * t * (3 - 2 * t); };
 const TOUCH = matchMedia('(pointer: coarse)').matches || /touch/.test(HASH);
+const STORE_PFX = TEST ? 'speedstars.test.' : 'speedstars.';   // self-tests never touch real PBs
 const store = {
-  get(k, d) { try { const v = localStorage.getItem('speedstars.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('speedstars.' + k, JSON.stringify(v)); } catch (e) {} },
+  get(k, d) { try { const v = localStorage.getItem(STORE_PFX + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(STORE_PFX + k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(STORE_PFX + k); } catch (e) {} },
 };
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -390,6 +392,7 @@ let MUTED = TEST || /mute/.test(HASH) ? true : store.get('mute', false);
 const SFX = (() => {
   const MAP = {"ui":[[0.1,0.17]],"gun":[[0.47,0.47]],"step":[[1.14,0.2],[1.54,0.2],[1.94,0.2],[2.34,0.2],[2.74,0.2],[3.14,0.2]],"scuff":[[3.54,0.16],[3.9,0.17]],"land":[[4.27,0.36],[4.83,0.36]],"clip":[[5.39,0.5],[6.09,0.5],[6.79,0.5]],"clatter":[[7.49,0.55],[8.24,0.55]],"fall":[[8.99,0.9]],"grunt":[[10.09,0.33],[10.62,0.5]],"pant":[[11.32,1.95]],"cheer":[[13.47,4.05],[17.72,2.45]],"shutter":[[20.37,0.5]],"slow":[[21.07,2.22]]};
   let ctx = null, buf = null, st = 0, master = null, last = {};
+  const long = new Set();   // cheer / slow-mo / panting, stopped when a race is left
   function init() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -408,7 +411,7 @@ const SFX = (() => {
     s.connect(g); g.connect(master); s.start(t);
   }
   function play(name, o = {}) {
-    if (MUTED || !ctx || ctx.state === 'closed') return;
+    if (MUTED || !ctx || ctx.state !== 'running') return;
     const now = ctx.currentTime;
     if (o.gap && last[name] && now - last[name] < o.gap) return;
     last[name] = now;
@@ -420,9 +423,11 @@ const SFX = (() => {
       s.connect(g);
       if (o.pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = o.pan; g.connect(p); p.connect(master); } else g.connect(master);
       s.start(now + (o.delay || 0), off, len);
+      if (len > 1) { long.add(s); s.onended = () => long.delete(s); }
     } else if (st === -1) synth(name, o);
   }
-  return { init, play, get state() { return st; } };
+  function stopLong() { for (const s of long) { try { s.stop(); } catch (e) {} } long.clear(); }
+  return { init, play, stopLong, get state() { return st; } };
 })();
 
 /* ============================================================
@@ -919,13 +924,13 @@ resetPlayer();
 /* ---------- input ---------- */
 function simNow() {
   let t = G.simT + G.acc;
-  if (!window.__SS_HOLD && G.wall) t += Math.min(0.05, (performance.now() - G.wall) / 1000) * G.scaleNow;
+  if (!window.__SS_HOLD && G.wall) t += Math.min(0.1, (performance.now() - G.wall) / 1000) * G.scaleNow;
   return t;
 }
 function press(leg) {
   const t = simNow();
   flashKey(leg);
-  if (G.mode !== 'race' || G.paused) return;
+  if (G.mode !== 'race' || G.paused || G.photoArmed) return;     // slow-mo: coast through the line
   if (P.fallen || P.finished || P.air) return;
   const M = G.M, id = ideal(P.v, M);
   if (P.steps === 0) {
@@ -975,6 +980,7 @@ function jumpYAt(t) { const a = (t - P.airT0) / G.M.airT; return a >= 0 && a <= 
 function stepPlayer(dt) {
   const M = G.M, t = G.simT;
   if (P.fallen) { P.fallV = Math.max(0, P.fallV - 6 * dt); P.pos += P.fallV * dt; return; }
+  if (!P.finished && G.mode !== 'race') { P.v = 0; return; }       // timed-out DNF: stand still behind the card
   const prev = P.pos;
   if (P.finished) {
     P.v = Math.max(0, P.v - 2.4 * dt);
@@ -984,7 +990,7 @@ function stepPlayer(dt) {
   if (P.air) {
     if (t - P.airT0 >= M.airT) land(t);
     else { P.y = jumpYAt(t); P.v = Math.max(0, P.v - 0.25 * dt); }
-  } else if (P.steps > 0) {
+  } else if (P.steps > 0 && !G.photoArmed) {
     const over = (t - P.lastStepT) - ideal(P.v, M) * 1.3;
     if (over > 0) P.v = Math.max(0, P.v - (1.5 + 5 * clamp(over / 0.4)) * dt);
   }
@@ -1015,7 +1021,7 @@ function crossHurdle(i, yc) {
     G.shake = Math.max(G.shake, 0.25); tag('CLIPPED', 'warn');
     SFX.play('clip', { vol: 0.9 }); SFX.play('clatter', { vol: 0.6, delay: 0.12 });
   } else if (M.faceplant && P.v > 3) {
-    P.fallen = true; P.fallT = G.simT; P.fallV = P.v * 0.55; P.v = 0; P.clips++; P.dnf = true;
+    P.fallen = true; P.fallT = G.simT; P.fallV = P.v * 0.55; P.v = 0; P.clips++; P.dnf = true; P.air = false; P.y = 0;
     G.shake = 0.6; G.tsTarget = 0.35; tag('DOWN!', 'warn');
     SFX.play('clip', { vol: 1 }); SFX.play('fall', { vol: 1, delay: 0.18 }); SFX.play('clatter', { vol: 0.7, delay: 0.1 });
   } else {
@@ -1044,7 +1050,7 @@ function stepSim(dt) {
         G.photoArmed = true; G.cam = 'photo'; G.tsTarget = 0.3; SFX.play('slow', { vol: 0.6 });
       }
       if (P.fallen && G.simT - P.fallT > 2.2) showResults();
-      else if (!P.finished && rt > 45) { P.dnf = true; showResults(); }
+      else if (!P.finished && rt > 45) { P.dnf = true; P.v = 0; showResults(); }
     }
   }
 }
@@ -1076,6 +1082,7 @@ function startRace() {
   setupRivals(G.seed, G.M);
   G.mode = 'marks'; G.stageT = 0; G.setHold = 1.0 + rng(G.seed)() * 0.9; G.simT = 0; G.acc = 0; G.ts = 1; G.tsTarget = 1;
   G.cam = 'start'; G.photoArmed = false; G.freeze = 0; G.results = null; G.shake = 0;
+  SFX.stopLong();
   crowdUniforms.uCheer.value = 0;
   $('cv').classList.remove('photo'); $('photo').classList.remove('on');
   $('title').classList.add('hide'); $('res').classList.add('hide'); $('hud').classList.remove('hide'); $('hud').classList.add('pre');
@@ -1084,7 +1091,8 @@ function startRace() {
   buildProg(); hudLast.t = hudLast.kmh = hudLast.plc = ''; updateHud();
 }
 function toTitle() {
-  G.mode = 'title'; G.cam = 'orbit'; G.ts = 1; G.tsTarget = 1;
+  G.mode = 'title'; G.cam = 'orbit'; G.ts = 1; G.tsTarget = 1; G.shake = 0; G.photoArmed = false;
+  SFX.stopLong();
   resetPlayer(); resetHurdles(); for (const r of runners) { r.traj = null; r.finishT = Infinity; }
   crowdUniforms.uCheer.value = 0;
   $('cv').classList.remove('photo'); $('photo').classList.remove('on');
@@ -1102,7 +1110,8 @@ function showResults() {
   const me = rows.findIndex((r) => r.me), place = me + 1, finished = !P.dnf && P.finishT != null;
   const key = 'pb.' + G.modeName, oldPb = store.get(key, null);
   let newPb = false;
-  if (finished && (oldPb == null || P.finishT < oldPb - 1e-9)) { newPb = true; store.set(key, +P.finishT.toFixed(3)); }
+  const shown = finished ? +P.finishT.toFixed(2) : Infinity;
+  if (finished && (oldPb == null || shown < +(+oldPb).toFixed(2))) { newPb = true; store.set(key, shown); }
   G.results = { rows, place, finished, newPb, time: P.finishT, pb: store.get(key, null) };
   $('rmode').textContent = G.modeName === 'easy' ? 'EASY' : 'NORMAL';
   $('rmedal').className = 'medal ' + (finished && place <= 3 ? 'm' + place : 'none');
@@ -1202,6 +1211,7 @@ function paintTitle() {
 /* ---------- events ---------- */
 addEventListener('keydown', (e) => {
   const c = e.code;
+  if ((c === 'Enter' || c === 'Space') && e.target && e.target.tagName === 'BUTTON') return;
   if (['Space', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'ArrowDown'].includes(c)) e.preventDefault();
   if (e.repeat) return;
   if (G.mode === 'title') {
@@ -1222,7 +1232,7 @@ addEventListener('keydown', (e) => {
   else if (c === 'Space' || c === 'ArrowUp' || c === 'KeyW') jump();
 });
 function bindPad(el, fn) {
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); fn(); });
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); SFX.init(); fn(); });
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 bindPad($('pL'), () => press('L')); bindPad($('pR'), () => press('R'));
@@ -1341,17 +1351,20 @@ function frame(dtReal, noRender) {
   G.paused = TOUCH && innerHeight > innerWidth && G.mode !== 'title' && G.mode !== 'results';
   // time scale (slow-mo + photo freeze)
   if (G.mode === 'photo') {
-    if (G.freeze > 0) { G.freeze -= dtReal; G.ts = 0; if (G.freeze <= 0) { G.mode = 'post'; G.stageReal = 0; G.ts = 0.35; G.tsTarget = 1; G.cam = 'track'; $('cv').classList.remove('photo'); $('photo').classList.remove('on'); } }
+    if (G.freeze > 0 && !G.paused) { G.freeze -= dtReal; G.ts = 0; if (G.freeze <= 0) { G.mode = 'post'; G.stageReal = 0; G.ts = 0.35; G.tsTarget = 1; G.cam = 'track'; $('cv').classList.remove('photo'); $('photo').classList.remove('on'); } }
   } else {
     G.ts += (G.tsTarget - G.ts) * Math.min(1, dtReal * (G.tsTarget < G.ts ? 9 : 2.5));
     if (P.fallen && G.tsTarget < 1 && G.simT - P.fallT > 0.5) G.tsTarget = 1;
   }
-  if (G.mode === 'post') { G.stageReal += dtReal; if (G.stageReal > 1.6) showResults(); }
+  if (G.mode === 'post' && !G.paused) { G.stageReal += dtReal; if (G.stageReal > 1.6) showResults(); }
   const scale = G.paused ? 0 : G.ts;
   G.wall = performance.now(); G.scaleNow = scale;
   G.acc += Math.min(0.1, dtReal) * scale;
   let n = 0;
-  while (G.acc >= SIM_DT && n < 40) { G.acc -= SIM_DT; stepSim(SIM_DT); n++; }
+  while (G.acc >= SIM_DT && n < 40) {
+    G.acc -= SIM_DT; stepSim(SIM_DT); n++;
+    if (G.mode === 'photo') { G.acc = 0; break; }                   // freeze exactly on the crossing frame
+  }
   const vdt = Math.min(0.1, dtReal) * scale;
   const now = G.realT;
   for (const r of runners) poseRunner(r, vdt, now);
@@ -1386,7 +1399,7 @@ requestAnimationFrame((t) => { lastNow = t; loop(t); });
 /* ============================================================
    test hooks + #smoke
    ============================================================ */
-if (TEST) window.__SS = { G, P, runners, hurdles, press, jump, startRace, toTitle, showResults, frame, stepSim, MODES, ideal, simNow, setMode, HZ,
+if (TEST) window.__SS = { G, P, runners, hurdles, press, jump, startRace, toTitle, showResults, frame, stepSim, MODES, ideal, simNow, setMode, HZ, store,
   sound(on) { MUTED = !on; SFX.init(); }, get sfxState() { return SFX.state; } };
 if (SMOKE) setTimeout(runSmoke, 300);
 
@@ -1432,7 +1445,8 @@ async function runSmoke() {
   const fmt = (r) => r.dnf ? 'DNF' : (r.time ?? NaN).toFixed(2);
   window.__SS_HOLD = true;
   try {
-    try { localStorage.removeItem('speedstars.pb.normal'); localStorage.removeItem('speedstars.pb.easy'); } catch (e) {}
+    let realPb = null; try { realPb = localStorage.getItem('speedstars.pb.normal'); } catch (e) {}
+    store.del('pb.normal'); store.del('pb.easy');
     ok('title shows', !$('title').classList.contains('hide') && G.mode === 'title');
     // presses before the gun do nothing
     setMode('normal'); startRace(); press('L'); press('R');
@@ -1441,6 +1455,8 @@ async function runSmoke() {
     ok('marks -> set -> gun', G.mode === 'race' && G.cam === 'track');
     toTitle();
     const perf = botRace('perfect', 'normal', 11);
+    const nums = (o) => Object.values(o).every((v) => typeof v !== 'number' || isFinite(v) || v === -99 || v === Infinity);
+    ok('no NaN after a full race', nums(P) && nums(G) && runners.every((r) => r.lane === PL || isFinite(r.curPos)));
     ok('perfect run finishes', !perf.dnf && perf.time > 0, fmt(perf));
     ok('perfect clears all 6 hurdles', perf.clean === 6, perf.clean + ' clean');
     ok('perfect time is a real hurdles time', perf.time > 10 && perf.time < 12.2, fmt(perf));
@@ -1464,6 +1480,8 @@ async function runSmoke() {
     ok('late jump clips', late.clips > 0 && late.clean < 6, late.clips + ' clips');
     const early = botRace('perfect', 'normal', 17, { jt: 0.385 });
     ok('early jump clips', early.clips > 0 && early.clean < 6, early.clips + ' clips');
+    const low = botRace('perfect', 'normal', 23, { jt: 0.012 });
+    ok('a fall right at the hurdle drops to the track', low.fallen && !P.air && P.y === 0, 'air ' + P.air + ' y ' + P.y);
     const ok2 = botRace('perfect', 'normal', 18, { jt: 0.1 });
     const ok3 = botRace('perfect', 'normal', 19, { jt: 0.3 });
     ok('jump window is fair (0.10 s and 0.30 s early both clear)', ok2.clean === 6 && ok3.clean === 6, ok2.clean + '/' + ok3.clean);
@@ -1490,19 +1508,29 @@ async function runSmoke() {
     ok('same leg twice = stutter', P.v < v0 * 0.9 && P.stutters === 1, v0.toFixed(2) + ' -> ' + P.v.toFixed(2) + ' ' + [G.mode, P.steps, P.air, P.fallen, G.ts.toFixed(2), G.paused].join(','));
     // touch pads drive the same input
     const s0 = P.steps; for (let k = 0; k < 30; k++) frame(1 / 120, true);
-    $('pR').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); for (let k = 0; k < 30; k++) frame(1 / 120, true);
-    $('pL').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-    ok('touch pads register steps', P.steps >= s0 + 1, (P.steps - s0) + ' steps');
+    const padA = P.lastLeg === 'L' ? 'pR' : 'pL', padB = padA === 'pR' ? 'pL' : 'pR';
+    $(padA).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); for (let k = 0; k < 30; k++) frame(1 / 120, true);
+    $(padB).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    ok('touch pads register steps', P.steps === s0 + 2, (P.steps - s0) + ' steps');
     for (let k = 0; k < 30; k++) frame(1 / 120, true);
     $('pJR').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     ok('jump pad jumps', P.air, [P.pos.toFixed(1), P.v.toFixed(1), P.fallen].join(','));
+    // real input timing: presses between frames are stamped with wall time since the last frame
+    window.__SS_HOLD = false; G.wall = performance.now() - 30; G.scaleNow = 1;
+    const lead = simNow() - (G.simT + G.acc); window.__SS_HOLD = true;
+    ok('input timestamps include time since the last frame', lead > 0.025 && lead < 0.1, lead.toFixed(3));
+    // slow-mo: once the photo is armed, taps are ignored and the runner coasts
+    G.photoArmed = true; P.air = false; const st0 = P.steps, vv = P.v; press(P.lastLeg === 'L' ? 'R' : 'L');
+    for (let k = 0; k < 60; k++) stepSim(SIM_DT);
+    ok('slow-mo coasts (taps ignored, no braking)', P.steps === st0 && Math.abs(P.v - vv) < 0.2, P.v.toFixed(2) + ' vs ' + vv.toFixed(2));
     toTitle();
     // keyboard path
     document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true }));
     ok('Enter starts a race from the title', G.mode === 'marks');
     toTitle();
     // NaN check over a full frame with rendering
-    ok('no NaN in player state', Object.values(P).every((v) => typeof v !== 'number' || isFinite(v) || v === -99));
+    let realPb2 = null; try { realPb2 = localStorage.getItem('speedstars.pb.normal'); } catch (e) {}
+    ok('self-test never touches real PBs', realPb2 === realPb && STORE_PFX === 'speedstars.test.');
     frame(1 / 60, false);
     ok('renders a frame', renderer.info.render.calls > 20, renderer.info.render.calls + ' calls');
   } catch (e) { ok('exception', false, String(e && e.stack || e)); }
