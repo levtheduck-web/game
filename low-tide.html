@@ -513,7 +513,10 @@ function nearestWater(S,p){let best=null,bd=1e9;for(let y=0;y<GH-SEA_ROWS;y++)fo
 const $=id=>document.getElementById(id);
 const HASH=location.hash;
 const SMOKE=/smoke/.test(HASH),DEBUG=/debug/.test(HASH),NORENDER=/norender/.test(HASH);
-const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window&&navigator.maxTouchPoints>0);
+// touch controls show on phones and tablets, and on a touchscreen laptop only once the screen is actually touched
+// (a Chromebook with a touchscreen still aims with its trackpad)
+let TOUCH=!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches);
+function setTouch(on){on=!!on;if(on===TOUCH)return;TOUCH=on;document.body.classList.toggle('touch',on);if(typeof show==='function'&&MODE!=='menu')show(SCR)}
 const now=()=>performance.now();
 const hyp=Math.hypot;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -563,7 +566,7 @@ function V(){return MODE==='guest'?GV:(S||DEMO)}
 function myPlayer(){const v=V();if(!v||v===DEMO)return null;return v.players.find(p=>p.seat===MY_SEAT)||null}
 
 // ═══════════════════════════════ INPUT ═══════════════════════════════
-const KEYS={};const IN={use:0,mouseUse:0,spaceUse:0,touchUse:0,mx:0,my:0,mouseX:-1,mouseY:-1,mouseT:-9e9,jx:0,jy:0};
+const KEYS={};const IN={use:0,mouseUse:0,spaceUse:0,touchUse:0,mx:0,my:0,mouseX:-1,mouseY:-1,mouseT:-9e9,jx:0,jy:0,tid:null,tX:0,tY:0,mDist:0};
 addEventListener('keydown',e=>{if(e.repeat&&!/^(Arrow|Key[WASD])/.test(e.code))return;KEYS[e.code]=1;
   if(SCR&&SCR!=='s-pause'&&SCR!=='s-shop')return;
   if(SCR==='s-shop'&&(e.code==='KeyB'||e.code==='Escape')){closeShop();e.preventDefault();return}
@@ -576,10 +579,16 @@ addEventListener('keydown',e=>{if(e.repeat&&!/^(Arrow|Key[WASD])/.test(e.code))r
   if(e.code==='KeyM'){SET.sound=!SET.sound;saveSet();auVol();syncSoundBtns();toast(SET.sound?'Sound on':'Sound off')}
   if(/^Arrow/.test(e.code))e.preventDefault()});
 addEventListener('keyup',e=>{KEYS[e.code]=0;if(e.code==='Space')IN.spaceUse=0});
-addEventListener('blur',()=>{for(const k in KEYS)KEYS[k]=0;IN.spaceUse=IN.mouseUse=IN.touchUse=0});
+addEventListener('blur',()=>{for(const k in KEYS)KEYS[k]=0;IN.spaceUse=IN.mouseUse=IN.touchUse=0;IN.tid=null});
+addEventListener('pointerdown',e=>{if(e.pointerType==='touch')setTouch(true)},true);
 const cv=$('cv');
-cv.addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;IN.mouseX=e.clientX;IN.mouseY=e.clientY;IN.mouseT=now()});
-cv.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')return;IN.mouseX=e.clientX;IN.mouseY=e.clientY;IN.mouseT=now();if(e.button===0)IN.mouseUse=1});
+cv.addEventListener('pointermove',e=>{if(e.pointerType==='touch'){if(e.pointerId===IN.tid){IN.tX=e.clientX;IN.tY=e.clientY;IN.tG=toGrid(IN.tX,IN.tY)}return}
+  if(IN.mouseX>=0)IN.mDist+=Math.abs(e.clientX-IN.mouseX)+Math.abs(e.clientY-IN.mouseY);if(TOUCH&&IN.mDist>60){IN.mDist=0;setTouch(false)}
+  IN.mouseX=e.clientX;IN.mouseY=e.clientY;IN.mouseT=now()});
+// a finger on the sand works that spot: the kid walks over if it is out of reach, then uses the tool there
+cv.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){IN.mDist=0;if(IN.tid==null&&!SCR&&MODE!=='menu'){IN.tid=e.pointerId;IN.tX=e.clientX;IN.tY=e.clientY;IN.tG=toGrid(IN.tX,IN.tY);try{cv.setPointerCapture(e.pointerId)}catch(_){}}return}
+  IN.mouseX=e.clientX;IN.mouseY=e.clientY;IN.mouseT=now();if(e.button===0)IN.mouseUse=1});
+const touchUp=e=>{if(e.pointerId===IN.tid)IN.tid=null};cv.addEventListener('pointerup',touchUp);cv.addEventListener('pointercancel',touchUp);
 addEventListener('pointerup',e=>{if(e.pointerType!=='touch'&&e.button===0)IN.mouseUse=0});
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('wheel',e=>{if(SCR||MODE==='menu')return;cycleTool(e.deltaY>0?1:-1);e.preventDefault()},{passive:false});
@@ -595,13 +604,18 @@ let LOCAL_TOOL=0;
 function curTool(){return LOCAL_TOOL}
 function nTools(){const p=myPlayer();return p&&p.logs>0?5:4}
 function cycleTool(d){const n=nTools();pickTool((curTool()+d+n)%n)}
-function pickTool(n){if(n===4&&nTools()<5){toast('No driftwood. Buy a log in the shell shop (B).');return}if(LOCAL_TOOL===n)return;LOCAL_TOOL=n;const p=myPlayer();if(p)p.tool=n;paintTools();snd('ui',{v:.35,i:1})}
+function pickTool(n){if(n===4&&nTools()<5){toast('No driftwood. Buy a log in the shell shop'+K('B')+'.');return}if(LOCAL_TOOL===n)return;LOCAL_TOOL=n;const p=myPlayer();if(p)p.tool=n;paintTools();snd('ui',{v:.35,i:1})}
 // what the local player's hands and feet are doing this frame
 function readInput(p){let mx=(KEYS.KeyD||KEYS.ArrowRight?1:0)-(KEYS.KeyA||KEYS.ArrowLeft?1:0),my=(KEYS.KeyS||KEYS.ArrowDown?1:0)-(KEYS.KeyW||KEYS.ArrowUp?1:0);
   if(IN.jx||IN.jy){mx=IN.jx;my=IN.jy;if(hyp(mx,my)<.18)mx=my=0}
-  p.mx=mx;p.my=my;p.tool=LOCAL_TOOL;p.use=(IN.mouseUse||IN.spaceUse||IN.touchUse)?1:0;
-  const mouseAim=!TOUCH&&now()-IN.mouseT<4000&&IN.mouseX>=0;
-  if(mouseAim){const g=toGrid(IN.mouseX,IN.mouseY);p.tx=g[0];p.ty=g[1]}
+  let use=(IN.mouseUse||IN.spaceUse||IN.touchUse)?1:0;
+  if(IN.tid!=null){const g=IN.tG;const dx=g[0]-p.x,dy=g[1]-p.y,dl=hyp(dx,dy);p.tx=g[0];p.ty=g[1];
+    if(dl>REACH*.92&&!mx&&!my){mx=dx/dl;my=dy/dl;use=0}else use=1;
+    if(dl>.3&&!(mx||my)){p.fx=dx/dl;p.fy=dy/dl}}
+  p.mx=mx;p.my=my;p.tool=LOCAL_TOOL;p.use=use;
+  const mouseAim=now()-IN.mouseT<4000&&IN.mouseX>=0&&IN.tid==null;
+  if(IN.tid!=null);
+  else if(mouseAim){const g=toGrid(IN.mouseX,IN.mouseY);p.tx=g[0];p.ty=g[1]}
   else{if(hyp(mx,my)>.1){const m=hyp(mx,my);p.fx=mx/m;p.fy=my/m}p.tx=p.x+p.fx*2.1;p.ty=p.y+p.fy*2.1}
   let dx=p.tx-p.x,dy=p.ty-p.y;const dl=hyp(dx,dy);if(dl>REACH){p.tx=p.x+dx/dl*REACH;p.ty=p.y+dy/dl*REACH}
   if(mouseAim&&dl>.3&&hyp(mx,my)<.1){p.fx=dx/dl;p.fy=dy/dl}}
@@ -610,8 +624,16 @@ function readInput(p){let mx=(KEYS.KeyD||KEYS.ArrowRight?1:0)-(KEYS.KeyA||KEYS.A
 let VW=innerWidth,VH=innerHeight,DPR=1;const ctx=cv.getContext('2d');
 const L={s:16,ox:0,oy:0};    // cell size in css px, top-left of the grid on screen
 const TOP_ROW=3;              // the dune rows above this are allowed to slide under the HUD
-function resize(){VW=innerWidth;VH=innerHeight;DPR=Math.min(2,devicePixelRatio||1);cv.width=VW*DPR|0;cv.height=VH*DPR|0;
-  const rows=GH-TOP_ROW;L.s=Math.min(VW/GW,VH/rows);L.ox=(VW-GW*L.s)/2;L.oy=(VH-rows*L.s)/2-TOP_ROW*L.s}
+function resize(){VW=innerWidth;VH=innerHeight;DPR=Math.min(2,devicePixelRatio||1);cv.width=VW*DPR|0;cv.height=VH*DPR|0;layoutView(0,true)}
+// Big screens see the whole beach. Small ones (phones) zoom in and follow your kid, so you dig sand, not specks.
+const CAM={x:GW/2,y:GH/2};
+function layoutView(dt,snap){const rows=GH-TOP_ROW,fit=Math.min(VW/GW,VH/rows);const me=MODE!=='menu'?myPlayer():null;
+  const s=me&&fit<12.5?Math.max(fit,Math.min(VW/44,VH/27)):fit;L.s=s;
+  if(s<=fit+1e-6){L.ox=(VW-GW*s)/2;L.oy=(VH-rows*s)/2-TOP_ROW*s;return}
+  const vw=VW/s,vh=VH/s;let tx=me.x+.5,ty=me.y+.5;
+  tx=vw>=GW?GW/2:clamp(tx,vw/2,GW-vw/2);ty=vh>=rows?TOP_ROW+rows/2:clamp(ty,TOP_ROW+vh/2,GH-vh/2);
+  const k=snap?1:Math.min(1,dt*5);CAM.x+=(tx-CAM.x)*k;CAM.y+=(ty-CAM.y)*k;
+  L.ox=VW/2-CAM.x*s;L.oy=VH/2-CAM.y*s}
 addEventListener('resize',resize);resize();
 const toGrid=(sx,sy)=>[(sx-L.ox)/L.s-.5,(sy-L.oy)/L.s-.5];
 const SX=x=>L.ox+(x+.5)*L.s,SY=y=>L.oy+(y+.5)*L.s;
@@ -821,6 +843,7 @@ function paintHud(v){if(!v)return;const tb=$('tidebox');$('h-tide').textContent=
   $('h-ph').textContent=ph;$('h-bar').style.width=(clamp(frac,0,1)*100)+'%';tb.classList.toggle('warn',warn)}
 let toastT=0;
 function toast(t,sec){const el=$('toast');el.textContent=t;el.style.opacity=1;toastT=sec||2}
+const K=k=>TOUCH?'':' ('+k+')';
 function tip(k,t){if(TIPS[k])return;TIPS[k]=1;toast(t,3.2)}
 let bannerT=0;
 function banner(big,small,sec){const el=$('banner');el.innerHTML=esc(big)+(small?'<small>'+esc(small)+'</small>':'');el.classList.add('on');bannerT=sec||2.2}
@@ -831,7 +854,7 @@ function fxEvent(e,v){const k=e[0];const mine=e[3]===MY_SEAT&&v!==DEMO;const qui
     case 'dig':puff(e[1],e[2],7,'#d9b97e',2.5,5);if(!quiet)sndAt('dig',e[1],e[2],{v:.8,r:rnd(.94,1.06)});break;
     case 'pile':puff(e[1],e[2],6,'#e8cf96',1.8,3);if(!quiet)sndAt('pour',e[1],e[2],{v:.75,r:rnd(.95,1.08)});break;
     case 'pat':puff(e[1],e[2],3,'#b8996b',1.2,2,.8);if(!quiet)sndAt('pat',e[1],e[2],{v:.9,r:rnd(.92,1.1)});break;
-    case 'drypat':puff(e[1],e[2],5,'#f1dcab',2.2,3);if(!quiet)sndAt('pat',e[1],e[2],{v:.6,r:1.2});if(mine)tip('drypat','Too dry to pack. Pour water on it first (4).');break;
+    case 'drypat':puff(e[1],e[2],5,'#f1dcab',2.2,3);if(!quiet)sndAt('pat',e[1],e[2],{v:.6,r:1.2});if(mine)tip('drypat','Too dry to pack. Pour water on it first'+K('4')+'.');break;
     case 'fill':puff(e[1],e[2],8,'#bfeaf2',2,4);if(!quiet)sndAt('fill',e[1],e[2],{v:.9});if(mine)tip('fill','Bucket full. Pour it on dry sand to make it hold.');break;
     case 'pour':puff(e[1],e[2],12,'#9fe0ef',3,4);if(!quiet)sndAt('splash',e[1],e[2],{v:.75});break;
     case 'step':if(!quiet&&(e[3]!==MY_SEAT||MODE!=='guest'))sndAt('step',e[1],e[2],{v:.35,r:rnd(.9,1.1)});break;
@@ -840,18 +863,18 @@ function fxEvent(e,v){const k=e[0];const mine=e[3]===MY_SEAT&&v!==DEMO;const qui
     case 'big':SHAKE=.5;if(!quiet)snd('big',{v:1});break;
     case 'bigwarn':if(!quiet){banner('Big wave!','brace the sea side',1.8);snd('whistle',{v:.55,r:1.08})}break;
     case 'slump':puff(e[1],e[2],8,'#e3c88d',1.5,1.5);if(!quiet)sndAt('slump',e[1],e[2],{v:.65});
-      {const me=myPlayer();if(me&&hyp(e[1]-me.x,e[2]-me.y)<7)tip('slump','Dry sand slides. Wet it (4), then pat it (3) and it will stand.')}break;
+      {const me=myPlayer();if(me&&hyp(e[1]-me.x,e[2]-me.y)<7)tip('slump','Dry sand slides. Wet it'+K('4')+', then pat it'+K('3')+' and it will stand.')}break;
     case 'whistle':if(!quiet){snd('whistle',{v:.8});banner('Here it comes','the tide is coming in',1.8)}break;
     case 'gull':if(!quiet)snd('gull',{v:.6});break;
     case 'held':if(!quiet){snd('cheer',{v:.8});if(v!==DEMO)setTimeout(()=>toast('+'+HELD_BONUS+' shells each for holding the tide. New shells washed up!',3),1400);const cl=v.closestR;banner('Tide '+e[1]+' held!',cl!=null&&cl<20?'closest wave: '+Math.max(0,Math.round(cl*10))+' cm from the shells':'next one comes in higher',2.6)}break;
     case 'flag':if(!quiet){snd('flag',{v:1});snd('aww',{v:.8,at:.5})}SHAKE=.3;break;
     case 'shell':puff(e[1],e[2],6,e[4]>1?'#f6c445':'#fff3e2',1.6,4);floatText(e[1],e[2],'+'+e[4],e[4]>1?'#c28a00':'#1c3144');if(!quiet){sndAt('shell',e[1],e[2],{v:.85,r:e[4]>1?.85:rnd(.95,1.1)})}
-      if(mine)tip('shell','Shells! Spend them in the shell shop (B).');break;
+      if(mine)tip('shell','Shells! Spend them in the shell shop'+K('B')+'.');break;
     case 'buy':if(mine&&!quiet){snd('buy',{v:.85});const it=SHOPID(e[1]);toast(it?it.name+(it.item?' bought. Press 5 to lay it.':' bought!'):'Bought!')}break;
     case 'log':puff(e[1],e[2],10,'#d9b97e',2.4,3);SHAKE=Math.max(SHAKE,.15);if(!quiet)sndAt('log',e[1],e[2],{v:1});break;
-    case 'nolog':if(mine)toast('No driftwood. Buy a log in the shell shop (B).');break;
-    case 'full':if(mine){tip('full','Hands full. Press 2 and pile it somewhere.');snd('ui',{v:.3})}break;
-    case 'empty':if(mine){tip('empty','Nothing to pile. Dig some sand first (1).');snd('ui',{v:.3})}break;
+    case 'nolog':if(mine)toast('No driftwood. Buy a log in the shell shop'+K('B')+'.');break;
+    case 'full':if(mine){tip('full',TOUCH?'Hands full. Pick Pile and drop it somewhere.':'Hands full. Press 2 and pile it somewhere.');snd('ui',{v:.3})}break;
+    case 'empty':if(mine){tip('empty','Nothing to pile. Dig some sand first'+K('1')+'.');snd('ui',{v:.3})}break;
     case 'nowater':if(mine){toast('The bucket is empty. Fill it in the sea.');snd('ui',{v:.3})}break;
     case 'yard':if(mine){toast('Keep the shell ring clear. Build outside it.');snd('ui',{v:.3})}break;
     case 'rock':if(mine){toast('Nothing to dig there.');snd('ui',{v:.3})}break;
@@ -868,8 +891,8 @@ function startSolo(beach,helpers){netClose();MODE='solo';MY_SEAT=0;ENDED=false;L
   const ps=[{seat:0,name:myNameOr('You'),cid:MY_CID,local:true}];for(let k=0;k<helpers;k++)ps.push({seat:k+1,name:['Pip','Mo','Juno'][k],cid:'cpu'+k,cpu:1});
   S=makeSim({beach,seed:newSeed(),players:ps});for(const p of S.players)if(p.cpu)botInit(S,p,'builder');
   beginGame()}
-function beginGame(){PART.length=0;PAUSED=false;FOAM.fill(0);PREVD.fill(0);PIPS='';for(const k in TIPS)if(k!=='slump'&&k!=='drypat')delete TIPS[k];
-  show(null);paintTools();auWake();checkRotate();if(!TIPS.intro){TIPS.intro=1;setTimeout(()=>{if(!SCR)toast(TOUCH?'Dig a moat on the sea side and wall up the tower':'Dig with the mouse. A moat on the sea side, a wall behind it',3.5)},600)}}
+function beginGame(){PART.length=0;PAUSED=false;layoutView(0,true);FOAM.fill(0);PREVD.fill(0);PIPS='';for(const k in TIPS)if(k!=='slump'&&k!=='drypat')delete TIPS[k];
+  show(null);paintTools();auWake();checkRotate();if(!TIPS.intro){TIPS.intro=1;setTimeout(()=>{if(!SCR)toast(TOUCH?'Touch the sand to dig. A moat on the sea side, a wall behind it':'Dig with the mouse. A moat on the sea side, a wall behind it',3.5)},600)}}
 function myNameOr(d){return ($('myname').value||'').trim().slice(0,12)||LS.get('name','')||d}
 function gameOver(v,summary){if(ENDED)return;ENDED=true;const held=summary.held;const B=BEACH(summary.beach);
   const prev=PROG.best[B.id]||0;const nb=held>prev;if(nb)PROG.best[B.id]=held;PROG.games++;saveProg();
@@ -1047,7 +1070,7 @@ function guestTick(dt){const v=GV;if(!v)return;v.t+=dt;
   const t=now();for(let c=0;c<NCH;c++){const f=clamp((t-v.dT[c])/100,0,1);const cx=c%CXN,cy=c/CXN|0;
     for(let y=cy*CH;y<Math.min(GH,cy*CH+CH);y++)for(let x=cx*CH;x<Math.min(GW,cx*CH+CH);x++){const i=y*GW+x;v.d[i]=v.d0[i]+(v.d1[i]-v.d0[i])*f}}
   for(const p of v.players){if(p.gone)continue;if(p.seat===MY_SEAT){
-      const ci=Math.round(clamp(p.y,0,GH-1))*GW+Math.round(clamp(p.x,0,GW-1));const wd=v.d[ci];p.inWater=wd;const spd=wd>.25?3.2:wd>.06?4.3:6.2;
+      const ci=Math.round(clamp(p.y,0,GH-1))*GW+Math.round(clamp(p.x,0,GW-1));const wd=v.d[ci];p.inWater=wd;const spd=(p.up.boots|0)?7:wd>.25?3.2:wd>.06?4.3:6.2;
       let mx=p.mx,my=p.my;const m=hyp(mx,my);if(m>1){mx/=m;my/=m}p.x=clamp(p.x+mx*spd*dt,.5,GW-1.5);p.y=clamp(p.y+my*spd*dt,.5,GH-SEA_ROWS-.5);
       if(m>.1){p.walk=(p.walk||0)+dt*spd*3.2;p.stepT+=dt*spd;if(p.stepT>1.55){p.stepT=0;snd(wd>.06?'wade':'step',{v:wd>.06?.5:.35,r:rnd(.9,1.1)})}}
       p.act=Math.max(0,p.act-dt)}
@@ -1106,7 +1129,7 @@ addEventListener('resize',checkRotate);addEventListener('orientationchange',chec
 
 // ═══════════════════════════════ MAIN LOOP ═══════════════════════════════
 let last=now(),acc=0,T=0;
-function frame(){const t=now();let dt=Math.min(.1,(t-last)/1000);last=t;T+=dt;
+function frame(){const t=now();let dt=Math.min(.1,(t-last)/1000);last=t;T+=dt;layoutView(dt);
   if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').style.opacity=0}
   if(bannerT>0){bannerT-=dt;if(bannerT<=0)$('banner').classList.remove('on')}
   const me=myPlayer();if(me&&!SCR&&!PAUSED)readInput(me);else if(me){me.mx=me.my=0;me.use=0}
