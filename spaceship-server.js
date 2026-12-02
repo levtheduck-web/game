@@ -58,7 +58,7 @@ const UPGRADES = {
 };
 
 // Balance dials (tuned with a bot harness: a pilot who dodges should clearly outlive one who face-tanks).
-const TUNE = { regenDelay: 2.2, regenMul: 1.25, dmgPerSector: 0.03, bossHp: 800, bossHpSector: 70, bossCrew: 0.6, spawnBase: 6, spawnSector: 0.22, spawnMin: 1.8 };
+const TUNE = { regenDelay: 2.2, regenMul: 1.25, dmgPerSector: 0.03, bossHp: 800, bossHpSector: 70, bossCrew: 0.6, spawnBase: 4.6, spawnSector: 0.2, spawnMin: 1.8 };
 function dmgScale() { return 1 + TUNE.dmgPerSector * (sector - 1); }
 const BOSS_EVERY = 20;
 const BOSS_R = 64;        // boss hit radius (matches the drawn hull)
