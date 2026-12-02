@@ -318,9 +318,10 @@ function buildObstacleGrid(){
   ogrid=new Map();
   const put=(o,x0,y0,x1,y1)=>{ for(let gx=Math.floor(x0/OG);gx<=Math.floor(x1/OG);gx++)for(let gy=Math.floor(y0/OG);gy<=Math.floor(y1/OG);gy++){
     const k=gx*100+gy; let a=ogrid.get(k); if(!a)ogrid.set(k,a=[]); a.push(o);} };
-  for(const t of trees){ t.k='t'; put(t,t.x-t.r,t.y-t.r,t.x+t.r,t.y+t.r); }
-  for(const r of rocks){ r.k='r'; put(r,r.x-r.r,r.y-r.r,r.x+r.r,r.y+r.r); }
-  for(const b of builds){ b.k='b'; put(b,b.x,b.y,b.x+b.w,b.y+b.h); }
+  const M=30;   // margin so a hull near a cell border still sees obstacles in the next cell
+  for(const t of trees){ t.k='t'; put(t,t.x-t.r-M,t.y-t.r-M,t.x+t.r+M,t.y+t.r+M); }
+  for(const r of rocks){ r.k='r'; put(r,r.x-r.r-M,r.y-r.r-M,r.x+r.r+M,r.y+r.r+M); }
+  for(const b of builds){ b.k='b'; put(b,b.x-M,b.y-M,b.x+b.w+M,b.y+b.h+M); }
 }
 function obstaclesNear(x,y){ const a=ogrid.get(Math.floor(x/OG)*100+Math.floor(y/OG)); return a||EMPTY; }
 const EMPTY=[];
@@ -1014,7 +1015,8 @@ function shakeAt(x,y,amt){ const d=Math.hypot(x-(cam.x+VW/2),y-(cam.y+VH/2)); sh
 
 // wrecks smoulder, smoke, then fade; ships sink
 function addWreck(e){
-  wrecks.push({key:e.key,team:e.team,x:e.x,y:e.y,ang:e.ang,tang:e.tang+(Math.random()-.5)*1.2,t:0,ship:e.spec.cls==='ship',plane:e.spec.cls==='plane'});
+  const sink=e.spec.cls==='ship'||inWater(e.x,e.y);   // anything that goes down in the water sinks
+  wrecks.push({key:e.key,team:e.team,x:e.x,y:e.y,ang:e.ang,tang:e.tang+(Math.random()-.5)*1.2,t:0,ship:sink,plane:e.spec.cls==='plane'});
   if(wrecks.length>40)wrecks.shift();
 }
 function updateWrecks(){ for(const w of wrecks){ w.t++;
@@ -1061,7 +1063,9 @@ function sfx(name,x,y,o){ o=o||{};
   src.playbackRate.value=(o.rate||1)*(1+(Math.random()-.5)*(o.jit===undefined?0.08:o.jit));
   const g=SND.ac.createGain(); g.gain.value=vol; src.connect(g);
   if(pan&&SND.ac.createStereoPanner){ const p=SND.ac.createStereoPanner(); p.pan.value=pan; g.connect(p); p.connect(SND.master); } else g.connect(SND.master);
-  src.start(0,st,len); SND.voices[name]=live+1; src.onended=()=>{ SND.voices[name]=Math.max(0,(SND.voices[name]||1)-1); };
+  src.start(0,st,len); SND.voices[name]=live+1;
+  let fin=false; const done=()=>{ if(fin)return; fin=true; clearTimeout(tid); SND.voices[name]=Math.max(0,(SND.voices[name]||1)-1); };
+  const tid=setTimeout(done,len/src.playbackRate.value*1000+300); src.onended=done;
 }
 // held loops (engine): only audible while the player is on the throttle
 function loopLevel(name,level,rate){
@@ -1518,7 +1522,9 @@ function aiThink(e){
 }
 
 // ================= TEXT FLOATERS =================
-function floatText(x,y,txt,c){ for(const f of floaters) if(f.t<24&&Math.abs(f.x-x)<40&&Math.abs(f.y-y)<18)y=Math.min(y,f.y-18); floaters.push({x,y,txt,c,t:0,life:50}); }
+function floatText(x,y,txt,c){ const near=floaters.filter(f=>f.t<30&&Math.abs(f.x-x)<60&&Math.abs(f.y-y)<70);
+  if(near.length>=3){ near[0].t=Math.max(near[0].t,near[0].life-8); }
+  for(const f of floaters) if(f.t<24&&Math.abs(f.x-x)<40&&Math.abs(f.y-y)<18)y=Math.min(y,f.y-18); floaters.push({x,y,txt,c,t:0,life:50}); }
 function updateFloaters(){ for(const f of floaters){f.t++;f.y-=0.6;} floaters=floaters.filter(f=>f.t<f.life); }
 function drawFloaters(){
   ctx.textAlign='center'; ctx.font='800 17px "Sofia Sans Condensed","Arial Narrow",sans-serif'; ctx.lineWidth=4; ctx.lineJoin='round';
@@ -1771,7 +1777,7 @@ function render(){
 function flash(t,warn){ const m=$('msg'); m.textContent=t; m.classList.toggle('warn',!!warn); m.style.opacity=1;
   clearTimeout(m._t); m._t=setTimeout(()=>m.style.opacity=0,1700); }
 let feedItems=[];
-function an(n){ return (/^[aeiou]/i.test(n)?'an ':'a ')+n; }
+function an(n){ return (/^[AEIOaeio]/.test(n)&&!/^[A-Z]{2}/.test(n))||/^[AEFHILMNORSX](?=[-\d A-Z])/.test(n)?'an '+n:'a '+n; }
 function feed(t,c){ feedItems.unshift({t,c,at:performance.now()}); if(feedItems.length>(H<520?3:5))feedItems.pop(); renderFeed(); }
 function renderFeed(){ const now=performance.now(); feedItems=feedItems.filter(f=>now-f.at<6500);
   $('killfeed').innerHTML=feedItems.map(f=>`<div style="color:${f.c};opacity:${now-f.at>5000?0.3:1}">${f.t}</div>`).join(''); }
