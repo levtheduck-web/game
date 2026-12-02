@@ -318,18 +318,24 @@ function generateAnomalies() {
   let seed = Math.floor(Math.random() * 1e9);
   const rng = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
   const list = [];
-  const placeAway = (range) => {
-    for (let t = 0; t < 16; t++) {
-      const x = (rng() - 0.5) * range, y = (rng() - 0.5) * range;
-      if (Math.hypot(x, y) > 2000) return [x, y];
+  // Black holes used to sit just 2000 from the star while their pull reached up to 2000
+  // further, so a pilot could spawn or respawn (on the ring ~1900 out) already caught in
+  // one and get dragged in. Keep every pull well clear of that ring.
+  const sun = curMW().sun, ring = Math.max(sun.r, sun.pullRange || 0) + 1500;
+  const placeAway = (range, minD) => {
+    minD = minD || 2000;
+    for (let t = 0; t < 40; t++) {
+      const x = sun.x + (rng() - 0.5) * range, y = sun.y + (rng() - 0.5) * range;
+      if (Math.hypot(x - sun.x, y - sun.y) > minD) return [x, y];
     }
-    return [(rng() - 0.5) * range, (rng() - 0.5) * range];
+    const a = rng() * Math.PI * 2; return [sun.x + Math.cos(a) * minD * 1.2, sun.y + Math.sin(a) * minD * 1.2];
   };
   // 2-3 black holes
   const bhCount = 2 + Math.floor(rng() * 2);
   for (let i = 0; i < bhCount; i++) {
-    const [x, y] = placeAway(60000);
-    list.push({ id: nextEntityId++, type: 'blackhole', x, y, r: 80 + rng() * 80, pullRange: 1400 + rng() * 600 });
+    const r = 80 + rng() * 80, pullRange = 1400 + rng() * 600;
+    const [x, y] = placeAway(60000, ring + pullRange + 800);
+    list.push({ id: nextEntityId++, type: 'blackhole', x, y, r, pullRange });
   }
   // 1-2 wormhole pairs
   const whPairs = 1 + Math.floor(rng() * 2);
@@ -498,7 +504,7 @@ function doHyperjump(tier) {
   const safe = Math.max(sun.r, sun.pullRange || 0) + 1500;
   let i = 0;
   for (const p of players.values()) {
-    const ang = (i++ * 1.2);
+    const ang = clearSpawnAngle(i++ * 1.2, safe);
     p.x = sun.x + Math.cos(ang) * safe;
     p.y = sun.y + Math.sin(ang) * safe;
     p.a = ang + Math.PI;
@@ -535,6 +541,15 @@ function doHyperjump(tier) {
 }
 
 function rand(a, b) { return a + Math.random() * (b - a); }
+// An angle on the spawn ring whose point is clear of every black hole's pull.
+function clearSpawnAngle(a0, safe) {
+  const sun = curMW().sun;
+  for (let i = 0; i < 24; i++) {
+    const a = a0 + i * (Math.PI / 12), x = sun.x + Math.cos(a) * safe, y = sun.y + Math.sin(a) * safe;
+    if (!anomalies.some(h => h.type === 'blackhole' && Math.hypot(h.x - x, h.y - y) < h.pullRange + 400)) return a;
+  }
+  return a0;
+}
 function wrapA(a) { a = (a + Math.PI) % (Math.PI * 2); if (a < 0) a += Math.PI * 2; return a - Math.PI; }
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
@@ -903,7 +918,7 @@ function updatePlayers(dt) {
         p.hp = p.maxHp; p.shield = p.maxShield;
         const sun = curMW().sun;
         const safe = Math.max(sun.r, sun.pullRange || 0) + 1500;
-        const ang = Math.random() * Math.PI * 2;
+        const ang = clearSpawnAngle(Math.random() * Math.PI * 2, safe);
         p.x = sun.x + Math.cos(ang) * safe;
         p.y = sun.y + Math.sin(ang) * safe;
         p.a = ang + Math.PI;
@@ -1503,7 +1518,7 @@ wss.on('connection', (ws) => {
   // Spawn newcomer in a safe spot around the current sun
   const sun = curMW().sun;
   const safe = Math.max(sun.r, sun.pullRange || 0) + 1500;
-  const ang = (p.id * 1.2) % (Math.PI * 2);
+  const ang = clearSpawnAngle((p.id * 1.2) % (Math.PI * 2), safe);
   p.x = sun.x + Math.cos(ang) * safe;
   p.y = sun.y + Math.sin(ang) * safe;
   p.a = ang + Math.PI;

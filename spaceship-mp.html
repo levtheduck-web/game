@@ -903,7 +903,13 @@ const SHIP_GLUE = `
     open(ws) {
       ws._h = {}; ws.on = (ev, fn) => { ws._h[ev] = fn; };
       wss._conn(ws);                                   // the server's own connection handler
-      if (!started) { started = true; setInterval(tick, 1000 / TICK_HZ); setInterval(broadcast, 1000 / NET_HZ); }
+      // fixed-step with catch-up, so a busy host runs the game at full speed (just choppier)
+      if (!started) {
+        started = true;
+        const STEP = 1000 / TICK_HZ; let last = performance.now(), acc = 0;
+        setInterval(() => { const now = performance.now(); acc += Math.min(250, now - last); last = now; let n = 0; while (acc >= STEP && n < 15) { tick(); acc -= STEP; n++; } if (n === 15) acc = 0; }, STEP);
+        setInterval(broadcast, 1000 / NET_HZ);
+      }
     },
     message(ws, msg) { if (ws._h.message) ws._h.message(JSON.stringify(msg)); },
     close(ws) { if (ws._h.close) ws._h.close(); },
@@ -2814,14 +2820,45 @@ if (TEST) (async function smoke() {
         const fake = { readyState: 1, send: s => got.push(JSON.parse(s)), close() {} };
         srv.open(fake); srv.message(fake, { type: 'name', name: 'Smoke', class: 'support' });
         ok('server welcomes a player', got.some(m => m.type === 'welcome'));
-        ok('server streams world snapshots', await until(() => got.some(m => m.type === 'state' && m.players.length === 1 && m.players[0].shipClass === 'support')));
+        ok('server streams world snapshots', await until(() => got.some(m => m.type === 'state' && m.players.length === 1 && m.players[0].shipClass === 'support'), 20000));
         srv.close(fake);
       }
       finish(); return;
     }
 
+    // ── Solo: the in-page sim is stepped tick by tick (no timers), so every check sees
+    // exactly the same amount of game time on a fast desktop or a starved, throttled one.
     const D = code => LocalServer._dbg(code);
     const $q = s => document.querySelector(s);
+    const P = 'const p = [...players.values()][0];';
+    const step = n => {
+      for (let i = 0; i < n; i++) {
+        if (i % 2 === 0 && ws && ws.readyState === 1) ws.send(JSON.stringify(inputPacket()));
+        LocalServer._step();
+        if (i % 2 === 1) LocalServer._send();   // a snapshot every 2 ticks (30 Hz)
+      }
+      frame();                                   // HUD, co-pilot, dock prompt, effects
+    };
+    // run up to maxTicks of game time (60 ticks = 1 s) until cond() holds
+    const run = async (cond, maxTicks = 600) => {
+      for (let t = 0; t <= maxTicks; t += 6) { if (cond()) return true; step(6); if (t % 120 === 0) await sleep(0); }
+      return !!cond();
+    };
+    const clearKeys = () => { for (const k of Object.keys(KEYS)) KEYS[k] = false; mouseAimed = false; mouseFire = false; setAutoPilot(false); };
+    // every section starts from the same calm world: home system, no hostiles, no black
+    // holes, full health, at rest on the spawn ring
+    const fresh = () => {
+      clearKeys(); if (dockedPlanet) closeDock(true);
+      D(`const wasSing = inSingularity; inSingularity = false; pendingSingularity = false; hyperjumping = null;
+        if (wasSing || currentUniverse || currentGalaxy || currentMilkyWay || !planetsState.length) { currentUniverse = 0; currentGalaxy = 0; currentMilkyWay = 0; loadCurrentMilkyWay(); }
+        anomalies = []; mergeEvent = null; mergeHoles = []; mergeTimer = 1e9; spawnTimer = 1e9;
+        enemies.length = 0; bullets.length = 0; loot.length = 0; boss = null;
+        ${P} const s = curMW().sun;
+        Object.assign(p, { alive: true, respawnTimer: 0, hp: p.maxHp, shield: p.maxShield, x: s.x + 1900, y: s.y, vx: 0, vy: 0, a: Math.PI,
+          invuln: 0, abilityActive: 0, warpActive: false, warpHoldTime: 0, warpCharge: p.maxWarpCharge, shiftWasDown: false, abilityWasDown: false,
+          abilityCool: 0, regenDelay: 0, buffs: [], keys: {}, aimAngle: null, turretAngle: null });`);
+      step(6);
+    };
     // CONTINUE pressed in the hangar (no pilot yet) must not be lost: it lands on launch
     const hangarSave = { sector: 3, totalKills: 10, bossKillCounter: 0, region: { u: 0, g: 0, m: 1, sing: false },
       pilot: { name: 'Smoke', shipClass: 'tank', x: 1900, y: 0, a: 0, hp: 220, maxHp: 220, shield: 130, maxShield: 130, warpCharge: 300, maxWarpCharge: 300, kills: 0,
@@ -2830,144 +2867,164 @@ if (TEST) (async function smoke() {
     $q('.class-card[data-class="tank"]').click();
     ok('class card selects', selectedClass === 'tank' && $q('.class-card[data-class="tank"]').classList.contains('selected'));
     document.getElementById('nameInput').value = 'Smoke';
+    LocalServer._setManual(true);
     document.getElementById('joinBtn').click();
-    ok('launch connects and streams the world', await until(() => myId && state.players.length && state.location));
+    await until(() => ws && ws.readyState === 1, 3000);   // the loopback opens on the next task
+    ok('launch connects and streams the world', await run(() => myId && state.players.length && state.location, 60));
     const me = () => state.players.find(p => p.id === myId);
-    const P = 'const p = [...players.values()][0];';
-    D('spawnTimer = 999; mergeTimer = 999; enemies.length = 0; bullets.length = 0;');
     ok('tank stats applied', me().maxHp === 220 && me().maxShield === 130, me().maxHp);
     ok('the hangar save applied on launch', state.sector === 3 && /Frontier Belt/.test(state.location), state.sector + ' ' + state.location);
     ok('flight HUD replaces the hangar', document.body.classList.contains('hud-on') && !document.getElementById('welcomeStatus').classList.contains('show'));
-    await sleep(100);
+    step(6);
     ok('hull readout matches', $('hpNum').textContent === '220', $('hpNum').textContent);
     ok('ability chip names the class move', $('abName').textContent === 'SHOCKWAVE');
+    // a regenerated region never parks a black hole's pull on the spawn ring
+    ok('spawn ring is clear of black-hole pull', D(`const s = curMW().sun, ring = Math.max(s.r, s.pullRange || 0) + 1500;
+      let ok2 = true; for (let k = 0; k < 40; k++) { currentMilkyWay = k % 2; currentGalaxy = 0; currentUniverse = 0; loadCurrentMilkyWay(); const list = generateAnomalies();
+        for (const h of list) if (h.type === 'blackhole' && Math.hypot(h.x - s.x, h.y - s.y) - h.pullRange < ring + 300) ok2 = false; } ok2`));
 
     // flying + shooting
+    fresh();
     let a = me(); const x0 = a.x, y0 = a.y;
-    KEYS.KeyW = true; await sleep(700); KEYS.KeyW = false;
+    KEYS.KeyW = true; step(42); KEYS.KeyW = false;
     ok('thrust moves the ship', Math.hypot(me().x - x0, me().y - y0) > 40, Math.round(Math.hypot(me().x - x0, me().y - y0)));
     KEYS.Space = true;
-    ok('space fires bullets', await until(() => state.bullets.some(b => b.friendly && b.ownerId === myId)));
+    ok('space fires bullets', await run(() => state.bullets.some(b => b.friendly && b.ownerId === myId), 60));
     KEYS.Space = false;
     ok('own shots make a sound', Snd.log.includes('shotHeavy'));
-
     // touch play: no cursor, so the server must not keep an old turret angle
-    mouseAimed = false;
-    ok('no cursor = turret follows the nose', await until(() => D('[...players.values()][0].turretAngle') === null));
+    ws.send(JSON.stringify({ type: 'input', keys: {}, turret: 1.2 }));
+    ok('no cursor = turret follows the nose', await run(() => D('[...players.values()][0].turretAngle') === null, 30));
     ws.send(JSON.stringify({ type: 'input', keys: {}, aim: 1e308, turret: Infinity }));
-    await sleep(80);
-    ok('junk input angles are ignored', D('const q = [...players.values()][0]; Number.isFinite(q.a) && q.aimAngle === null || Number.isFinite(q.aimAngle)'));
+    step(2);
+    ok('junk input angles are ignored', D('const q = [...players.values()][0]; Number.isFinite(q.a) && q.aimAngle === null'));
+
     // a ring of every enemy kind, then kill them all
+    fresh();
     D(P + `const kinds = ['scout','gunship','heavy','kamikaze','sniper','swarm'];
-      enemies.length = 0;
       kinds.forEach((k, i) => { const n0 = enemies.length; spawnEnemy(); enemies.length = n0 + 1; const e = enemies[n0]; e.kind = k; const an = i / 6 * 6.283;
-        e.x = p.x + Math.cos(an) * 340; e.y = p.y + Math.sin(an) * 260; e.size = {scout:.7,gunship:1,heavy:1.5,kamikaze:.75,sniper:.95,swarm:.5}[k]; e.ram = k === 'kamikaze'; e.speed = 0; e.fireCool = 99; e.fireDelay = [99, 99]; });
-      enemies.splice(0, enemies.length - 6);`);
-    ok('all six enemy kinds arrive', await until(() => new Set(state.enemies.map(e => e.kind)).size === 6), state.enemies.map(e => e.kind).join(','));
-    await sleep(200);
+        e.x = p.x + Math.cos(an) * 340; e.y = p.y + Math.sin(an) * 260; e.size = {scout:.7,gunship:1,heavy:1.5,kamikaze:.75,sniper:.95,swarm:.5}[k]; e.ram = k === 'kamikaze'; e.speed = 0; e.fireCool = 99; e.fireDelay = [99, 99]; });`);
+    ok('all six enemy kinds arrive', await run(() => new Set(state.enemies.map(e => e.kind)).size === 6, 12), state.enemies.map(e => e.kind).join(','));
+    step(12);
     ok('enemies render without errors', errCount === 0, errCount);
     const k0 = me().kills;
     D(P + `for (const e of enemies.splice(0)) onEnemyKilled(e, p);`);
-    ok('enemies vanish when killed', await until(() => state.enemies.length === 0));
-    await sleep(60);
+    ok('enemies vanish when killed', await run(() => state.enemies.length === 0, 12));
     ok('kills explode (particles + boom)', fx.parts.length > 40 && Snd.log.includes('boomS'), fx.parts.length);
     ok('kill counter climbs', me().kills >= k0 + 6 && $('killsStat').textContent === String(me().kills));
 
     // sniper telegraph: the scope lights before it fires
-    D(P + `spawnEnemy(); const e = enemies[enemies.length - 1]; enemies.splice(0, enemies.length - 1); e.kind = 'sniper'; e.size = .95; e.ram = false; e.speed = 0; e.range = 1300; e.keepDist = 850; e.bulletSp = 950; e.dmg = 20;
+    fresh();
+    D(P + `const n0 = enemies.length; spawnEnemy(); enemies.length = n0 + 1; const e = enemies[n0]; e.kind = 'sniper'; e.size = .95; e.ram = false; e.speed = 0; e.range = 1300; e.keepDist = 850; e.bulletSp = 950; e.dmg = 20;
       e.x = p.x + 600; e.y = p.y; e.a = Math.PI; e.fireCool = 0.6; e.fireDelay = [99, 99];`);
-    ok('sniper telegraphs its shot', await until(() => state.enemies.some(e => e.kind === 'sniper' && e.tg)));
-    ok('sniper shot is a fast hostile bolt', await until(() => state.bullets.some(b => !b.friendly && Math.hypot(b.vx, b.vy) > 800)));
-    D('enemies.length = 0; bullets.length = 0;');
+    ok('sniper telegraphs its shot', await run(() => state.enemies.some(e => e.kind === 'sniper' && e.tg), 60));
+    ok('sniper shot is a fast hostile bolt', await run(() => state.bullets.some(b => !b.friendly && Math.hypot(b.vx, b.vy) > 800), 60));
 
     // bosses: each kind gets its bar, enrages, and dies with the big boom
     for (const kind of ['dreadnought', 'interceptor', 'carrier']) {
-      D(P + `boss = null; spawnBoss(); boss.kind = '${kind}'; boss.x = p.x + 520; boss.y = p.y; boss.fireCool = 99;`);
-      ok(kind + ': boss bar shows its name', await until(() => state.boss && state.boss.kind === kind && $('bossHud').style.display === 'block' && $('bossName').textContent === BOSS_ART[kind].name));
+      fresh();
+      D(P + `spawnBoss(); boss.kind = '${kind}'; boss.x = p.x + 520; boss.y = p.y; boss.fireCool = 99; boss.minCool = 99;`);
+      ok(kind + ': boss bar shows its name', await run(() => state.boss && state.boss.kind === kind && $('bossHud').style.display === 'block' && $('bossName').textContent === BOSS_ART[kind].name, 30));
       D('boss.hp = boss.maxHp * 0.4;');
-      ok(kind + ': enrages under half', await until(() => state.boss && state.boss.phase === 2 && $('bossPhase').textContent === 'ENRAGED'));
+      ok(kind + ': enrages under half', await run(() => state.boss && state.boss.phase === 2 && $('bossPhase').textContent === 'ENRAGED', 30));
       D('boss.hp = 0;');
-      ok(kind + ': dies and the bar clears', await until(() => !state.boss && $('bossHud').style.display === 'none'));
-      D('enemies.length = 0; bullets.length = 0; loot.length = 0;');
+      ok(kind + ': dies and the bar clears', await run(() => !state.boss && $('bossHud').style.display === 'none', 30));
     }
     ok('boss alarm, enrage and death sounds', ['alarm', 'enrage', 'bossBoom'].every(n => Snd.log.includes(n)));
     ok('bosses render without errors', errCount === 0, errCount);
 
     // class ability
-    KEYS.KeyF = true; await sleep(120); KEYS.KeyF = false;
-    ok('F fires the class ability', await until(() => me().abilityCool > 1) && await until(() => Snd.log.includes('shockwave')));
+    fresh();
+    KEYS.KeyF = true; step(4); KEYS.KeyF = false;
+    ok('F fires the class ability', await run(() => me().abilityCool > 1, 30) && await run(() => Snd.log.includes('shockwave'), 12));
 
     // docking + install
-    D(P + `const pl = planetsState[0]; p.x = pl.x + pl.r + 110; p.y = pl.y; p.vx = 0; p.vy = 0;`);
-    ok('dock prompt near a planet', await until(() => $('dockPrompt').classList.contains('show')));
+    fresh();
+    D(P + `const pl = planetsState[0]; p.x = pl.x + pl.r + 110; p.y = pl.y;`);
+    ok('dock prompt near a planet', await run(() => $('dockPrompt').classList.contains('show'), 30));
     tryDockOrDepart();
     const pname = dockedPlanet && dockedPlanet.name;
     ok('E opens the dock panel', $('dockPanel').classList.contains('show') && $('dockPlanetName').textContent === pname);
     const hp0 = me().maxHp, up = (state.planets.find(p => p.name === pname) || {}).upgrade;
     installUpgrade();
-    ok('Q installs the upgrade', await until(() => (me().upgradesTaken || []).includes(pname)));
+    ok('Q installs the upgrade', await run(() => (me().upgradesTaken || []).includes(pname), 30));
     ok('upgrade actually applied', up !== 'hull' || me().maxHp === hp0 + 25, up + ' ' + hp0 + '->' + me().maxHp);
-    ok('panel reads INSTALLED', await until(() => $('dockInstall').textContent === 'INSTALLED'));
-    const hp1 = me().maxHp; installUpgrade(); await sleep(200);
+    ok('panel reads INSTALLED', await run(() => $('dockInstall').textContent === 'INSTALLED', 30));
+    const hp1 = me().maxHp; installUpgrade(); step(12);
     ok('a planet installs only once', me().maxHp === hp1);
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }));
     ok('Esc undocks', !dockedPlanet && !$('dockPanel').classList.contains('show'));
     ok('dock + install sounds', ['dock', 'install', 'undock'].every(n => Snd.log.includes(n)));
 
     // pickup
-    D(P + `loot.length = 0; loot.push({ id: nextEntityId++, x: p.x + 150, y: p.y, type: 'shield', life: 20 }); p.shield = 10; p.regenDelay = 99;`);
-    ok('loot drifts in and is picked up', await until(() => (state.loot || []).length === 0 && me().shield > 40));
-    ok('pickup sound', await until(() => Snd.log.includes('pickup')));
+    fresh();
+    D(P + `loot.push({ id: nextEntityId++, x: p.x + 150, y: p.y, type: 'shield', life: 20 }); p.shield = 10; p.regenDelay = 99;`);
+    ok('loot appears', await run(() => (state.loot || []).length === 1 && me().shield < 20, 12));
+    ok('loot drifts in and is picked up', await run(() => (state.loot || []).length === 0 && me().shield > 40, 120));
+    ok('pickup sound', Snd.log.includes('pickup'));
 
-    // death + respawn
+    // death + respawn (4 s countdown = 240 ticks)
+    fresh();
     D(P + 'p.hp = -1;');
-    ok('death shows the wreck panel', await until(() => !me().alive && $('respawnPanel').classList.contains('show')));
+    ok('death shows the wreck panel', await run(() => !me().alive && $('respawnPanel').classList.contains('show'), 12));
     ok('death sound', Snd.log.includes('death'));
-    ok('respawns after the countdown', await until(() => me().alive, 6500));
-    ok('wreck panel hides on respawn', await until(() => !$('respawnPanel').classList.contains('show')));
+    ok('respawns after the countdown', await run(() => me().alive, 300));
+    ok('wreck panel hides on respawn', await run(() => !$('respawnPanel').classList.contains('show'), 12));
     ok('respawn grace period', me().invuln === true);
+    ok('respawned clear of any black hole', D(P + `!anomalies.some(h => h.type === 'blackhole' && Math.hypot(h.x - p.x, h.y - p.y) < h.pullRange)`));
 
     // black hole down to 1 HP → the Singularity
-    D(P + `p.invuln = 0; p.hp = 6; p.shield = 0; anomalies.push({ id: nextEntityId++, type: 'blackhole', x: p.x, y: p.y, r: 220, pullRange: 1500 });`);
-    ok('a black hole drops you into the Singularity', await until(() => state.region && state.region.s, 8000));
+    fresh();
+    D(P + `p.hp = 6; p.shield = 0; anomalies.push({ id: nextEntityId++, type: 'blackhole', x: p.x, y: p.y, r: 220, pullRange: 1500 });`);
+    ok('a black hole drops you into the Singularity', await run(() => state.region && state.region.s, 300));
     ok('singularity sound', Snd.log.includes('singularity'));
-
-    // warp + hyperjump to a new region
-    const loc0 = state.location, vis0 = visitedLog.length;
-    D(P + 'p.warpCharge = p.maxWarpCharge;');
+    // warping out of the Singularity takes you back to normal space
+    D(P + 'p.warpCharge = p.maxWarpCharge; p.invuln = 0;');
     KEYS.ShiftLeft = true;
-    ok('shift engages warp', await until(() => me().warpActive));
-    ok('snapshot reports the real warp hold time', await until(() => me().warpHold > 0.3));
-    ok('warp sound', await until(() => Snd.log.includes('warp')));
-    ok('holding warp starts a hyperjump', await until(() => !!state.hyperjumping, 6000));
+    ok('a warp leaves the Singularity', await run(() => state.region && !state.region.s, 400));
     KEYS.ShiftLeft = false;
-    ok('hyperjump lands somewhere new', await until(() => !state.hyperjumping && state.location !== loc0, 6000), state.location);
-    ok('travel log records it', await until(() => visitedLog.length > vis0));
-    ok('hyperjump sound', Snd.log.includes('hyper'));
 
-    // single-system galaxies: a star-system jump there would land in the same place
+    // warp + hyperjump to a new region (3 s of warp, then the jump)
+    fresh();
+    ok('fresh section starts at home', await run(() => /Andromeda Reach/.test(state.location), 60), state.location);
+    const loc0 = state.location, vis0 = visitedLog.length;
+    KEYS.ShiftLeft = true;
+    ok('shift engages warp', await run(() => me().warpActive, 30));
+    ok('warp sound', Snd.log.includes('warp'));
+    ok('snapshot reports the real warp hold time', await run(() => me().warpHold > 0.3, 60));
+    ok('holding warp starts a hyperjump', await run(() => !!state.hyperjumping, 240));
+    KEYS.ShiftLeft = false;
+    ok('hyperjump lands somewhere new', await run(() => !state.hyperjumping && state.location !== loc0, 120), state.location);
+    ok('travel log records it', await run(() => visitedLog.length > vis0, 12));
+    ok('hyperjump sound', Snd.log.includes('hyper'));
     ok('dead-end jumps are caught', D('const s0 = [currentUniverse, currentGalaxy, inSingularity]; currentUniverse = 1; currentGalaxy = 0; inSingularity = false; const r = jumpGoesNowhere(0) && !jumpGoesNowhere(2); [currentUniverse, currentGalaxy, inSingularity] = s0; r'));
+
     // travel scope: with star-system jumps switched off a full warp goes nowhere
-    travelTiers[0] = false; sendTravel();
+    fresh();
+    await run(() => /Andromeda Reach/.test(state.location), 60);
+    travelTiers[0] = false; sendTravel(); step(2);
     const loc1 = state.location;
-    D(P + 'p.warpCharge = p.maxWarpCharge;');
-    KEYS.ShiftLeft = true; await until(() => me().warpActive); await until(() => !me().warpActive, 6000); KEYS.ShiftLeft = false;
-    await sleep(1600);
-    ok('switched-off travel scope blocks the jump', state.location === loc1 && !state.hyperjumping);
-    travelTiers[0] = true; sendTravel();
+    KEYS.ShiftLeft = true;
+    await run(() => me().warpActive, 30); await run(() => !me().warpActive, 240);
+    KEYS.ShiftLeft = false;
+    step(90);
+    ok('switched-off travel scope blocks the jump', state.location === loc1 && !state.hyperjumping, state.location);
+    travelTiers[0] = true; sendTravel(); step(2);
 
     // auto-pilot hunts on its own
-    D(P + `enemies.length = 0; for (let i = 0; i < 2; i++) { spawnEnemy(); const e = enemies[enemies.length - 1]; e.kind = 'scout'; e.hp = e.maxHp = 10; e.x = p.x + 300 + i * 60; e.y = p.y + 40; e.fireDelay = [99, 99]; e.fireCool = 99; } enemies.splice(0, enemies.length - 2);`);
+    fresh();
+    D(P + `for (let i = 0; i < 2; i++) { const n0 = enemies.length; spawnEnemy(); enemies.length = n0 + 1; const e = enemies[n0]; e.kind = 'scout'; e.size = .7; e.ram = false; e.hp = e.maxHp = 10; e.x = p.x + 300 + i * 60; e.y = p.y + 40; e.fireDelay = [99, 99]; e.fireCool = 99; }`);
     const k1 = me().kills;
     setAutoPilot(true);
-    ok('auto-pilot shoots down targets', await until(() => me().kills >= k1 + 2, 12000), me().kills - k1);
+    ok('auto-pilot shoots down targets', await run(() => me().kills >= k1 + 2, 900), me().kills - k1);
     setAutoPilot(false);
 
     // save / load (account save button)
+    fresh();
     const snap = LocalServer.snapshotWorld();
     ok('save captures the pilot', snap && snap.pilot && snap.pilot.shipClass === 'tank' && snap.pilot.name === 'Smoke');
-    D(P + 'p.maxHp = 1; p.hp = 1;');
-    ok('load restores the pilot', LocalServer.restoreWorld(snap) && await until(() => me().maxHp === snap.pilot.maxHp));
+    D(P + 'p.maxHp = 1; p.hp = 1;'); step(2);
+    ok('load restores the pilot', me().maxHp === 1 && LocalServer.restoreWorld(snap) && await run(() => me().maxHp === snap.pilot.maxHp, 12));
 
     // the ROUTE checkboxes don't swallow game keys
     $('travelBtn').click();
@@ -2977,17 +3034,16 @@ if (TEST) (async function smoke() {
     const fin = state.players.every(p => [p.x, p.y, p.vx, p.vy, p.hp, p.shield].every(Number.isFinite));
     ok('no NaN anywhere in the pilot state', fin);
     ok('no render errors in the whole run', errCount === 0, errCount);
-    // HUD blocks never sit on top of each other
     const boxes = ['hudL', 'radar', 'copilot'].map(id => document.getElementById(id)).concat([$q('.hudR .stats'), $q('.btnrow')]).filter(el => el && el.offsetParent !== null).map(el => el.getBoundingClientRect());
     let overlap = 0; for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const A = boxes[i], B = boxes[j]; if (A.left < B.right - 1 && B.left < A.right - 1 && A.top < B.bottom - 1 && B.top < A.bottom - 1) overlap++; }
     ok('HUD panels do not overlap', overlap === 0, overlap);
     // a bogus class name falls back to a real class instead of NaN stats
     ws.send(JSON.stringify({ type: 'name', name: 'Smoke', class: 'constructor' }));
-    ok('unknown class falls back to gunship', await until(() => me().shipClass === 'gunship' && me().maxHp === 120));
+    ok('unknown class falls back to gunship', await run(() => me().shipClass === 'gunship' && me().maxHp === 120, 12));
     // disconnecting leaves nothing from the flight over the hangar
     $('dockPrompt').classList.add('show'); $('travelModal').classList.add('show'); setAutoPilot(true);
     ws.close();
-    ok('disconnect clears prompts, ROUTE and auto-pilot', await until(() => $('welcomeStatus').classList.contains('show')) && !$('dockPrompt').classList.contains('show') && !$('travelModal').classList.contains('show') && !autoPilot);
+    ok('disconnect clears prompts, ROUTE and auto-pilot', $('welcomeStatus').classList.contains('show') && !$('dockPrompt').classList.contains('show') && !$('travelModal').classList.contains('show') && !autoPilot);
   } catch (e) { ok('smoke run threw', false, e && e.message); }
   finish();
 })();

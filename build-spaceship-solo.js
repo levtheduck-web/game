@@ -22,15 +22,30 @@ const LocalServer = (function () {
 ${simBody}
 
   // ---- Loopback glue: replaces the HTTP/WebSocket layer ----
-  let _loopStarted = false, _paused = false;
+  let _loopStarted = false, _paused = false, _manual = false;
   function _startLoops() {
     if (_loopStarted) return;
     _loopStarted = true;
-    // Solo can pause: phone turned to portrait, or the tab hidden.
-    setInterval(() => { if (!_paused) tick(); }, 1000 / TICK_HZ);
-    setInterval(broadcast, 1000 / NET_HZ);
+    // Fixed-step with catch-up: when the page is busy and the timer fires late, the missed
+    // ticks run now, so a slow Chromebook gets a choppier game, not a slow-motion one.
+    // Solo can pause (phone in portrait, tab hidden); the self-test steps it by hand.
+    const STEP = 1000 / TICK_HZ;
+    let last = performance.now(), acc = 0;
+    setInterval(() => {
+      const now = performance.now();
+      acc += Math.min(250, now - last); last = now;
+      if (_paused || _manual) { acc = 0; return; }
+      let n = 0;
+      while (acc >= STEP && n < 15) { tick(); acc -= STEP; n++; }
+      if (n === 15) acc = 0;
+    }, STEP);
+    setInterval(() => { if (!_manual) broadcast(); }, 1000 / NET_HZ);
   }
   function setPaused(v) { _paused = !!v; }
+  // #smoke: stop the timers and run exact ticks, so results don't depend on machine load.
+  function _setManual(v) { _manual = !!v; }
+  function _step() { tick(); }
+  function _send() { broadcast(); }
   // Self-test hook (#smoke / #debug): read or poke the simulation from outside.
   function _dbg(code) { return eval(code); }
 
@@ -43,7 +58,7 @@ ${simBody}
     serverWs.send(JSON.stringify({ type: 'welcome', id: p.id, color: p.color, anomalies }));
     const sun = curMW().sun;
     const safe = Math.max(sun.r, sun.pullRange || 0) + 1500;
-    const ang = (p.id * 1.2) % (Math.PI * 2);
+    const ang = clearSpawnAngle((p.id * 1.2) % (Math.PI * 2), safe);
     p.x = sun.x + Math.cos(ang) * safe;
     p.y = sun.y + Math.sin(ang) * safe;
     p.a = ang + Math.PI;
@@ -159,7 +174,7 @@ ${simBody}
     return true;
   }
 
-  return { connect, fromClient, snapshotWorld, restoreWorld, setPaused, _dbg };
+  return { connect, fromClient, snapshotWorld, restoreWorld, setPaused, _dbg, _setManual, _step, _send };
 })();
 
 // A fake WebSocket pair linking the client (clientSocket) to LocalServer (serverWs).
