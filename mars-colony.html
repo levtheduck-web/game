@@ -147,7 +147,7 @@
   @keyframes tin{from{opacity:0;transform:translateY(-10px) scale(.97);}}
 
   /* ---------- sheets ---------- */
-  .modal{position:absolute;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:#0b0604b8;}
+  .modal{position:absolute;inset:0;z-index:85;display:none;align-items:center;justify-content:center;background:#0b0604b8;}
   .modal.open{display:flex;}
   .sheet{width:min(640px,94vw);max-height:88vh;overflow:auto;background:var(--panel);border:1px solid var(--line2);border-radius:6px;
     box-shadow:0 30px 80px #000d;animation:sheetIn .22s cubic-bezier(.2,.9,.3,1.1);scrollbar-width:thin;scrollbar-color:var(--line2) transparent;}
@@ -595,6 +595,8 @@ function load(d){
     if(d.flare) S.flare={active:!!d.flare.active, t:num(d.flare.t,0)};
     if(d.incoming&&grid[d.incoming.r]) S.incoming=d.incoming;
     S.peak=d.peak||0; S.wipes=d.wipes||0;
+    // older saves kept the sound switch inside the colony; carry it over once
+    try{ if(d.muted&&localStorage.getItem(MUTE_KEY)==null){ muted=true; localStorage.setItem(MUTE_KEY,'1'); } }catch(e){}
     // clamp loaded values to valid ranges
     S.o2=Math.max(0,S.o2); S.water=Math.max(0,S.water); S.food=Math.max(0,S.food);
     S.batt=Math.max(0,S.batt); S.morale=clamp(S.morale,0,100);
@@ -1415,7 +1417,8 @@ function bakeGreen(){
   const R=rng(S.seed^0x6ee7);
   const cv2=document.createElement('canvas'); cv2.width=terrCv.width; cv2.height=terrCv.height;
   const g=cv2.getContext('2d'); g.drawImage(terrCv,0,0);
-  g.globalCompositeOperation='color'; g.fillStyle='#5d8a38'; g.fillRect(0,0,cv2.width,cv2.height);
+  g.globalCompositeOperation='color'; g.fillStyle='#3f8f34'; g.fillRect(0,0,cv2.width,cv2.height);
+  g.globalCompositeOperation='multiply'; g.fillStyle='rgba(150,205,120,.55)'; g.fillRect(0,0,cv2.width,cv2.height);
   g.globalCompositeOperation='source-over';
   for(let i=0;i<cv2.width*cv2.height/500;i++){ const x=R()*cv2.width, y=R()*cv2.height; g.fillStyle=R()<.5?'rgba(120,180,70,.5)':'rgba(40,90,30,.45)'; g.fillRect(x,y,2,3); }
   for(let r=0;r<CFG.ROWS;r++)for(let c=0;c<CFG.COLS;c++) if(grid[r][c].terrain==='ice'){
@@ -2435,6 +2438,7 @@ async function runSmoke(){
   await tryOk('glitchbox menu script tag present',()=>!!document.querySelector('script[src="glitchbox-menu.js"]'));
   const strings=[...Object.values(M).flatMap(d=>[d.name,d.desc,d.short]),...TECHS.flatMap(t=>[t.name,t.desc]),...OBJ.map(o=>o.text),document.body.innerText];
   await tryOk('no em dashes or "AI" in player text',()=>({ok:!strings.some(s=>/—/.test(s)||/\bAI\b/.test(s)), info:strings.find(s=>/—/.test(s))}));
+  await tryOk('how-to-play opens above the title screen',()=>{ $('helpBtn').click(); const r=$('mHelp').querySelector('.sheet').getBoundingClientRect(); const top=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); const ok2=$('mHelp').contains(top); closeModals(); return {ok:ok2, info:top&&top.tagName}; });
   startGame(true);
   await wait(250);
   await tryOk('new colony starts with 8 modules, 3 colonists, 340 credits',()=>({ok:started&&allB().length===8&&S.pop===3&&Math.round(S.credits)===340, info:allB().length+'/'+S.pop}));
