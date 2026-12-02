@@ -160,6 +160,7 @@ button{font-family:inherit;color:inherit}
 #perform{grid-area:perform;display:grid;gap:8px;min-height:0}
 #pads{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:1fr 1fr;gap:7px;padding:10px}
 .pad{appearance:none;border:0;position:relative;border-radius:9px;overflow:hidden;cursor:pointer;touch-action:none;outline:none;
+  background:linear-gradient(180deg,#35343a,#252429);
   background:linear-gradient(180deg,color-mix(in srgb,var(--pc) 12%,#35343a),color-mix(in srgb,var(--pc) 5%,#252429));
   box-shadow:0 2px 0 #0d0c0f,0 4px 8px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 1px rgba(0,0,0,.5),inset 0 0 0 2px color-mix(in srgb,var(--pc) 20%,transparent);
   transition:transform .06s,box-shadow .35s ease-out}
@@ -800,7 +801,7 @@ async function loadTrack(d, ti) {
   d.motor = false; d.ended = false; d.loop = null; d.cue = 0; d.pos = 0; d.v = 0; d.sentRec = false; d.cueHeld = false; d.hand = false; d.wantPlay = false;
   if (E) deckPost(d, { t: 'load', n: 0, sr: RSR });
   refreshDeckUI(d);
-  await spriteReady;
+  try { await spriteReady; } catch (e) { if (tok === d.token) { d.loading = false; refreshDeckUI(d); } return; }
   if (tok !== d.token) return;
   await pressRecord(T, sprite, RSR, (rec, from, to) => {
     if (tok !== d.token) return;
@@ -1556,8 +1557,10 @@ function boot() {
   loadSprite();
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(async () => {
     if (/noload/.test(HASH)) return;
-    loadTrack(D.a, 0);
-    loadTrack(D.b, 1);
+    // press one record at a time, so deck A is ready as early as possible on slow machines
+    const tb = D.b.token;
+    await loadTrack(D.a, 0).catch(() => {});
+    if (D.b.token === tb) loadTrack(D.b, 1);
   });
   window.DJ = { S, D, clock, TRACKS, PADS, SEQ_ROWS, renderSpan, pressRecord, makeIR, get E() { return E; }, get sprite() { return sprite; }, stats, compose, renderTrack, createEngine, playClip, play, cueDown, cueUp, toggleSync, toggleLoop, setCtl, padHit, padSound, loadTrack, needleDrop, engineTick, seqSchedule, toggleSeq, nudgeTempo, withEngine, estPos, beatOf, clockBeat, setClock, layout, get layoutMode() { return layoutMode; } };
   if (SMOKE) runSmoke();
