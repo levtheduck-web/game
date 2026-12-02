@@ -946,6 +946,7 @@ const SFX={
   call(){snd('pop',{v:.8,r:rnd(.9,1.15)})},
   tick(n){snd('tick',{v:.4+.15*(3-n),r:1.2+(3-n)*.1})},
   bell(){snd('schoolbell',{v:.55,d:1.6})},
+  bell2(){snd('ding',{v:.38,r:1.12,i:1})},
   whistle(){snd('whistle',{v:.6})},
   locker(){snd('locker',{v:.6,r:rnd(.9,1.05)})},
   whoosh(){snd('wh',{v:.55,r:rnd(.9,1.1)})},
@@ -1308,7 +1309,7 @@ function diffSnap(sn){
   if(sn.ph==='done'&&!BAT.doneSeen){BAT.doneSeen=1;batEvent({t:'done',win:sn.win},sn)}}
 function batEvent(e,sn){
   if(e.t==='beat'){BAT.picked=null;BAT.called=null;hideBub('L');hideBub('R');$('cap').innerHTML='';for(const k of ['L','R']){const S=BAT.sc[k];if(!BAT.ko){S.kt=0;S.hurt=0}}
-    if(e.n>0&&!BAT.ko)SFX.bell2&&SFX.bell2();if(BAT.tut)tutStep()}
+    if(e.n>0&&!BAT.ko)SFX.bell2();if(BAT.tut)tutStep()}
   if(e.t==='call'){const k=e.s===BAT.L?'L':'R';showBub(k,e.m,e.ok,e.s===BAT.me);if(e.s!==BAT.me)SFX.call()}
   if(e.t==='res')reveal(e.r,sn);
   if(e.t==='done')setTimeout(()=>endBattle(e.win,sn),BAT.mode==='spec'?600:900)}
@@ -1652,11 +1653,13 @@ ENTER['s-plan']=()=>{CAR=CAR||LS.get('career',null);if(!CAR){show('s-title');ret
      ${nx?`<div class="btnrow"><button class="btn gold" data-act="scout">⚔ CHALLENGE ${esc(nx.name.toUpperCase())}</button></div><p class="ink2" style="text-align:center;font-size:15px;margin:10px 0 0"><span class="mk" style="color:var(--maroon);font-size:18px">"${esc(nx.quote)}"</span><br>${esc(nx.scout[0])}${DRIP.some(d=>d.from===nx.id&&!UNL.has(d.id))?'<br><b>Mog him to unlock: '+DRIP.filter(d=>d.from===nx.id).map(d=>d.e+' '+d.n).join(' + ')+'</b>':''}</p>`:''}</div></div>
   ${trainRow(car)}`};
 // ════════ SENIOR YEAR: you're the Chad now, and everyone wants the crown ════════
-function challenger(car){const n=car.def|0,ids=['gary','dex','hank','max','sam','chad','nathan'],base=RIVAL[ids[(n+(car.defSeed|0))%ids.length]],bump=12+6*n,st={};
-  for(const k in base.st)st[k]=Math.min(100,base.st[k]+bump);
-  const R=Object.assign({},base,{id:'sr_'+base.id,base:base.id,name:base.name+' 2.0',tag:'Glowed up · defense #'+(n+1),st,aura:Math.min(1600,base.aura+120+60*n),
+function challenger(car){const n=car.def|0,ids=['gary','dex','hank','max','sam','chad','nathan'],base=RIVAL[ids[(n+(car.defSeed|0))%ids.length]],st={};
+  // the bar rises every defense: a level that climbs with the streak, plus half the base rival's specialty (Gary still flexes hardest)
+  const lvl=Math.min(96,72+5*n),avg=Object.values(base.st).reduce((a,v)=>a+v,0)/5,top=Math.max(...Object.values(base.st))-avg,sp=Math.min(.5,(100-lvl)/Math.max(1,top));
+  for(const k in base.st)st[k]=clamp(Math.round(lvl+(base.st[k]-avg)*sp),0,100);
+  const R=Object.assign({},base,{id:'sr_'+base.id,base:base.id,name:base.name+' 2.0',tag:'Glowed up · defense #'+(n+1),st,aura:Math.min(1600,1120+60*n),
     adapt:Math.min(.9,(base.adapt||0)+.2),anti:Math.min(.9,(base.anti||0)+.2),react:Math.min(.85,(base.react||0)+.2),honest:Math.max(.45,base.honest-.1),
-    look:Object.assign({},base.look,n>=4?{acc:7}:{}),scout:[base.scout[0],'Glowed up: +'+bump+' to every stat, and reads you better.']});
+    look:Object.assign({},base.look,n>=4?{acc:7}:{}),scout:[base.scout[0],'Glowed up: stats around '+lvl+', and reads you better.']});
   RIVAL[R.id]=R;RIVAL_RANK[R.id]=3;return R}
 function seniorPlan(car){const R=challenger(car);
   $('plan-w').innerHTML=`<div class="plan-top"><h2>👑 SENIOR YEAR · DAY ${car.day} · PERIOD ${car.per+1}/4</h2><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="patch gold">CHAD</span><span class="chip">🛡 ${car.def|0} IN A ROW · BEST ${car.defBest|0}</span><button class="btn small cream" data-act="yearbook">📖 YEARBOOK</button><button class="btn small cream" data-act="title">◀ MENU</button></div></div>
@@ -1854,7 +1857,7 @@ function hostStart(){if(MODE!=='host'||G.phase!=='lobby')return;if(G.players.fil
   SFX.bell();for(const p of G.players){Object.assign(p,{st:Object.assign({},BASE_ST),wins:0,dealt:0,taken:0,called:0,mews:0,froze:0,auras:0,cls:{},rk:0,late:false})}
   HS.faced={};HS.duels={};G.round=0;G.champ='';G.fin='';G.awards=null;hostNextRound()}
 function hostNextRound(){G.round++;for(const p of G.players)p.late=false;if(G.set.classes)hostClass();else hostDuels()}
-function hostClass(){const g=CLASS_ORDER[(G.round-1)%4];HS.clsId++;HS.cls={};G.cls={id:HS.clsId,g,seed:(Math.random()*1e9)|0,at:now()+6500};HS.clsEnd=G.cls.at+(2500+MINI[g].dur*1000)+15000;G.phase='class';G.until=0;pushState()}
+function hostClass(){const g=CLASS_ORDER[(G.round-1)%CLASS_ORDER.length];HS.clsId++;HS.cls={};G.cls={id:HS.clsId,g,seed:(Math.random()*1e9)|0,at:now()+6500};HS.clsEnd=G.cls.at+(2500+MINI[g].dur*1000)+15000;G.phase='class';G.until=0;pushState()}
 function hostClassDone(){const g=G.cls.g,stat=MINI[g].stat,list=G.players.filter(p=>HS.cls[p.cid]!=null).sort((a,b)=>HS.cls[b.cid]-HS.cls[a.cid]),n=list.length;
   const res=[];list.forEach((p,i)=>{const boost=6+Math.round(10*(n>1?1-i/(n-1):1));p.st[stat]=Math.min(100,p.st[stat]+boost);p.cls[g]=Math.max(p.cls[g]||0,HS.cls[p.cid]);res.push([p.cid,Math.round(HS.cls[p.cid]*100),boost])});
   for(const p of G.players)if(HS.cls[p.cid]==null){p.st[stat]=Math.min(100,p.st[stat]+4);res.push([p.cid,-1,4])}
@@ -1883,7 +1886,7 @@ function hostAwards(){const ps=G.players.filter(p=>!p.late),top=(f,min)=>{let b=
   const add=(e,t,f,fmt,min)=>{const b=top(f,min);if(b)A.push({e,t,c:b[0],v:fmt(b[1])})};
   add('✨','MOST AURA',p=>p.dealt,v=>v+' aura dealt');add('📣','CALLED IT',p=>p.called,v=>v+' called shots');add('🤐','LOCKED IN',p=>p.mews,v=>v+' mews');
   add('🏋️','GYM RAT',p=>p.cls.gym||0,v=>Math.round(v*100)+'% max rep');add('👁️','HUNTER EYES',p=>p.cls.stare||0,v=>Math.round(v*100)+'% stare');
-  add('🕶️','DRIP LORD',p=>p.cls.fit||0,v=>Math.round(v*100)+'% fit check');add('🗿','JAWLINE',p=>p.cls.mew||0,v=>Math.round(v*100)+'% lock in');
+  add('🕶️','DRIP LORD',p=>p.cls.fit||0,v=>Math.round(v*100)+'% fit check');add('🗿','JAWLINE',p=>p.cls.mew||0,v=>Math.round(v*100)+'% lock in');add('🎵','ON BEAT',p=>p.cls.aura||0,v=>Math.round(v*100)+'% aura farm');
   add('💀','MOST MOGGED',p=>p.taken,v=>v+' aura lost');add('🥶','FROZE UP',p=>p.froze,v=>v+' frozen bells');return A}
 function hostTick(){if(MODE!=='host')return;const t=now();
   for(const p of G.players)if(p.cid!==MY_CID&&!p.away&&t-(HS.seen[p.cid]||t)>AWAY_MS){p.away=true;HS.dirty=true;for(const d of Object.values(HS.duels)){const s=sideOf(d,p.cid);if(s&&d.live)d.auto[s]=true}}
@@ -2183,6 +2186,7 @@ async function runSmoke(){const out=[];let fails=0,n=0;const ok=(name,cond,extra
    ok('nobody froze when everyone revealed',G.players.every(p=>p.froze===0),G.players.map(p=>p.froze).join());
    clock=G.until+10;for(const p of G.players)HS.seen[p.cid]=clock;hostTick();ok('round 2 starts with the STARE class',G.phase==='class'&&G.cls.g==='stare');
    clock=HS.clsEnd+10;for(const p of G.players)HS.seen[p.cid]=clock;hostTick();ok('class times out if nobody plays',G.phase==='classres');
+   {const r0=G.round;G.round=5;ok('round 5 is AURA FARM, every class comes round',CLASS_ORDER[(G.round-1)%CLASS_ORDER.length]==='aura');G.round=r0}
    clock=G.until+10;for(const p of G.players)HS.seen[p.cid]=clock;hostTick();const r2=Object.values(HS.duels).filter(d=>d.live);
    ok('swiss: no rematches in round 2',r2.every(d=>!(HS.faced[d.S.a.cid]||[]).slice(0,-1).includes(d.S.b.cid)));
    P('G3').away=false;HS.seen.G3=clock-AWAY_MS-10;hostTick();ok('a silent phone goes on autopilot',P('G3').away&&r2.some(d=>d.auto.a||d.auto.b));
@@ -2217,7 +2221,8 @@ async function runSmoke(){const out=[];let fails=0,n=0;const ok=(name,cond,extra
    ACT.senior();ok('senior year opens the challenger board',CAR.senior&&SCREEN==='s-plan'&&/THE CHALLENGER/.test($('plan-w').textContent));
    const c0=challenger(CAR);ok('challengers come back glowed up',c0.st.flex>RIVAL[c0.base].st.flex&&!!RIVAL[c0.id]&&c0.name.endsWith('2.0'));
    for(let i=0;i<3;i++)seniorEnd(true,fd,challenger(CAR));ok('three defenses in a row unlock drip shades',CAR.def===3&&CAR.defBest===3&&UNL.has('shades'));
-   const c3=challenger(CAR);ok('each defense the next one is stronger',c3.st.stare>=c0.st.stare+18);seniorEnd(false,fd,c3);ok('losing the crown resets the streak, keeps the best',CAR.def===0&&CAR.defBest===3);
+   const c3=challenger(CAR);{let mono=true;for(let seed=0;seed<7;seed++){let prev=-1,pa=-1;for(let n=0;n<10;n++){const c=challenger({def:n,defSeed:seed}),sum=Object.values(c.st).reduce((a,v)=>a+v,0);if(sum<prev-3||c.aura<pa)mono=false;prev=sum;pa=c.aura}}
+     ok('each defense the next one is stronger',mono&&c3.aura>c0.aura)}seniorEnd(false,fd,c3);ok('losing the crown resets the streak, keeps the best',CAR.def===0&&CAR.defBest===3);
    // quick match: two students in a quick-match room start on their own, no classes
    const sent=[];const rs=net.send;net.send=o=>sent.push(o);let clock=5e6;const rn=window.__nowOverride;window.__nowOverride=()=>clock;
    MODE='host';G.qm=true;G.set={rounds:2,timer:6,classes:0};G.phase='lobby';G.host=MY_CID;G.players=[newPlayer(MY_CID,'A',randLook())];HS.duels={};
