@@ -23,6 +23,8 @@ html,body{height:100%;overflow:hidden}
 body{background:var(--bg);color:var(--paint);font:13px/1.25 'Share Tech Mono',ui-monospace,Menlo,Consolas,monospace;overflow:hidden;
   user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;background:none;border:0}
+button:focus{outline:none}
+button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 .st{font-family:'Stardos Stencil',Impact,'Arial Narrow',sans-serif;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
 
 #app{position:relative;overflow:hidden;display:grid;height:100vh;height:100dvh;
@@ -564,7 +566,7 @@ const SUBS=[
 const BASE_LON=-98,BASE_LAT=38.5;
 const SUB_RANGE=26, SUB_RESUPPLY=40, HACK_DURATION=6, HACK_COOLDOWN=45, HACK_MSL=3;
 // balance dials (proved with the bot sims: a button-masher should lose, a careful player should win in ~10 min)
-const BAL={threatRate:1.2, ramp0:.5, rampT:150, rampMax:1.7, usaShare:.35, strikeMsl:2, strikeCty:2, xhitMsl:1, firstLaunch:[15,35], salvoD1:[1,2], relaunch:[16,30], revenge:.7, revengeHeat:35, treatyFade:.7, treatyDecay:1.5, treatyMax:78, revengeDelay:[5,10], strikePanic:6};
+const BAL={threatRate:1.2, ramp0:.5, rampT:150, rampMax:1.7, usaShare:.35, strikeMsl:2, strikeCty:2, xhitMsl:1, firstLaunch:[15,35], salvoD1:[1,2], relaunch:[16,30], revenge:.7, revengeHeat:35, treatyFade:.7, treatyDecay:1.5, treatyMax:78, revengeDelay:[5,10], strikePanic:6, lateT:360, lateRate:300, grudgeShare:.9};
 const ESC=[0,1.3,1.15,1,.85,.7];                       // CPU escalation by DEFCON level
 const COL={phos:'#7dffa0',amber:'#ffb02a',red:'#ff4a33',ice:'#a9dcff',grey:'#56645b',treaty:'#c8ffd8',white:'#f4fff6'};
 
@@ -632,20 +634,24 @@ function startGame(){
 // ═══════════════════════════════ CITIES / DAMAGE ═══════════════════════════════
 function cityPos(c,i){const p=CITIES[c.id][i];return{lon:p[0],lat:p[1]}}
 function aliveCities(c){const o=[];c.cityAlive.forEach((a,i)=>{if(a)o.push(i)});return o}
-// destroys up to n cities, nearest to (lon,lat) first; returns their names
-function damageCities(c,n,lon,lat){
-  const out=[];
+// destroys up to n cities within reach of the blast (lon,lat), nearest first; returns their names
+function damageCities(c,n,lon,lat,reach){
+  const out=[];reach=reach||15;
   for(let k=0;k<n;k++){
-    let bi=-1,bd=1e9;c.cityAlive.forEach((a,i)=>{if(!a)return;const p=cityPos(c,i),d=flatDist(p,{lon,lat});if(d<bd){bd=d;bi=i}});
+    let bi=-1,bd=reach;c.cityAlive.forEach((a,i)=>{if(!a)return;const p=cityPos(c,i),d=flatDist(p,{lon,lat});if(d<bd){bd=d;bi=i}});
     if(bi<0)break;c.cityAlive[bi]=false;out.push(CITIES[c.id][bi][2]);
     const p=cityPos(c,bi);fallout.push({lon:p.lon,lat:p.lat,age:0,life:c.player?140:90,big:c.player});
   }
   c.cities=c.cityAlive.filter(Boolean).length;
   return out;
 }
-function targetPoint(id){
+function targetPoint(id){                 // CPU spreads its warheads: cities nobody is already aiming at go first
   const c=countryById(id),al=aliveCities(c);
-  if(al.length){const i=pick(al),p=cityPos(c,i);return{lon:p.lon+rnd(-.4,.4),lat:p.lat+rnd(-.3,.3)}}
+  if(al.length){
+    const busy=new Set(missiles.filter(m=>m.toId===id&&!m.doomed).map(m=>m.city));
+    const free=al.filter(i=>!busy.has(i)),i=pick(free.length?free:al),p=cityPos(c,i);
+    return{lon:p.lon+rnd(-.4,.4),lat:p.lat+rnd(-.3,.3),city:i};
+  }
   return{lon:c.lon+rnd(-2,2),lat:c.lat+rnd(-1.5,1.5)};
 }
 function siteNear(p){             // where a US interceptor launches from: nearest surviving city (or NORAD)
@@ -719,6 +725,7 @@ function offerTreaty(id){
   if(c.grudge){c.treatyCooldown=20;addLog(c.name+' REFUSES TO TALK. YOU HIT THEM','alert');sfx('static');updateUI();return}
   if(c.threat>=BAL.treatyMax){c.treatyCooldown=15;addLog(c.name+' REFUSES. TOO LATE TO TALK','alert');sfx('static');updateUI();return}
   const f=Math.pow(BAL.treatyFade,c.talks||0);c.talks=(c.talks||0)+1;        // every new deal is worth less: they stop believing you
+  launchQueue=launchQueue.filter(q=>q.cid!==c.id);
   c.treaty=Math.round(6+20*f);c.treatyCooldown=80;c.threat=Math.max(0,c.threat-30*f);score+=100;stats.treaties++;
   addLog('TREATY SIGNED: '+c.name+' ('+c.treaty+'s)','good');sfx('stamp');updateUI();
 }
@@ -728,7 +735,7 @@ function interceptMissile(id){
   usa.interceptors--;launchAbm(siteNear(mPos(m)),m,'m');sfx('abm');updateUI();
 }
 function interceptPlane(id){
-  const usa=player(),p=enemyPlanes.find(x=>x.id===id);if(state!=='play'||!p||p.doomed||!usa)return;
+  const usa=player(),p=enemyPlanes.find(x=>x.id===id);if(state!=='play'||!p||p.doomed||p.hacked||!usa)return;
   if(usa.interceptors<=0){addLog('NO INTERCEPTORS LEFT','alert');sfx('switch');return}
   usa.interceptors--;launchAbm(siteNear(p),p,'p');sfx('abm');updateUI();
 }
@@ -824,8 +831,8 @@ function updateHackUI(){
 // ═══════════════════════════════ CPU NATIONS ═══════════════════════════════
 function pickEnemyTarget(c){
   const rt=c.retaliateTarget;
-  if(rt&&R()<.75){if(rt==='usa')return'usa';const t=countryById(rt);if(t&&t.alive&&t.id!==c.id){c.retaliateTarget=null;return rt}}
-  if(c.grudge&&R()<.6)return'usa';
+  if(rt&&R()<.75){if(rt==='usa'){c.retaliateTarget=null;return'usa'}const t=countryById(rt);if(t&&t.alive&&t.id!==c.id){c.retaliateTarget=null;return rt}}
+  if(c.grudge&&R()<BAL.grudgeShare)return'usa';
   const tens=(TENSIONS[c.id]||[]).filter(id=>id==='usa'||(countryById(id)&&countryById(id).alive));
   const others=countries.filter(x=>!x.player&&x.alive&&x.id!==c.id);
   const r=R();
@@ -842,7 +849,7 @@ function fireEnemyMissile(c,toId){
   if(toId!=='usa'){const t=countryById(toId);if(!t||!t.alive||t.id===c.id)toId='usa'}
   c.missiles--;
   const from={lon:c.lon+rnd(-1.5,1.5),lat:c.lat+rnd(-1,1)},to=targetPoint(toId),tt=flightTime(from,to);
-  missiles.push({id:nid('m'),fromId:c.id,toId,type:toId==='usa'?'enemy':'intercountry',from,to,timeLeft:tt,totalTime:tt});
+  missiles.push({id:nid('m'),fromId:c.id,toId,type:toId==='usa'?'enemy':'intercountry',from,to,city:to.city,timeLeft:tt,totalTime:tt});
   calmTimer=0;
   if(toId==='usa'){addLog('LAUNCH DETECTED: '+c.name+' > USA','alert');sfx('klaxon',{v:.8});if(defcon>3)setDefcon(defcon-1)}
   else{addLog(c.name+' FIRES ON '+countryById(toId).name,'info');countries.forEach(e=>{if(armed(e)&&e.id!==c.id&&e.id!==toId)e.threat=Math.min(100,e.threat+2)})}
@@ -874,9 +881,9 @@ function handleImpact(m){
   const tc=countryById(m.toId);if(!tc)return;
   if(m.toId==='usa'){
     addExplosion(m.to.lon,m.to.lat,'nuke',1.25);
-    const lost=damageCities(tc,1,m.to.lon,m.to.lat);
-    shake=Math.max(shake,11);flashEl($('hit-flash'),240);sfx('boomnear');sfx('rumble',{v:.7,at:.2});
-    addLog((lost[0]||'CITY')+' HIT. '+tc.cities+' CITIES LEFT','alert');
+    const lost=damageCities(tc,1,m.to.lon,m.to.lat,3);
+    shake=Math.max(shake,lost.length?11:6);flashEl($('hit-flash'),240);sfx('boomnear',{v:lost.length?1:.6});sfx('rumble',{v:.7,at:.2});
+    addLog(lost.length?lost[0]+' HIT. '+tc.cities+' CITIES LEFT':'WARHEAD HIT RUBBLE. '+tc.cities+' CITIES LEFT','alert');
     if(tc.cities<=0)endGame(false);
     return;
   }
@@ -916,7 +923,7 @@ function step(dt){
   interceptorRegen+=dt;
   if(interceptorRegen>=20){interceptorRegen=0;if(usa.interceptors<12)usa.interceptors++}
   // CPU nations
-  const esc=ESC[defcon]*Math.min(BAL.rampMax,BAL.ramp0+gameTime/BAL.rampT);          // DEFCON + the war clock
+  const esc=ESC[defcon]*(Math.min(BAL.rampMax,BAL.ramp0+gameTime/BAL.rampT)+Math.max(0,gameTime-BAL.lateT)/BAL.lateRate);   // DEFCON + the war clock
   for(const c of countries){
     if(c.player)continue;
     c.treatyCooldown=Math.max(0,c.treatyCooldown-dt);
@@ -950,7 +957,7 @@ function step(dt){
     if(!s.alive)continue;
     s.cooldown=Math.max(0,s.cooldown-dt);s.resupplyCooldown=Math.max(0,s.resupplyCooldown-dt);
     if(s.statusT>0){s.statusT-=dt;if(s.statusT<=0)s.status='PATROL'}
-    if(!s.dragging){s.patrolAngle+=dt*.09;s.lon=wrapLon(s.baseLon+Math.sin(s.patrolAngle)*3);s.lat=clamp(s.baseLat+Math.sin(s.patrolAngle*2)*1.2,-70,80)}
+    if(!s.dragging){s.patrolAngle+=dt*.09;const nl=wrapLon(s.baseLon+Math.sin(s.patrolAngle)*3),nb=clamp(s.baseLat+Math.sin(s.patrolAngle*2)*1.2,-70,80);if(!isOnLand(nl,nb)){s.lon=nl;s.lat=nb}}
     if(s.missiles<=0||s.cooldown>0||s.dragging)continue;
     let tgt=null,bd=SUB_RANGE;
     for(const m of missiles){if(m.toId!=='usa'||m.type==='player'||m.doomed||m.timeLeft<.35)continue;const d=flatDist(mPos(m),s);if(d<bd){bd=d;tgt=m}}
@@ -959,15 +966,16 @@ function step(dt){
   // enemy subs
   if(gameTime>25&&enemySubs.length<2&&R()<dt*.012){
     const pool=['russia','china','nkorea'].filter(id=>armed(countryById(id)));
-    if(pool.length){const spot=pick([{lon:-55,lat:46},{lon:-35,lat:38},{lon:-128,lat:42},{lon:-148,lat:34},{lon:-66,lat:33},{lon:-125,lat:28}]);
-      enemySubs.push({id:nid('es'),fromId:pick(pool),lon:spot.lon+rnd(-3,3),lat:spot.lat+rnd(-2,2),missiles:2,launchCooldown:rnd(18,28),lastSeen:-99,seen:false})}
+    if(pool.length){let spot,lon,lat,n=0;do{spot=pick([{lon:-52,lat:44},{lon:-35,lat:38},{lon:-130,lat:42},{lon:-148,lat:34},{lon:-66,lat:33},{lon:-125,lat:28}]);lon=spot.lon+rnd(-3,3);lat=spot.lat+rnd(-2,2)}while(isOnLand(lon,lat)&&++n<8);
+      enemySubs.push({id:nid('es'),fromId:pick(pool),lon,lat,missiles:2,launchCooldown:rnd(18,28),lastSeen:-99,seen:false})}
   }
   for(const s of enemySubs){
+    const own=countryById(s.fromId);if(own&&own.treaty>0)continue;
     s.launchCooldown-=dt;if(sweepHits(s.lon,s.lat,.18)){s.lastSeen=gameTime;if(!s.seen){s.seen=true;addLog('SONAR CONTACT: '+(countryById(s.fromId)?.name||'?')+' SUB','alert');sfx('ping',{v:.8})}}
     if(s.launchCooldown<=0&&s.missiles>0){
       s.missiles--;s.launchCooldown=rnd(25,37);
       const from={lon:s.lon,lat:s.lat},to=targetPoint('usa'),tt=flightTime(from,to);
-      missiles.push({id:nid('m'),fromId:s.fromId,toId:'usa',type:'enemy',from,to,timeLeft:tt,totalTime:tt,fromSub:s.id});
+      missiles.push({id:nid('m'),fromId:s.fromId,toId:'usa',type:'enemy',from,to,city:to.city,timeLeft:tt,totalTime:tt,fromSub:s.id});
       calmTimer=0;s.lastSeen=gameTime;addLog('SUB LAUNCH: '+(countryById(s.fromId)?.name||'?')+' > USA','alert');sfx('klaxon',{v:.8});if(defcon>3)setDefcon(defcon-1);
     }
   }
@@ -995,11 +1003,11 @@ function step(dt){
   }
   for(const p of enemyPlanes){
     const dLon=wrapLon(p.targetLon-p.lon),dLat=p.targetLat-p.lat,dist=Math.hypot(dLon,dLat);
-    if(sweepHits(p.lon,p.lat,.22)){p.lastSeen=gameTime;if(!p.seen){p.seen=true;addLog('RADAR: '+(countryById(p.fromId)?.name||'?')+' BOMBER INBOUND','alert');sfx('ping',{v:.8})}}
+    if(sweepHits(p.lon,p.lat,.22)){p.lastSeen=gameTime;if(!p.seen&&!p.hacked){p.seen=true;addLog('RADAR: '+(countryById(p.fromId)?.name||'?')+' BOMBER INBOUND','alert');sfx('ping',{v:.8})}}
     if(dist<2){
-      p.gone=true;if(p.doomed)continue;
+      if(p.doomed)continue;p.gone=true;
       if(p.hacked){const own=countryById(p.fromId);addExplosion(p.lon,p.lat,'nuke',.7);sfx('boomfar',{v:.5});damageCities(own,2,p.lon,p.lat);addLog('HACKED BOMBER HIT '+own.name,'good');checkDestroyed(own)}
-      else{addExplosion(p.targetLon,p.targetLat,'nuke',1.1);const lost=damageCities(usa,2,p.targetLon,p.targetLat);shake=Math.max(shake,12);flashEl($('hit-flash'),240);sfx('boomnear');sfx('rumble',{v:.7,at:.2});
+      else{addExplosion(p.targetLon,p.targetLat,'nuke',1.1);const lost=damageCities(usa,2,p.targetLon,p.targetLat,9);shake=Math.max(shake,12);flashEl($('hit-flash'),240);sfx('boomnear');sfx('rumble',{v:.7,at:.2});
         addLog('BOMBER HIT '+(lost.join(', ')||'USA')+'. '+usa.cities+' CITIES LEFT','alert');if(usa.cities<=0){endGame(false);return}}
     }else{const v=Math.min(dist,p.speed*dt);p.lon=wrapLon(p.lon+dLon/dist*v);p.lat+=dLat/dist*v}
   }
@@ -1029,7 +1037,7 @@ function endGame(won){
     ['WARHEADS STOPPED',stats.intercepts],['STRIKES LANDED',stats.strikes],['HACKS',stats.hacks],['TREATIES SIGNED',stats.treaties]];
   $('res-table').innerHTML=rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('');
   $('res-score').textContent=final.toLocaleString('en-US');$('res-best').textContent='BEST '+best.toLocaleString('en-US');$('res-new').textContent=isNew?'NEW BEST':'';
-  $('results').classList.add('show');setTab('');
+  $('results').classList.add('show');setTab('');setTimeout(()=>{try{$('again-btn').focus({preventScroll:true})}catch(e){}},600);
   if(won){sfx('stamp',{at:.3});sfx('bell',{v:.5,at:.5})}else{sfx('siren',{v:.5});sfx('stamp',{at:.3})}
   addLog(won?'WORLD DISARMED':'NORAD LOST',won?'good':'alert');
   if(!TESTING&&window.GLITCHBOX&&GLITCHBOX.score)try{GLITCHBOX.score(final)}catch(e){}
@@ -1071,7 +1079,7 @@ function updateThreatBoard(){
 function updateIncoming(){
   const box=$('ilist'),usa=player(),items=[];
   for(const m of missiles)if(m.toId==='usa'&&m.type!=='player')items.push({k:m.id,kind:'m',o:m,eta:m.timeLeft});
-  for(const p of enemyPlanes)items.push({k:p.id,kind:'p',o:p,eta:Math.hypot(wrapLon(p.targetLon-p.lon),p.targetLat-p.lat)/p.speed});
+  for(const p of enemyPlanes)if(!p.hacked)items.push({k:p.id,kind:'p',o:p,eta:Math.hypot(wrapLon(p.targetLon-p.lon),p.targetLat-p.lat)/p.speed});
   items.sort((a,b)=>a.eta-b.eta);
   const keep=new Set(items.map(i=>i.k));
   for(const [k,w] of IROWS)if(!keep.has(k)){w.r.remove();IROWS.delete(k)}
@@ -1148,7 +1156,7 @@ function updateTop(){
   setTxt($('l-sub'),'ICBM '+u.missiles);
   const pips=$('pips');if(pips.children.length!==20)pips.innerHTML='<i></i>'.repeat(20);
   if(pips._n!==u.missiles){pips._n=u.missiles;[...pips.children].forEach((e,i)=>e.className=i<u.missiles?'on':'')}
-  const inc=missiles.some(m=>m.toId==='usa'&&m.type!=='player'&&!m.doomed)||enemyPlanes.some(p=>!p.doomed);
+  const inc=missiles.some(m=>m.toId==='usa'&&m.type!=='player'&&!m.doomed)||enemyPlanes.some(p=>!p.doomed&&!p.hacked);
   $('tab-t').className=countries.some(c=>armed(c)&&c.threat>=75)?'red':'';
   $('tab-l').className=keyAIn&&keyBIn&&selectedTargetId?'lit':'';
   $('tab-f').className=playerPlanes.some(p=>p.status==='READY')&&selectedTargetId?'lit':'';
@@ -1182,6 +1190,7 @@ function buildMapCache(){
   const c=off.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);
   const g=c.createRadialGradient(W/2,H*.45,0,W/2,H*.45,Math.max(W,H)*.7);g.addColorStop(0,'#06110a');g.addColorStop(1,'#020503');c.fillStyle=g;c.fillRect(0,0,W,H);
   const x0=PJ.ox,x1=PJ.ox+360*PJ.s;
+  c.save();c.beginPath();c.rect(x0,PJ.oy,360*PJ.s,PJ.span*PJ.s);c.clip();
   // graticule
   c.lineWidth=1;
   for(let lon=-180;lon<=180;lon+=15){const a=project(lon,PJ.top);c.strokeStyle=lon%45?'rgba(110,255,150,.035)':'rgba(110,255,150,.07)';c.beginPath();c.moveTo(a.x+.5,0);c.lineTo(a.x+.5,H);c.stroke()}
@@ -1197,6 +1206,7 @@ function buildMapCache(){
   c.fillStyle=c.createPattern(pat,'repeat');c.fill(land);
   c.strokeStyle='rgba(110,255,150,.12)';c.lineWidth=3.2;c.stroke(land);
   c.strokeStyle='rgba(140,255,170,.58)';c.lineWidth=1;c.stroke(land);
+  c.restore();
   // the edge of the world display
   c.strokeStyle='rgba(110,255,150,.18)';c.strokeRect(x0+.5,PJ.oy+.5,360*PJ.s-1,PJ.span*PJ.s-1);
   mapCache=off;
@@ -1376,10 +1386,14 @@ function abmTargetPos(a){
 function drawAbms(k){
   for(const a of abms){
     const tp=abmTargetPos(a);if(!tp)continue;
-    const e=clamp(a.t/a.dur,0,1),f=project(a.from.lon,a.from.lat),dl=wrapLon(tp.lon-a.from.lon),to=project(a.from.lon+dl,tp.lat);
-    const x=f.x+(to.x-f.x)*e,y=f.y+(to.y-f.y)*e-Math.sin(e*Math.PI)*10*k;
-    ctx.strokeStyle='rgba(230,245,255,.7)';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(f.x,f.y);ctx.quadraticCurveTo((f.x+x)/2,(f.y+y)/2-8*k,x,y);ctx.stroke();
-    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,2.2*k,0,Math.PI*2);ctx.fill();
+    const e=clamp(a.t/a.dur,0,1),dl=wrapLon(tp.lon-a.from.lon);
+    for(const off of [0,360,-360]){
+      const f=project(a.from.lon+off,a.from.lat),to=project(a.from.lon+dl+off,tp.lat);
+      if(Math.max(f.x,to.x)<PJ.ox-20||Math.min(f.x,to.x)>PJ.ox+360*PJ.s+20)continue;
+      const x=f.x+(to.x-f.x)*e,y=f.y+(to.y-f.y)*e-Math.sin(e*Math.PI)*10*k;
+      ctx.strokeStyle='rgba(230,245,255,.7)';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(f.x,f.y);ctx.quadraticCurveTo((f.x+x)/2,(f.y+y)/2-8*k,x,y);ctx.stroke();
+      ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,2.2*k,0,Math.PI*2);ctx.fill();
+    }
   }
 }
 function drawExplosions(k){
@@ -1426,7 +1440,7 @@ function localXY(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.
 function subAt(x,y,rad){let best=null,bd=rad;for(const s of playerSubs){if(!s.alive)continue;for(const off of wrapCopies(s.lon)){const p=project(s.lon+off,s.lat),d=Math.hypot(x-p.x,y-p.y);if(d<bd){bd=d;best=s}}}return best}
 function countryAt(x,y,rad){let best=null,bd=rad;for(const c of countries){if(!armed(c))continue;const p=project(c.lon,c.lat),d=Math.hypot(x-p.x,y-p.y);if(d<bd){bd=d;best=c}}return best}
 canvas.addEventListener('pointerdown',e=>{
-  if(state!=='play'||paused)return;
+  if(state!=='play'||paused||drag)return;
   const {x,y}=localXY(e),rad=e.pointerType==='mouse'?18:28;
   if(hackMode&&!hackTarget){const t=hackTargetAt(x,y,rad+6);if(t)startHack(t);else{cancelHack();sfx('click')}e.preventDefault();return}
   const s=subAt(x,y,rad);
@@ -1435,12 +1449,13 @@ canvas.addEventListener('pointerdown',e=>{
 });
 canvas.addEventListener('pointermove',e=>{
   const {x,y}=localXY(e);
+  if(drag&&e.pointerId!==drag.pid)return;
   if(drag){const g=unproject(x,y);drag.sub.lon=wrapLon(clamp(g.lon,-179.9,179.9));drag.sub.lat=clamp(g.lat,-62,80);canvas.style.cursor=isOnLand(drag.sub.lon,drag.sub.lat)?'not-allowed':'grabbing';return}
   if(e.pointerType!=='mouse'||state!=='play')return;
-  canvas.style.cursor=hackMode?(hackTargetAt(x,y,24)?'crosshair':'not-allowed'):subAt(x,y,18)?'grab':countryAt(x,y,24)?'pointer':'crosshair';
+  canvas.style.cursor=hackMode&&!hackTarget?(hackTargetAt(x,y,24)?'crosshair':'not-allowed'):subAt(x,y,18)?'grab':countryAt(x,y,24)?'pointer':'crosshair';
 });
-function dropSub(){
-  if(!drag)return;const s=drag.sub;
+function dropSub(e){
+  if(!drag||(e&&e.pointerId!=null&&e.pointerId!==drag.pid))return;const s=drag.sub;
   if(isOnLand(s.lon,s.lat)){s.lon=drag.start.lon;s.lat=drag.start.lat;addLog('SUBS NEED OPEN WATER','info');sfx('switch')}
   else{s.baseLon=s.lon;s.baseLat=s.lat;addLog(s.name+' ON STATION','info');sfx('latch')}
   s.patrolAngle=0;s.dragging=false;drag=null;canvas.style.cursor='crosshair';
@@ -1483,6 +1498,7 @@ compactMQ.addEventListener?compactMQ.addEventListener('change',()=>setTab('')):0
 $('best').textContent=LS.get('best',0).toLocaleString('en-US');
 setSound(LS.get('sound',true),true);
 buildThreatBoard();initGame();updatePause();
+try{$('start-btn').focus({preventScroll:true})}catch(e){}
 requestAnimationFrame(frame);
 
 // ═══════════════════════════════ #smoke SELF-TEST ═══════════════════════════════
@@ -1571,6 +1587,25 @@ async function runSmoke(){
     mapPointer('pointerdown',sb.lon,sb.lat,6);mapPointer('pointermove',20,10,6);mapPointer('pointerup',20,10,6);
     ok('sub dropped on land snaps back',Math.abs(sb.baseLon+140)<.6&&!isOnLand(sb.lon,sb.lat));
     ok('missile ids are unique',new Set(missiles.map(m=>m.id)).size===missiles.length);
+    // a second finger can't hijack or end a sub drag
+    const sa=playerSubs[0],sc2=playerSubs[2];sa.baseLon=-30;sa.baseLat=20;sa.lon=-30;sa.lat=20;sc2.baseLon=-20;sc2.baseLat=-20;sc2.lon=-20;sc2.lat=-20;
+    mapPointer('pointerdown',sa.lon,sa.lat,7);mapPointer('pointerdown',sc2.lon,sc2.lat,8);mapPointer('pointerup',sc2.lon,sc2.lat,8);
+    ok('second finger leaves the first drag alone',drag&&drag.sub===sa&&!sc2.dragging);
+    mapPointer('pointermove',-35,15,7);mapPointer('pointerup',-35,15,7);ok('...and the first drag still drops',!drag&&!sa.dragging&&Math.abs(sa.baseLon+35)<.6);
+    // a hacked bomber is no longer a threat on the board
+    const ep={id:nid('ep'),fromId:'russia',lon:-40,lat:55,targetLon:-74,targetLat:40.7,speed:5,lastSeen:-99,seen:true};enemyPlanes.push(ep);updateUI();
+    ok('enemy bomber shows on INCOMING',IROWS.has(ep.id));
+    applyHack({type:'plane',id:ep.id,name:'BOMBER'});updateUI();const abmB=player().interceptors;interceptPlane(ep.id);
+    ok('hacked bomber leaves INCOMING and cannot be shot',!IROWS.has(ep.id)&&player().interceptors===abmB&&!ep.doomed);
+    enemyPlanes=[];
+    // the CPU spreads warheads; a second one on the same ruin hits rubble
+    missiles=missiles.filter(m=>m.type==='player');const ru2=countryById('russia');ru2.missiles=Math.max(ru2.missiles,4);
+    fireEnemyMissile(ru2,'usa');fireEnemyMissile(ru2,'usa');const tw=missiles.slice(-2);
+    ok('CPU aims salvos at different cities',tw[0].city!==tw[1].city);
+    const u=player(),ci=aliveCities(u)[0],cp=cityPos(u,ci);missiles=missiles.filter(m=>!tw.includes(m));
+    const mk=()=>({id:nid('m'),fromId:'russia',toId:'usa',type:'enemy',from:{lon:-60,lat:60},to:{lon:cp.lon,lat:cp.lat},city:ci,timeLeft:.06,totalTime:5});
+    playerSubs.forEach(s=>s.missiles=0);const cc=u.cities;missiles.push(mk());step(.1);missiles.push(mk());step(.1);
+    ok('a second warhead on the same ruin hits rubble',u.cities===cc-1);
     // calm brings DEFCON back up
     missiles=[];launchQueue=[];enemySubs=[];enemyPlanes=[];countries.forEach(c=>{if(!c.player){c.threat=0;c.launchCooldown=999;c.aggression=0}});
     setDefcon(2,true);calmTimer=0;run(50);ok('a quiet spell lowers the alert',defcon>=3);
