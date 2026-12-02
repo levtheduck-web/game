@@ -238,8 +238,10 @@
   .touch-btn.pressed { background: rgba(255,180,58,.35); }
 
   #rotate { position: fixed; inset: 0; z-index: 2147483000; display: none; place-items: center; text-align: center; background: var(--void); color: var(--bone); font-size: 18px; letter-spacing: .12em; }
-  #rotate svg { width: 70px; height: 70px; fill: none; stroke: var(--amber); stroke-width: 2; display: block; margin: 0 auto 14px; }
-  @media (orientation: portrait) and (pointer: coarse) and (max-width: 700px) { #rotate { display: grid; } }
+  #rotate svg { width: 70px; height: 70px; fill: none; stroke: var(--amber); stroke-width: 2.5; display: block; margin: 0 auto 18px; animation: tilt 2.6s ease-in-out infinite; }
+  @keyframes tilt { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
+  /* phones held upright (watches are square-ish and play as they are) */
+  @media (orientation: portrait) and (pointer: coarse) and (max-width: 700px) and (min-height: 480px) { #rotate { display: grid; } }
 
   @keyframes blink { 50% { opacity: .35; } }
   @keyframes wave { from { height: 2px; } to { height: 10px; } }
@@ -313,7 +315,10 @@
   }
   /* ⌚ Watch-size screens: just the essentials, auto-pilot on */
   @media (max-width: 300px), (max-height: 300px) {
-    .hudL { top: 2px; left: 2px; width: 120px; padding: 3px 5px; }
+    .hudL { top: 46px; left: 50%; transform: translateX(-50%); width: 112px; padding: 3px 5px; }
+    .hudR { top: 46px; right: 4px; }
+    #travelBtn, #sndBtn, #voiceBtn { display: none !important; }
+    .class-card.selected::after { display: none; }
     .g { grid-template-columns: 1fr; height: 6px; margin-bottom: 2px; }
     .g .lbl, .g .gn, #warpTag, #gWarp { display: none; }
     .hudR .stats, #locationStat, .pilots, .copilot, .minimap, .travelLog { display: none !important; }
@@ -465,7 +470,7 @@
   <div class="touch-btn ability" id="abilityBtn"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6z"/></svg></div>
 </div>
 
-<div id="rotate"><div><svg viewBox="0 0 64 64"><rect x="20" y="8" width="24" height="44" rx="4"/><path d="M50 40a18 18 0 0 1-14 14M54 30l-4 10-8-6"/></svg>Turn your phone sideways to fly</div></div>
+<div id="rotate"><div><svg viewBox="0 0 64 64"><rect x="19" y="6" width="26" height="52" rx="5"/><path d="M28 51h8"/></svg>Turn your phone sideways to fly</div></div>
 <pre id="smokeout" style="display:none"></pre>
 
 <script src="glitchbox-config.js"></script>
@@ -2761,11 +2766,13 @@ function sunTex(sun) {
   gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.3, mixHex(hot, '#ffffff', 0.4)); gr.addColorStop(0.72, col); gr.addColorStop(1, mixHex(col, '#3a1200', 0.45));
   g.fillStyle = gr; g.beginPath(); g.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); g.fill();
   g.save(); g.beginPath(); g.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); g.clip();
-  for (let i = 0; i < 1500; i++) {       // granulation
+  for (let i = 0; i < 2600; i++) {       // granulation: fine, soft, low contrast
     const a = R() * Math.PI * 2, d = Math.sqrt(R()) * S / 2, x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d;
-    const r = 2 + R() * 6;
-    g.fillStyle = R() < 0.5 ? `rgba(255,255,240,${0.05 + R() * 0.08})` : `rgba(120,40,0,${0.04 + R() * 0.07})`;
-    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    const r = 1.5 + R() * 3.5;
+    const gr2 = g.createRadialGradient(x, y, 0, x, y, r);
+    const c0 = R() < 0.5 ? `rgba(255,250,230,${0.05 + R() * 0.05})` : `rgba(140,50,0,${0.04 + R() * 0.05})`;
+    gr2.addColorStop(0, c0); gr2.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr2; g.fillRect(x - r, y - r, r * 2, r * 2);
   }
   for (let i = 0; i < 4; i++) {          // sunspots
     const a = R() * Math.PI * 2, d = R() * S * 0.36, x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d, r = 5 + R() * 12;
@@ -2893,7 +2900,8 @@ function planetTex(p) {
     g.fillStyle = mixHex(base, '#ffffff', 0.35); g.beginPath(); g.ellipse(sx, sy, 22, 11, 0, 0, Math.PI * 2); g.fill();
     g.fillStyle = mixHex(base, '#3a1010', 0.35); g.beginPath(); g.ellipse(sx, sy, 13, 6, 0, 0, Math.PI * 2); g.fill();
   } else if (kind === 'ocean') {
-    const land = mixHex(base, R() < 0.5 ? '#3c7a3a' : '#b59a62', 0.55);
+    const hue = hexHue(base), earthy = hue > 150 && hue < 260;
+    const land = earthy ? mixHex(base, R() < 0.5 ? '#3c7a3a' : '#b59a62', 0.6) : mixHex(base, '#fff1dc', 0.35);
     for (let i = 0; i < 7; i++) {
       const cx = R() * S, cy = R() * S;
       for (let k = 0; k < 14; k++) { g.fillStyle = land; g.beginPath(); g.arc(cx + (R() - 0.5) * 70, cy + (R() - 0.5) * 50, 8 + R() * 22, 0, Math.PI * 2); g.fill(); }
@@ -4302,7 +4310,7 @@ document.getElementById('dockDepart').addEventListener('click', () => tryDockOrD
 // ═══════════════════ LOOP ═══════════════════
 function pauseCheck() {
   if (!SOLO || !LocalServer.setPaused) return;
-  const portrait = window.matchMedia('(orientation: portrait) and (pointer: coarse) and (max-width: 700px)').matches;
+  const portrait = window.matchMedia('(orientation: portrait) and (pointer: coarse) and (max-width: 700px) and (min-height: 480px)').matches;
   LocalServer.setPaused(portrait || document.hidden);
 }
 document.addEventListener('visibilitychange', pauseCheck);
