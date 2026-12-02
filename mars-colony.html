@@ -527,7 +527,7 @@ function hashStr(s){ let h=2166136261; for(let i=0;i<s.length;i++){ h^=s.charCod
 
 function blankState(){
   return { credits:CFG.START_CREDITS, research:0, popF:3, pop:3, morale:70,
-    o2:CFG.CAP_O2*0.6, water:CFG.CAP_WATER*0.6, food:CFG.CAP_FOOD*0.6, batt:CFG.BASE_BATT,
+    o2:CFG.CAP_O2*0.6, water:CFG.CAP_WATER*0.6, food:CFG.CAP_FOOD*0.6, batt:CFG.BASE_BATT+2*M.BATT.batt, // the two starter batteries arrive charged
     sol:1, time:0.25, techs:new Set(), done:new Set(), won:false, seed:(Math.random()*2e9)|0,
     storm:{active:false,t:0,len:0}, eventTimer:40, terra:0, flare:{active:false,t:0}, rates:{}, peak:3, wipes:0 };
 }
@@ -1444,8 +1444,9 @@ const cv=document.getElementById('c'), ctx=cv.getContext('2d');
 let W=0,H=0,DPR=1,tile=36,ox=0,oy=0, viewTop=50, viewBot=98, viewLeft=0;
 const cam={x:CFG.COLS/2, y:CFG.ROWS/2, z:36, tz:36, zmin:16, zmax:76};
 let shCv=document.createElement('canvas'), shG=shCv.getContext('2d');
+let dprCap=2;   // lowered to 1 if a slow device can't hold its frame rate (see frame())
 function resize(){
-  DPR=Math.min(2,window.devicePixelRatio||1);
+  DPR=Math.min(dprCap,window.devicePixelRatio||1);
   W=window.innerWidth; H=window.innerHeight;
   cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR); cv.style.width=W+'px'; cv.style.height=H+'px';
   shCv.width=cv.width; shCv.height=cv.height;
@@ -2365,10 +2366,12 @@ function restoreSnapshot(d){
 }
 if(window.GBSave) GBSave.register({ save:()=>started?snapshot():null, load:restoreSnapshot, autosave:30 });
 
-let last=0, saveT=0, hudT=1;
+let last=0, saveT=0, hudT=1, perfN=0, perfT=0;
 function frame(ts){
   animT=ts*0.001;
   let dt=(ts-last)/1000; last=ts; if(dt>0.1) dt=0.1; if(dt<0) dt=0;
+  // a device that can't keep up at retina resolution drops to 1x pixels (once)
+  if(started&&dprCap>1&&!document.hidden){ perfN++; perfT+=dt; if(perfT>=3){ if(perfT/perfN>0.03&&DPR>1){ dprCap=1; SPR={}; resize(); } perfN=0; perfT=0; } }
   if(started&&S){
     if(!paused){ const sdt=dt*speed; update(sdt); stepWalkers(sdt); stepRovers(sdt); if(rocket) stepRocket(sdt); saveT+=dt; if(saveT>8){ saveT=0; save(); } }
     panKeys(dt); stepParts(dt); draw(dt);
