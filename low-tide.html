@@ -17,6 +17,7 @@ canvas#gl,canvas#cv{position:fixed;inset:0;width:100%;height:100%;display:block}
 .hidden{display:none!important}
 button{font-family:inherit}
 .scr{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:20;padding:18px 16px;background:rgba(20,40,52,.32)}
+#s-title{background:rgba(20,40,52,.12)}
 .card{position:relative;width:min(560px,100%);max-height:100%;overflow:auto;padding:30px 28px 24px;border-radius:14px;background:var(--paper);
   border:3px solid var(--ink);box-shadow:0 8px 0 var(--ink),0 26px 60px rgba(10,30,40,.45);scrollbar-width:thin}
 .card::before{content:'';position:absolute;left:0;right:0;top:0;height:12px;border-radius:10px 10px 0 0;
@@ -773,9 +774,16 @@ function drawFloats(dt){ctx.save();ctx.textAlign='center';ctx.font='900 '+Math.m
   for(let k=FLOATS.length-1;k>=0;k--){const f=FLOATS[k];f.t+=dt;if(f.t>1.1){FLOATS.splice(k,1);continue}ctx.globalAlpha=1-Math.max(0,f.t-.6)/.5;const yy=SY(f.y)-L.s*1.4-f.t*L.s*1.8;
     ctx.lineWidth=4;ctx.strokeStyle='#fbf4e2';ctx.strokeText(f.txt,SX(f.x),yy);ctx.fillStyle=f.col;ctx.fillText(f.txt,SX(f.x),yy)}ctx.restore()}
 const TOOLCOL=['#e4572e','#a87a3d','#1c3144','#2a8fb8'];
-function drawAim(p,t){const k=TOOLS[p.tool];if(k==='log'){const ax=-p.fy,ay=p.fx;ctx.save();ctx.strokeStyle='#8a5a32';ctx.lineWidth=L.s*.9;ctx.lineCap='round';ctx.globalAlpha=.45;ctx.setLineDash([L.s*.6,L.s*.35]);ctx.beginPath();ctx.moveTo(SX(p.tx-ax*LOGLEN/2),SY(p.ty-ay*LOGLEN/2));ctx.lineTo(SX(p.tx+ax*LOGLEN/2),SY(p.ty+ay*LOGLEN/2));ctx.stroke();ctx.restore();return}const r=(k==='dig'?1.25:k==='pile'?1.1:k==='pat'?1.05:1.5)*L.s*1.25;
-  const x=SX(p.tx),y=SY(p.ty);ctx.save();ctx.strokeStyle=TOOLCOL[p.tool];ctx.lineWidth=2.5;ctx.setLineDash([5,5]);ctx.lineDashOffset=-t*18;
-  ctx.globalAlpha=.9;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=.75;ctx.beginPath();ctx.arc(x,y,2.5,0,7);ctx.fillStyle=TOOLCOL[p.tool];ctx.fill();ctx.restore()}
+// the aim ring: pops when the tool bites, shakes red when it can't
+let AIMFX={t:-9,ok:1};
+function drawAim(p,t){const k=TOOLS[p.tool];const fx=T-AIMFX.t<.32?(T-AIMFX.t)/.32:1;
+  if(k==='log'){const ax=-p.fy,ay=p.fx;ctx.save();ctx.strokeStyle='#8a5a32';ctx.lineWidth=L.s*.9;ctx.lineCap='round';ctx.globalAlpha=.45;ctx.setLineDash([L.s*.6,L.s*.35]);ctx.beginPath();ctx.moveTo(SX(p.tx-ax*LOGLEN/2),SY(p.ty-ay*LOGLEN/2));ctx.lineTo(SX(p.tx+ax*LOGLEN/2),SY(p.ty+ay*LOGLEN/2));ctx.stroke();ctx.restore();return}
+  const bad=fx<1&&!AIMFX.ok,pop=fx<1&&AIMFX.ok?1+.22*Math.sin(fx*Math.PI):1;
+  const r=(k==='dig'?1.25:k==='pile'?1.1:k==='pat'?1.05:1.5)*L.s*1.25*pop;const col=bad?'#e4572e':TOOLCOL[p.tool];
+  const x=SX(p.tx)+(bad?Math.sin(fx*40)*L.s*.25*(1-fx):0),y=SY(p.ty);ctx.save();
+  ctx.fillStyle=col;ctx.globalAlpha=.1+(p.use?.08:0);ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
+  ctx.strokeStyle=col;ctx.lineWidth=2.5;ctx.setLineDash([5,5]);ctx.lineDashOffset=-t*18;
+  ctx.globalAlpha=.9;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=.8;ctx.beginPath();ctx.arc(x,y,2.5,0,7);ctx.fillStyle=col;ctx.fill();ctx.restore()}
 function shade(hex,f){const c=hexRGB(hex);return 'rgb('+c.map(v=>clamp(v*f,0,255)|0).join(',')+')'}
 // particles: sand flecks, drops, spray. z is height for a little arc.
 function puff(x,y,n,col,spd,up,size){for(let k=0;k<n;k++){const a=Math.random()*6.283,v=spd*(.4+Math.random()*.8);PART.push({x,y,z:0,vx:Math.cos(a)*v,vy:Math.sin(a)*v,vz:up*(.6+Math.random()*.7),life:.5+Math.random()*.4,max:.9,col,size:size||1})}
@@ -829,6 +837,7 @@ function banner(big,small,sec){const el=$('banner');el.innerHTML=esc(big)+(small
 
 // ═══════════════════════════════ EVENTS → sound, sparkle, words ═══════════════════════════════
 function fxEvent(e,v){const k=e[0];const mine=e[3]===MY_SEAT&&v!==DEMO;const quiet=v===DEMO;
+  if(mine&&/^(dig|pile|pat|drypat|fill|pour|log)$/.test(k))AIMFX={t:T,ok:1};else if(mine&&/^(full|empty|nowater|yard|rock|nolog)$/.test(k))AIMFX={t:T,ok:0};
   switch(k){
     case 'dig':puff(e[1],e[2],7,'#d9b97e',2.5,5);if(!quiet)sndAt('dig',e[1],e[2],{v:.8,r:rnd(.94,1.06)});break;
     case 'pile':puff(e[1],e[2],6,'#e8cf96',1.8,3);if(!quiet)sndAt('pour',e[1],e[2],{v:.75,r:rnd(.95,1.08)});break;
@@ -1450,17 +1459,19 @@ void main(){
   float hl=H(g-vec2(E,0)),hr=H(g+vec2(E,0)),hu=H(g-vec2(0,E)),hd=H(g+vec2(0,E));
   float el_=texture(T1,TC(g-vec2(E,0))).a,er_=texture(T1,TC(g+vec2(E,0))).a,eu_=texture(T1,TC(g-vec2(0,E))).a,ed_=texture(T1,TC(g+vec2(0,E))).a;
   vec2 dE=vec2(er_-el_,ed_-eu_)/(2.*E);vec2 dh=dE*.95+(vec2(hr-hl,hd-hu)/(2.*E)-dE)*.45;
+  // curvature: the crest of a wall catches the light, the bottom of a moat goes dark (makes the shapes pop)
+  float lap=(el_+er_+eu_+ed_-4.*b.a)/(E*E);
   // loose dry sand has grain and wind ripples you can feel in the light; patted sand is smooth
   float loose=(1.-pk)*(1.-smoothstep(.25,.7,wet));
   vec2 gp=g*7.;float gn1=vn(gp*2.3)-.5,gn2=vn(gp*.7+9.)-.5;
   dh+=vec2(gn1,gn2)*.05*(.4+loose)+vec2(.035,.008)*cos(g.x*3.1+g.y*.4+sin(g.y*.45+g.x*.1)*2.6)*loose;
   vec3 n=normalize(vec3(-dh,1.));
   // shadows: walk toward the sun and see if any sand stands in the way
-  float occ=0.;for(int i=1;i<=12;i++){float d=float(i)*.42;float hs=H(g+SD*d);occ=max(occ,(hs-(h+d*TANE))/(.05+d*.08));}
-  float sh=1.-clamp(occ,0.,1.)*.5;
+  float occ=0.;for(int i=1;i<=12;i++){float d=float(i)*.42;float hs=H(g+SD*d);occ=max(occ,(hs-(h+d*TANE))/(.04+d*.05));}
+  float sh=1.-smoothstep(.15,.85,occ)*.5;
   // ambient occlusion: sand below its neighbours (moats, the foot of a wall) gets less sky
   float ao=0.;for(int i=0;i<6;i++){float an=float(i)*1.0472+.3;ao+=max(0.,H(g+vec2(cos(an),sin(an))*1.35)-h);}
-  ao=1.-clamp(ao*.06,0.,.22);
+  ao=1.-clamp(ao*.055,0.,.18);
   // colour: dry -> damp -> soaked, packed sand a touch darker and smoother, dug-out sand darker still
   vec3 al=wet<.5?mix(DRY,DAMP,wet/.5):mix(DAMP,SOAK,(wet-.5)/.5);
   al=mix(al,PACKC*(.9+.25*(1.-wet)),pk*.32);
@@ -1471,12 +1482,13 @@ void main(){
   float rock=0.,rink=0.;
   for(int i=0;i<8;i++){vec4 r=uRk[i];if(r.z<=0.)continue;float e=length((g-r.xy)/vec2(r.z,r.z*.8))+(vn(g*2.2+r.xy*3.)-.5)*.22;
     if(e<1.04){rock=max(rock,smoothstep(1.,.94,e)*step(.12,m.r));rink=max(rink,smoothstep(.9,.97,e)*smoothstep(1.04,.99,e)*step(.12,m.r));}}
-  if(rock>0.){float rn=vn(g*1.4)*.6+vn(g*4.)*.25+vn(g*11.)*.15;vec3 rc=mix(vec3(.50,.49,.47),vec3(.78,.75,.69),rn);
+  if(rock>0.){float rn=vn(g*1.4)*.65+vn(g*3.6)*.27+vn(g*9.)*.08;vec3 rc=mix(vec3(.50,.49,.47),vec3(.78,.75,.69),rn);
     rc*=1.-smoothstep(.6,.75,vn(g*8.+3.))*.18;rc=mix(rc,vec3(.33,.42,.30),smoothstep(.5,.85,wet)*smoothstep(.35,.6,1.-rn)*.85);al=mix(al,rc,rock);}
-  float dif=max(dot(n,L),0.);
+  float dif=max(dot(n,L),0.);dif=mix(dif,smoothstep(.45,.75,dif),.35);
   // cool sky light fills the shadows (so they read as shade, not dirt), warm sun on everything it reaches
-  vec3 col=al*(vec3(.55,.62,.75)*(.75+.25*n.z)*ao+vec3(1.,.93,.80)*.58*dif*sh);
+  vec3 col=al*(vec3(.64,.70,.80)*(.78+.22*n.z)*ao+vec3(1.,.93,.80)*.50*dif*sh);
   col=mix(col,vec3(.11,.19,.27),rink*.75);
+  col*=1.-clamp(lap*.1,-.13,.13)*(1.-rock);
   // very wet sand holds a thin mirror of the sky, and the sun glints off it
   float gloss=smoothstep(.8,1.,wet)*(1.-pk*.5);
   vec3 hv=normalize(L+vec3(0,0,1));
@@ -1488,9 +1500,9 @@ void main(){
     vec2 fl=b.gb;
     vec2 q=g*1.15;float t=uT;
     vec2 wn=vec2(gn(q*1.3+vec2(t*.21,-t*.37)-fl*.15),gn(q*1.3+vec2(5.2,1.3)+vec2(-t*.27,-t*.33)-fl*.15))
-           +.6*vec2(gn(q*3.1+vec2(-t*.6,t*.2)+fl*.2),gn(q*3.1+vec2(2.,7.)+vec2(t*.5,t*.45)));
+           +.35*vec2(gn(q*2.6+vec2(-t*.6,t*.2)+fl*.2),gn(q*2.6+vec2(2.,7.)+vec2(t*.5,t*.45)));
     vec2 sg=vec2(texture(T0,TC(g+vec2(1,0))).g-texture(T0,TC(g-vec2(1,0))).g,texture(T0,TC(g+vec2(0,1))).g-texture(T0,TC(g-vec2(0,1))).g)*.5;
-    float act=.10+.25*clamp(length(fl)*.4,0.,1.)+.12*smoothstep(0.,.4,dep);
+    float act=.08+.22*clamp(length(fl)*.4,0.,1.)+.06*smoothstep(0.,.4,dep);
     vec3 nw=normalize(vec3(-(wn*act+sg*1.2),1.));
     // caustics: sunlight focused by the ripples, dancing on the sand under shallow water
     vec2 cq=g*1.6+nw.xy*2.;float c1=1.-abs(gn(cq+vec2(t*.35,t*.12)));float c2=1.-abs(gn(cq*1.3+vec2(4.,-t*.3)));
@@ -1499,9 +1511,9 @@ void main(){
     vec3 tr=exp(-dep*vec3(2.6,1.05,.85));
     vec3 body=mix(SHAL,DEEP,1.-exp(-dep*1.15));
     vec3 wc=floorC*tr+body*(1.-tr)*(.85+.15*nw.z);
-    float fres=.03+.25*pow(1.-nw.z,2.);
+    float fres=.03+.12*pow(1.-nw.z,2.);
     wc=mix(wc,SKY,fres+.05);
-    wc+=vec3(1.,.97,.9)*pow(max(dot(nw,hv),0.),80.)*.22*sh*smoothstep(.05,.3,dep);
+    wc+=vec3(1.,.97,.9)*pow(max(dot(nw,hv),0.),120.)*.14*sh*smoothstep(.05,.3,dep);
     float wa=smoothstep(0.,.035,dep);
     // foam: lace where a wave front runs, bubbly patches it leaves, a white rim at the water's edge
     float lace=gn(g*1.25+vec2(t*.3,-t*.5))*.6+gn(g*3.1-vec2(t*.6,t*.2))*.32;
