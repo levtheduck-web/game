@@ -281,6 +281,7 @@ body.aiming canvas{cursor:crosshair}
   #ctl #bAll{grid-column:span 2} #ctl #bSave{grid-column:span 2}
   #ctl .sep{display:none}
   #log div:nth-last-child(n+4){display:none}
+  body.cp #log{display:none}
   #build{left:50px}
   #selinfo{bottom:calc(var(--bb,64px) + 34px);left:8px;transform:none;font-size:12px;max-width:calc(100vw - 230px)}
   #abil,#groups{bottom:calc(var(--bb,64px) + 64px);left:8px;transform:none}
@@ -294,6 +295,16 @@ body.aiming canvas{cursor:crosshair}
   .stats{grid-template-columns:1fr 1fr}
 }
 @media (max-width:700px){.dgrid{grid-template-columns:1fr}.dgrid canvas{width:100%;height:auto;aspect-ratio:1}#qCv{aspect-ratio:1.2}.mu{grid-template-columns:repeat(2,1fr)}}
+#rotate{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(28,24,16,.82);color:var(--paper);text-align:center;padding:24px}
+body.portrait-hold #rotate{display:flex}
+#rotate b{font:700 26px/1.1 var(--fs);letter-spacing:.06em;text-transform:uppercase}
+#rotate small{font:700 13px var(--f);letter-spacing:.16em;text-transform:uppercase;background:var(--red);padding:5px 10px}
+#rotate .ph{width:46px;height:78px;border:4px solid var(--paper);border-radius:9px;animation:rph 1.8s ease-in-out infinite}
+@keyframes rph{0%,25%{transform:rotate(0)}55%,100%{transform:rotate(-90deg)}}
+.hot{color:#a3261a;font-weight:700}.warn{color:#8a5a00;font-weight:700}.ok{color:#2d6a1f;font-weight:700}
+#cpanel small{color:#5a4d33}
+#designer .fog{color:var(--cream)}
+body.cp #log{left:280px}
 #smokeout{position:fixed;inset:0;margin:0;padding:12px;background:#000d;color:#9f9;font:12px monospace;z-index:99;overflow:auto;white-space:pre-wrap}
 </style>
 </head>
@@ -359,6 +370,7 @@ body.aiming canvas{cursor:crosshair}
 </div>
 
 <div id="tip" class="panel hidden"></div>
+<div id="rotate"><div class="ph"></div><b>Turn your phone sideways</b><small>The war is paused until you do</small></div>
 
 <div id="menu" class="overlay hidden">
   <div class="card">
@@ -478,9 +490,9 @@ body.aiming canvas{cursor:crosshair}
 
 <div id="warbox" class="overlay hidden">
   <div class="card panel" style="width:min(420px,100%)">
-    <h1 style="font-size:22px">⚔ Declare war on <span id="wbName" style="color:#ff8a8a"></span>?</h1>
+    <h1 style="font-size:22px">⚔ Declare war on <span id="wbName"></span>?</h1>
     <p id="wbText"></p>
-    <div class="row2"><button id="wbNo">Stay at peace</button><button class="go" id="wbYes" style="background:#ff6b6b;color:#1a0505">Declare war</button></div>
+    <div class="row2"><button id="wbNo">Stay at peace</button><button class="go" id="wbYes">Declare war</button></div>
   </div>
 </div>
 <div id="end" class="overlay hidden">
@@ -1472,10 +1484,10 @@ function warMotive(f){ // → {s: how badly they want war, why: their main reaso
   return{s,why:why.length?why[0][1]:'they want your land',t:ratio>1.3?weak:gc};
 }
 function warRisk(o){ // what the country panel says about a nation's intentions toward you
-  if(o.atWar)return'<span style="color:#ff8a8a">at war with you</span>';if(o.pact>time)return'none - pact';if(o.truce>time)return'none - truce';
+  if(o.atWar)return'<span class="hot">at war with you</span>';if(o.pact>time)return'none - pact';if(o.truce>time)return'none - truce';
   const m=warMotive(o);if(!m.t&&m.s===0&&!borderWithMe(o).length)return'none - too far away';
-  const [w,col]=m.s>=WAR_AT?['High','#ff8a8a']:m.s>=WAR_AT-20?['Rising','#ffcf5a']:['Low','#9ff0b8'];
-  return`<span style="color:${col}" title="${m.why}">${w}</span>${m.s>=WAR_AT-20?` <small>· ${m.why}</small>`:''}`;
+  const [w,col]=m.s>=WAR_AT?['High','hot']:m.s>=WAR_AT-20?['Rising','warn']:['Low','ok'];
+  return`<span class="${col}" title="${m.why}">${w}</span>${m.s>=WAR_AT-20?` <small>· ${m.why}</small>`:''}`;
 }
 function considerWar(f){ // called every few seconds per nation
   f.mindT=time+8+rand()*8;
@@ -2147,16 +2159,16 @@ function updatePanels(){
   else{
     const c=C[infoC],o=F[c.owner],me=F[P],mine=c.owner===P;
     $('cpName').textContent=c.name;
-    $('cpSub').innerHTML=`<span class="t">${'★'.repeat(c.tier)}</span> ${TIERN[c.tier]} · ${mine?'<b style="color:var(--me)">yours</b>':c.owner===c.i?'independent':'held by '+o.name}`;
+    $('cpSub').innerHTML=`<span class="t">${'★'.repeat(c.tier)}</span> ${TIERN[c.tier]} · ${mine?'<b class="warn">yours</b>':c.owner===c.i?'independent':'held by '+o.name}`;
     const st=[['Income',`+${provIncome(c).toFixed(1)}/s`],['Defences',`${Math.ceil(c.gar)}/${c.garMax}`],
       ['Oil',c.oil?'🛢'.repeat(c.oil)+` +${4*c.oil}⛽`:'none'],['Factories',c.fac?'🏭'.repeat(c.fac):'none'],
       ['Fort',c.fort?'🛡'.repeat(c.fort):'none'],['Dock',c.dock?'⚓ yes':c.coast?'none (coastal)':'landlocked']];
-    if(c.integ<1)st.push(['Integrated',`<span style="color:#ffcf5a">${Math.round(c.integ*100)}%</span>`]);
+    if(c.integ<1)st.push(['Integrated',`<span class="warn">${Math.round(c.integ*100)}%</span>`]);
     if(!mine){const sup=inSupply(P,c.cap.x,c.cap.y);
-      st.push(['Relation',o.atWar?'<span style="color:#ff8a8a">⚔ at war</span>':o.pact>time?'🤝 pact':o.truce>time?`🕊 truce ${fmtT(o.truce-time)}`:'peace'],
+      st.push(['Relation',o.atWar?'<span class="hot">⚔ at war</span>':o.pact>time?'🤝 pact':o.truce>time?`🕊 truce ${fmtT(o.truce-time)}`:'peace'],
         ['Owner army',c.vis||o.pact>time?o.army:'? scout it'],['Opinion',opinion(o)[0]],
         ['War risk',warRisk(o)],
-        ['Doctrine',o.doc!=='none'?DOC[o.doc].i+' '+DOC[o.doc].n:'none'],['Your supply',sup?'<span style="color:#9ff0b8">in range</span>':'<span style="color:#ffb35a">out of range</span>'])}
+        ['Doctrine',o.doc!=='none'?DOC[o.doc].i+' '+DOC[o.doc].n:'none'],['Your supply',sup?'<span class="ok">in range</span>':'<span class="hot">out of range</span>'])}
     $('cpStats').innerHTML=st.map(([a,b])=>`<div><span>${a}</span> <b>${b}</b></div>`).join('');
     for(const id of ['cpFac','cpFort'])show(id,mine);show('cpDock',mine&&c.coast&&!c.dock);
     for(const id of ['cpAnnex','cpAlly'])show(id,!mine);show('cpWar',!mine&&!o.atWar);show('cpPeace',!mine&&o.atWar);show('cpPact',!mine&&!o.atWar);
@@ -2181,6 +2193,7 @@ function updatePanels(){
     }
     $('cpNote').innerHTML=note;$('cpNote').className='note '+cls;
   }
+  document.body.classList.toggle('cp',!$('cpanel').classList.contains('hidden')||!$('techp').classList.contains('hidden')&&COMPACT.matches);
   if(!$('techp').classList.contains('hidden')){const f=F[P];
     for(const k of TECHS){const lv=f.tech[k],b=$('tb_'+k);$('tp_'+k).textContent='●'.repeat(lv)+'○'.repeat(3-lv);
       b.textContent=lv>=3?'max':techCost(f,lv);b.disabled=lv>=3||f.gold<techCost(f,lv)}}
@@ -2243,7 +2256,7 @@ function showTip(sx,sy){
   let h=`<b>${c.name}</b>`;
 const tags=`${c.tier?' · '+'★'.repeat(c.tier):''}${c.oil?' · '+'🛢'.repeat(c.oil):''}${c.coast?' · ⚓':''}`;
   if(state==='pick'||state==='menu')h+=`<span>${TIERN[c.tier]} · income +${c.value.toFixed(1)}/s${tags}</span>`;
-  else h+=`<span>${o.player?'Yours':c.owner===c.i?'Independent':'Held by '+o.name}${o.player?'':o.atWar?' · <b style="display:inline;color:#ff8a8a">⚔ at war</b>':o.pact>time?' 🤝':' · at peace'}${c.dock?' · ⚓dock':''} · defences ${Math.ceil(c.gar)}/${c.garMax}${c.fort?` · 🛡${c.fort}`:''}${c.fac?` · 🏭${c.fac}`:''}${c.integ<1?` · 🏛${Math.round(c.integ*100)}%`:''} · +${provIncome(c).toFixed(1)}/s${tags}</span>`;
+  else h+=`<span>${o.player?'Yours':c.owner===c.i?'Independent':'Held by '+o.name}${o.player?'':o.atWar?' · <b class="hot" style="display:inline">⚔ at war</b>':o.pact>time?' 🤝':' · at peace'}${c.dock?' · ⚓dock':''} · defences ${Math.ceil(c.gar)}/${c.garMax}${c.fort?` · 🛡${c.fort}`:''}${c.fac?` · 🏭${c.fac}`:''}${c.integ<1?` · 🏛${Math.round(c.integ*100)}%`:''} · +${provIncome(c).toFixed(1)}/s${tags}</span>`;
   tip.innerHTML=h;tip.classList.remove('hidden');
   tip.style.left=Math.min(sx+14,VW-230)+'px';tip.style.top=Math.min(sy+14,VH-60)+'px';
 }
@@ -2548,21 +2561,21 @@ function renderMods(d){
 }
 function renderModInfo(){
   const d=designs[dzSel];if(!d)return;const show1=k=>{const M=MODS[k],fit=modFits(d.base,k);
-    return `<div>${M.i} <b style="font-size:13px;color:var(--ink)">${M.n}</b> <span style="color:#ffe08a">${k==='titan'?'unit costs ≈'+TITAN.cost:'+'+modCost(k,UT[d.id].core)}💰</span>${M.act?` · <span style="color:#ff9f6a">ability, key ${M.key.toUpperCase()}</span>`:''}${fit?'':` · <span style="color:#ffb4b4">${M.only?'fits: '+M.only.map(t=>UT[t].n).join(', '):'only on chassis that burn fuel'}</span>`}<br>${M.d}</div>`};
+    return `<div>${M.i} <b style="font-size:14px;color:var(--cream)">${M.n}</b> <span style="color:#ffe08a">${k==='titan'?'unit costs ≈'+TITAN.cost:'+'+modCost(k,UT[d.id].core)}💰</span>${M.act?` · <span style="color:#ff9f6a">ability, key ${M.key.toUpperCase()}</span>`:''}${fit?'':` · <span style="color:#ffb4b4">${M.only?'fits: '+M.only.map(t=>UT[t].n).join(', '):'only on chassis that burn fuel'}</span>`}<br>${M.d}</div>`};
   $('dModInfo').innerHTML=modHover?show1(modHover):d.mods.length?d.mods.map(show1).join('<div style="height:6px"></div>'):'No modules yet. Hover one to read what it does, click to fit it. Try ☢ Atomic bomb on a fighter chassis.';
 }
 function drawUnitCv(){
   const cv2=$('dCv'),g=cv2.getContext('2d'),w=cv2.width,h=cv2.height,d=designs[dzSel];g.clearRect(0,0,w,h);if(!d)return;
   const cx=w/2,cy=h/2,S=w*.27;
-  g.strokeStyle='rgba(255,255,255,.05)';g.lineWidth=1;for(let k=-4;k<=4;k++){g.beginPath();g.moveTo(cx+k*S*.4,0);g.lineTo(cx+k*S*.4,h);g.moveTo(0,cy+k*S*.4);g.lineTo(w,cy+k*S*.4);g.stroke()}
-  g.strokeStyle='rgba(255,255,255,.12)';g.setLineDash([6,6]);g.beginPath();g.arc(cx,cy,S*1.25,0,6.283);g.stroke();g.setLineDash([]);
-  g.fillStyle='rgba(240,191,58,.5)';g.font='bold 22px system-ui';g.textAlign='right';g.fillText('front ➜',w-14,cy-S*1.35);
+  g.strokeStyle='rgba(35,28,18,.08)';g.lineWidth=1;for(let k=-4;k<=4;k++){g.beginPath();g.moveTo(cx+k*S*.4,0);g.lineTo(cx+k*S*.4,h);g.moveTo(0,cy+k*S*.4);g.lineTo(w,cy+k*S*.4);g.stroke()}
+  g.strokeStyle='rgba(35,28,18,.22)';g.setLineDash([6,6]);g.beginPath();g.arc(cx,cy,S*1.25,0,6.283);g.stroke();g.setLineDash([]);
+  g.fillStyle='rgba(35,28,18,.5)';g.font='700 22px "Barlow Condensed",system-ui';g.textAlign='right';g.fillText('FRONT ➜',w-14,cy-S*1.35);
   g.fillStyle='rgba(0,0,0,.35)';shapePath(g,{poly:d.poly},cx+6,cy+8,S,0);g.fill();
   shapePath(g,{poly:d.poly},cx,cy,S,0);g.fillStyle=PUNIT;g.fill();g.lineJoin='round';g.lineWidth=5;g.strokeStyle='#060a12';g.stroke();
   for(const [px,py] of d.poly){g.beginPath();g.arc(cx+px*S,cy+py*S,8,0,6.283);g.fillStyle='#f0bf3a';g.fill();g.lineWidth=2.5;g.strokeStyle='#060a12';g.stroke()}
   // real size, next to the base unit, as it looks on the map
   const z=3.2,sz=UT[d.id].size*z*.55*2,bs=UT[d.base].size*z*.55*2,by=h-30;
-  g.fillStyle='rgba(255,255,255,.45)';g.font='18px system-ui';g.textAlign='left';g.fillText('on the map:',14,by+6);
+  g.fillStyle='rgba(35,28,18,.55)';g.font='600 18px "Barlow Condensed",system-ui';g.textAlign='left';g.fillText('ON THE MAP:',14,by+6);
   shapePath(g,{poly:d.poly},150,by,sz,0);g.fillStyle=PUNIT;g.fill();g.lineWidth=2;g.stroke();
   shapePath(g,UT[d.base].sh,150+sz+bs+18,by,bs,0);g.fillStyle='#8d99ae';g.fill();g.stroke();
 }
@@ -2600,15 +2613,17 @@ function drawSquadCv(){
   const cv2=$('qCv'),g=cv2.getContext('2d'),w=cv2.width,h=cv2.height,q=squads[qzSel];g.clearRect(0,0,w,h);if(!q)return;
   const n=q.slots.length,off=q.slots.map((t,i)=>formOff(q.form,i,n,0));let ext=7;for(const [x,y] of off)ext=Math.max(ext,Math.abs(x)+5,Math.abs(y)*1.2+5);
   const k=Math.min(13,(Math.min(w,h)*.42)/ext),cx=w/2-10,cy=h/2;
-  g.strokeStyle='rgba(240,191,58,.35)';g.lineWidth=3;g.beginPath();g.moveTo(w-70,cy);g.lineTo(w-22,cy);g.moveTo(w-36,cy-12);g.lineTo(w-22,cy);g.lineTo(w-36,cy+12);g.stroke();
+  g.strokeStyle='rgba(35,28,18,.35)';g.lineWidth=3;g.beginPath();g.moveTo(w-70,cy);g.lineTo(w-22,cy);g.moveTo(w-36,cy-12);g.lineTo(w-22,cy);g.lineTo(w-36,cy+12);g.stroke();
   q.slots.forEach((t,i)=>{const [ox,oy]=off[i],x=cx+ox*k,y=cy+oy*k,sh=UT[t].sh,sz=UT[t].size*k*.7;
     shapePath(g,sh,x,y,sz,0);g.fillStyle=PUNIT;g.fill();g.lineJoin='round';g.lineWidth=3;g.strokeStyle='#060a12';g.stroke();
-    g.fillStyle='#ffe08a';g.font='bold 17px system-ui';g.textAlign='center';g.fillText(i+1,x,y-sz-8)});
+    g.fillStyle='#231c12';g.font='700 19px "Barlow Condensed",system-ui';g.textAlign='center';g.fillText(i+1,x,y-sz-8)});
 }
 
 // ─── flow ───
 function show(id,on){$(id).classList.toggle('hidden',!on)}
-function toMenu(){state='menu';updateContinue();toggleMap(false);show('groups',0);show('menu',1);show('pickhint',0);show('pickbar',0);show('end',0);['top','board','build','ctl','powers','peace','selinfo','cpanel','techp','abil'].forEach(i=>show(i,0));document.body.classList.remove('hasAb');infoC=-1;toggleAim(false);setAbAim(null)}
+function toMenu(){state='menu';logEl.innerHTML='';show('tip',0);
+  document.querySelectorAll('#diff button').forEach(x=>x.classList.toggle('on',+x.dataset.d===diff));
+  if(pdoc!=='none'){document.querySelectorAll('#docs button').forEach(x=>x.classList.toggle('on',x.dataset.doc===pdoc));$('docDesc').textContent=`${DOC[pdoc].i} ${DOC[pdoc].n}: ${DOC[pdoc].d}`}updateContinue();toggleMap(false);show('groups',0);show('menu',1);show('pickhint',0);show('pickbar',0);show('end',0);['top','board','build','ctl','powers','peace','selinfo','cpanel','techp','abil'].forEach(i=>show(i,0));document.body.classList.remove('hasAb');infoC=-1;toggleAim(false);setAbAim(null)}
 $('bChoose').onclick=()=>{state='pick';pickC=-1;show('menu',0);show('pickhint',1);cam.z=fitZoom();clampCam()};
 function choosePick(ci){
   pickC=ci;const c=C[ci];
@@ -2644,7 +2659,7 @@ function startGame(ci){
 }
 function endGame(won,how){
   state='end';dropSave(); // "Keep playing" saves again
-  $('endTitle').innerHTML=won?'<span style="color:var(--me)">Victory</span>':'Defeat';
+  $('endTitle').innerHTML=won?'<span style="color:#8a5a00">Victory</span>':'<span style="color:var(--red)">Defeat</span>';
   $('endText').textContent=won?(how==='econ'?`Economic victory - ${F[P].name} earns ${Math.round(worldShare()*100)}% of the world's income. The world works for you now.`:`${F[P].name} controls ${F[P].owned.length} countries. The world is yours.`):`${F[P].name} has been wiped off the map.`;
   $('endStats').innerHTML=[['War lasted',`${Math.floor(time)} days`],['Most countries held',stats.peak],['Countries conquered',stats.taken],['Units built',stats.built],['Enemy units destroyed',stats.kills],['Units lost',stats.lost],['Wars declared on you',stats.declared||0],['Missiles fired',stats.missiles],['Atomic bombs dropped',stats.nukes||0],['Best veteran',stats.vets?'★'.repeat(stats.vets):'-'],['Share of world income',Math.round(worldShare()*100)+'%'],['Peak infamy',Math.round(stats.infPeak||0)]]
     .map(([a,b])=>`<div>${a}<b>${b}</b></div>`).join('');
@@ -2706,8 +2721,15 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='p
 
 // ─── loop ───
 const STEP=1/30;let last=performance.now(),acc=0,hudT=0;
+const TOUCH='ontouchstart' in window||navigator.maxTouchPoints>0;let oriHeld=false;
+function oriTick(){ // phones held upright: the war pauses behind a card until the phone is turned sideways
+  const p=TOUCH&&innerHeight>innerWidth*1.05&&state==='play'&&!SMOKE;
+  if(p&&!oriHeld){oriHeld=true;wasPausedOri=paused;paused=true}else if(!p&&oriHeld){oriHeld=false;if(state==='play')paused=wasPausedOri}
+  document.body.classList.toggle('portrait-hold',p);
+}
+let wasPausedOri=false;
 function frame(now){
-  const dt=Math.min(.1,(now-last)/1000);last=now;
+  const dt=Math.min(.1,(now-last)/1000);last=now;oriTick();
   if(state==='play'&&!paused){acc+=dt*speed;let n=0;while(acc>=STEP&&n<16){step(STEP);acc-=STEP;n++}if(n>=16)acc=0}
   panKeys(dt);render();
   hudT-=dt;if(hudT<=0){hudT=.2;updateHUD()}
