@@ -463,7 +463,7 @@ const simonWant=(m,B)=>SIMON_MAP[hasVowel(B)?1:0][Math.min(B.strikes,2)][m.seq[m
 let B=null,quiet=false;
 function strike(why){
   if(!B||B.res)return;
-  B.strikes++;B.flash=1;sfx('strike');SHAKE=Math.max(SHAKE,.5);if(LASTM)LASTM.errT=.7;if(!quiet)msg('✖ STRIKE'+(why?' — '+why:''),'bad');
+  B.strikes++;B.flash=1;sfx('strike');SHAKE=Math.max(SHAKE,.5);if(LASTM)LASTM.errT=.7;if(!quiet)msg('Strike!'+(why?' '+why:''),'bad');
   if(B.strikes>=B.maxStrikes)boom();
   broadcastBomb(true);
 }
@@ -1204,10 +1204,10 @@ function ctlXY(k,name,i){const m=B.mods[k];let p;
   else if(name==='mz'){const[ox,oy]=MAZE_O,S6=MAZE_S*6;p={up:[ox+S6/2,7.5],down:[ox+S6/2,oy+S6+6.5],left:[11,oy+S6/2],right:[ox+S6+10,oy+S6/2]}[i]}
   else if(name==='pwup')p=[10+i*16+7,22];else if(name==='pwdn')p=[10+i*16+7,62];else if(name==='submit')p=[48,82];
   const[sx,sy]=slotXY(modSlot(k)),r=cv.getBoundingClientRect();return{x:r.left+OX+(sx+p[0])*U,y:r.top+OY+(sy+p[1])*U}}
-if(/debug/.test(location.hash))window.__BS={get B(){return B},get mode(){return mode},get ROLE(){return ROLE},get HS(){return HS},get NET(){return NET},get TIME(){return TIME},hostStart,hostNext,startSolo,solveBomb,seen,ctlXY,cv,
+if(/debug|smoke/.test(location.hash))window.__BS={get B(){return B},get mode(){return mode},get ROLE(){return ROLE},get HS(){return HS},get NET(){return NET},get TIME(){return TIME},hostStart,hostNext,startSolo,solveBomb,seen,ctlXY,cv,
   edge:()=>({serial:B.serial,bats:B.bats,inds:B.inds.map(i=>({l:i.l,lit:i.lit})),ports:B.ports.slice()}),timer:()=>({text:timerStr(B),strikes:B.strikes,max:B.maxStrikes,res:B.res}),
   audio:()=>({ready:!!SBUF,fail:SFAIL,state:AC&&AC.state,dur:SBUF?+SBUF.duration.toFixed(2):0,played:Object.keys(SFXMAP).filter(k=>{try{return playClip(k,0)}catch(e){return false}})}),
-  adv(dt){TIME+=dt;step(dt)},frame:()=>{if(!W)layout();geom();render()},
+  adv(dt){TIME+=dt;step(dt)},frame:()=>{layout();geom();render()},
   scr:(sl,x,y)=>{const[sx,sy]=slotXY(sl);const r=cv.getBoundingClientRect();return{x:r.left+OX+(sx+x)*U,y:r.top+OY+(sy+y)*U}},geom:()=>LAY};
 requestAnimationFrame(frame);
 
@@ -1242,6 +1242,167 @@ if(/^#demo/.test(HASH)){
 
 // ═══════════════════════ #smoke self-test ═══════════════════════
 if(HASH==='#smoke')addEventListener('DOMContentLoaded',()=>{
+const PAIR=(function(){
+const BS=window.__BS;
+const NUM={zero:0,one:1,two:2,three:3,four:4,five:5,six:6};
+const ORD={first:0,second:1,third:2,fourth:3,fifth:4,sixth:5};
+function man(){return document.getElementById('manual')}
+function page(mod){const p=man().querySelector('[data-mod="'+mod+'"]');if(!p)throw new Error('manual has no '+mod+' page');return p}
+const clean=t=>t.replace(/\s+/g,' ').trim();
+function clauses(sentence){
+  let s=clean(sentence).replace(/\.$/,'');
+  let cond=null;
+  const m=s.match(/^(?:Otherwise, )?(?:i|I)f (.*?), ((?:cut|press|hold|release).*)$/);
+  if(m){cond=m[1];s=m[2]}else s=s.replace(/^Otherwise, /,'');
+  return{cond:cond?cond.split(/ and (?=the |says |there )/):[],act:s};
+}
+function E_cond(c,ctx){
+  const{ws,E,btn}=ctx;let m;c=c.trim();const cnt=col=>ws.filter(w=>w.c===col).length;
+  if(m=c.match(/^there are no (\w+) wires$/))return cnt(m[1])===0;
+  if(m=c.match(/^there is exactly one (\w+) wire$/))return cnt(m[1])===1;
+  if(m=c.match(/^there are exactly (\w+) (\w+) wires$/))return cnt(m[2])===NUM[m[1]];
+  if(m=c.match(/^there are more (\w+) wires than (\w+) wires$/))return cnt(m[1])>cnt(m[2]);
+  if(m=c.match(/^there are more than (\w+) (\w+) wires$/))return cnt(m[2])>NUM[m[1]];
+  if(c==='the serial number contains a vowel')return /[AEIOU]/.test(E.serial);
+  if(m=c.match(/^the serial number contains an? (\w) or an? (\w)$/))return E.serial.includes(m[1])||E.serial.includes(m[2]);
+  if(m=c.match(/^the bomb has (\w+) or more batteries$/))return E.bats>=NUM[m[1]];
+  if(m=c.match(/^the last wire is (\w+)$/))return ws[ws.length-1].c===m[1];
+  if(m=c.match(/^the last digit of the serial number is (even|odd)(?: \(0 is even\))?$/)){const d=+E.serial[E.serial.length-1];return m[1]==='even'?d%2===0:d%2===1}
+  if(c==='the bomb has a lit indicator')return E.inds.some(i=>i.lit);
+  if(c==='the first and last wires are the same colour')return ws[0].c===ws[ws.length-1].c;
+  if(m=c.match(/^the button says (\w+)$/)||c.match(/^says (\w+)$/))return btn.label===m[1];
+  if(m=c.match(/^the button is (\w+)$/))return btn.color===m[1];
+  throw new Error('EXPERT cannot read condition: "'+c+'"');
+}
+function wiresAnswer(ws,E){
+  const lis=[...page('wires').querySelectorAll('[data-wires="'+ws.length+'"] li')].map(l=>l.textContent);
+  if(!lis.length)throw new Error('no rules for '+ws.length+' wires');
+  for(const li of lis){const{cond,act}=clauses(li);if(cond.every(c=>E_cond(c,{ws,E})))return wireAct(act,ws)}
+  throw new Error('no wire rule applied');
+}
+function wireAct(a,ws){let m;
+  if(m=a.match(/^cut the (first|second|third|fourth|fifth|sixth) wire$/))return ORD[m[1]];
+  if(a==='cut the last wire')return ws.length-1;
+  if(m=a.match(/^cut the (first|last) (\w+) wire$/)){const ix=ws.map((w,i)=>w.c===m[2]?i:-1).filter(i=>i>=0);if(!ix.length)throw new Error('rule says '+a+' but there is none');return m[1]==='first'?ix[0]:ix[ix.length-1]}
+  if(m=a.match(/^cut the (\w+) wire$/)){const ix=ws.map((w,i)=>w.c===m[1]?i:-1).filter(i=>i>=0);if(ix.length!==1)throw new Error('AMBIGUOUS: '+a+' with '+ix.length);return ix[0]}
+  throw new Error('EXPERT cannot read action: "'+a+'"');
+}
+function buttonAnswer(btn,E){
+  const lis=[...page('button').querySelectorAll('[data-rules] li')].map(l=>l.textContent);
+  for(const li of lis){const{cond,act}=clauses(li);if(cond.every(c=>E_cond(c,{ws:[],E,btn}))){
+    if(/^press and release it right away$/.test(act))return'tap';if(/^hold it down$/.test(act))return'hold';throw new Error('button action? '+act)}}
+  throw new Error('no button rule applied');
+}
+function stripDigit(col){
+  const rows=[...page('button').querySelectorAll('[data-strip] tr')].map(r=>[...r.children].map(c=>clean(c.textContent)));
+  let other=null;for(const[a,b]of rows){if(!/^\d$/.test(b))continue;if(a.toLowerCase()===col)return b;if(/other/i.test(a))other=b}
+  if(other==null)throw new Error('strip table unreadable');return other;
+}
+function keypadOrder(keys){
+  const cols=[...page('keypad').querySelectorAll('.cols > div')].map(d=>[...d.querySelectorAll('span')].map(s=>s.textContent.trim()));
+  const hit=cols.filter(c=>keys.every(k=>c.includes(k)));
+  if(hit.length!==1)throw new Error('keypad: '+hit.length+' columns contain '+keys.join(''));
+  return keys.map((k,i)=>i).sort((a,b)=>hit[0].indexOf(keys[a])-hit[0].indexOf(keys[b]));
+}
+function simonPress(flash,E,strikes){
+  const v=/[AEIOU]/.test(E.serial)?1:0;const t=page('simon').querySelector('[data-vowel="'+v+'"]');if(!t)throw new Error('simon table missing');
+  const rows=[...t.querySelectorAll('tr')].map(r=>[...r.children].map(c=>clean(c.textContent).toLowerCase()));
+  const head=rows[0];const ci=head.indexOf(flash);if(ci<0)throw new Error('simon: no column '+flash);
+  const row=rows.slice(1).find(r=>{const n=+(r[0].match(/\d/)||[])[0];return /\+/.test(r[0])?strikes>=n:strikes===n});
+  if(!row)throw new Error('simon: no row for '+strikes);return row[ci];
+}
+function morseDecode(marks){ // marks: [[on,off],...] seconds; returns word
+  const tbl={};for(const el of page('morse').querySelectorAll('[data-code]'))tbl[el.dataset.code]=clean(el.querySelector('b').textContent).toLowerCase();
+  let word='',cur='';for(const[on,off]of marks){cur+=on<.6?'.':'-';if(off>.6){if(!(cur in tbl))throw new Error('morse: unknown letter '+cur);word+=tbl[cur];cur=''}}
+  if(cur){if(!(cur in tbl))throw new Error('morse: unknown letter '+cur);word+=tbl[cur]}
+  const rows=[...page('morse').querySelectorAll('[data-freq] tr')].map(r=>[...r.children].map(c=>clean(c.textContent)));
+  const map={};for(const r of rows)for(let i=0;i+1<r.length;i+=2)if(/^\d/.test(r[i+1]))map[r[i].toLowerCase()]=r[i+1];
+  if(!(word in map))throw new Error('morse: word '+word+' not in the table');return{word,mhz:map[word]};
+}
+function mazeRead(){
+  return[...page('maze').querySelectorAll('svg')].map(svg=>{
+    const rc=svg.querySelector('rect');const o=+rc.getAttribute('x'),s=+rc.getAttribute('width')/6;
+    const walls=new Set();
+    for(const l of svg.querySelectorAll('line')){const[x1,y1,x2,y2]=['x1','y1','x2','y2'].map(a=>(+l.getAttribute(a)-o)/s);
+      if(Math.abs(x1-x2)<.01){const x=Math.round(x1);for(let y=Math.round(Math.min(y1,y2));y<Math.round(Math.max(y1,y2));y++)walls.add('v'+x+','+y)}
+      else{const y=Math.round(y1);for(let x=Math.round(Math.min(x1,x2));x<Math.round(Math.max(x1,x2));x++)walls.add('h'+x+','+y)}}
+    const marks=[...svg.querySelectorAll('circle')].filter(c=>+c.getAttribute('r')>=4).map(c=>[Math.floor((+c.getAttribute('cx')-o)/s),Math.floor((+c.getAttribute('cy')-o)/s)]);
+    return{walls,marks};
+  });
+}
+function mazeRoute(circles,you,goal){
+  const mazes=mazeRead();const hit=mazes.filter(m=>circles.every(c=>m.marks.some(k=>k[0]===c[0]&&k[1]===c[1])));
+  if(hit.length!==1)throw new Error('maze: '+hit.length+' mazes match');const mz=hit[0];
+  const open=(x,y,dx,dy)=>{const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>5||ny>5)return false;
+    if(dx===1)return!mz.walls.has('v'+(x+1)+','+y);if(dx===-1)return!mz.walls.has('v'+x+','+y);if(dy===1)return!mz.walls.has('h'+x+','+(y+1));return!mz.walls.has('h'+x+','+y)};
+  const q=[[you[0],you[1],[]]],seen=new Set([you.join()]);
+  while(q.length){const[x,y,p]=q.shift();if(x===goal[0]&&y===goal[1])return p;
+    for(const[dx,dy,n]of[[1,0,'right'],[-1,0,'left'],[0,1,'down'],[0,-1,'up']])if(open(x,y,dx,dy)&&!seen.has((x+dx)+','+(y+dy))){seen.add((x+dx)+','+(y+dy));q.push([x+dx,y+dy,p.concat(n)])}}
+  throw new Error('maze: no route in the manual drawing');
+}
+function passwordWord(cols){
+  const words=[...page('password').querySelectorAll('.words span')].map(s=>clean(s.textContent).toLowerCase());
+  const hit=words.filter(w=>[...w].every((ch,i)=>cols[i]&&cols[i].includes(ch)));
+  if(hit.length!==1)throw new Error('password: '+hit.length+' words fit');return hit[0];
+}
+const DT=1/30;
+function adv(s){for(let t=0;t<s-1e-9;t+=DT)BS.adv(DT)}
+function ptr(type,p){BS.cv.dispatchEvent(new PointerEvent(type,{clientX:p.x,clientY:p.y,pointerId:7,bubbles:true,isPrimary:true,pointerType:'mouse',button:0}))}
+function click(p){ptr('pointerdown',p);adv(.12);ptr('pointerup',p);adv(.08)}
+const res=()=>BS.timer().res;
+function doModule(k,R){
+  const v=BS.seen(k),E=BS.edge();const t0=BS.TIME;
+  if(v.type==='wires'){const i=wiresAnswer(v.wires,E);click(BS.ctlXY(k,'wire',i))}
+  else if(v.type==='button'){const a=buttonAnswer(v,E);const p=BS.ctlXY(k,'button');
+    if(a==='tap'){click(p)}else{ptr('pointerdown',p);let n=0;while(!BS.seen(k).strip&&n++<90)adv(DT);const st=BS.seen(k).strip;if(!st)throw new Error('button strip never lit');
+      const d=stripDigit(st);n=0;while(!BS.timer().text.includes(d)&&n++<30*80&&!res())adv(DT);ptr('pointerup',p);adv(.1)}}
+  else if(v.type==='keypad'){for(const i of keypadOrder(v.keys)){if(res())break;click(BS.ctlXY(k,'key',i))}}
+  else if(v.type==='simon'){let guard=0;
+    while(!BS.seen(k).solved&&!res()&&guard++<12){
+      // watch for a dark spell, then write down every flash until the next dark spell
+      let dark=0,n=0;while(dark<1.0&&n++<30*20){adv(DT);dark=BS.seen(k).lit?0:dark+DT}
+      const seq=[];let prev=null;dark=0;n=0;
+      while(n++<30*30){adv(DT);const l=BS.seen(k).lit;if(l&&l!==prev)seq.push(l);dark=l?0:dark+DT;prev=l;if(seq.length&&dark>=1.0)break}
+      if(!seq.length)throw new Error('simon never flashed');
+      for(const c of seq){if(res())break;const want=simonPress(c,E,BS.timer().strikes);click(BS.ctlXY(k,'simon',want));adv(.15)}
+      adv(.5)}
+    if(!BS.seen(k).solved&&!res())throw new Error('simon not solved after '+guard+' stages')}
+  else if(v.type==='morse'){
+    let dark=0,n=0;while(dark<2.0&&n++<30*20){adv(DT);dark=BS.seen(k).lamp?0:dark+DT}
+    while(!BS.seen(k).lamp&&n++<30*40)adv(DT);
+    const marks=[];let on=0,off=0;n=0;
+    while(n++<30*40){adv(DT);const l=BS.seen(k).lamp;if(l){if(off>0){marks[marks.length-1][1]=off;off=0}on+=DT}else{if(on>0){marks.push([on,0]);on=0}off+=DT;if(off>=2.0)break}}
+    if(marks.length)marks[marks.length-1][1]=off;
+    const{mhz}=morseDecode(marks);const want=parseFloat(mhz);let g=0;
+    while(parseFloat(BS.seen(k).display)!==want&&g++<40){click(BS.ctlXY(k,parseFloat(BS.seen(k).display)<want?'mnext':'mprev'))}
+    click(BS.ctlXY(k,'tx'))}
+  else if(v.type==='maze'){for(const d of mazeRoute(v.circles,v.you,v.goal)){if(res())break;click(BS.ctlXY(k,'mz',d))}}
+  else if(v.type==='password'){
+    const cols=[];for(let i=0;i<5;i++){const seenL=[];for(let j=0;j<6;j++){seenL.push(BS.seen(k).letters[i].toLowerCase());click(BS.ctlXY(k,'pwdn',i))}cols.push(seenL)}
+    const w=passwordWord(cols);
+    for(let i=0;i<5;i++){let g=0;while(BS.seen(k).letters[i].toLowerCase()!==w[i]&&g++<8)click(BS.ctlXY(k,'pwdn',i))}
+    click(BS.ctlXY(k,'submit'))}
+  R.secs[v.type]=(R.secs[v.type]||0)+(BS.TIME-t0);R.n[v.type]=(R.n[v.type]||0)+1;
+}
+function playBomb(diff,R){
+  BS.startSolo(diff);BS.frame();
+  const B=BS.B,n=B.mods.length;
+  for(let k=0;k<n;k++){if(res())break;const s0=BS.timer().strikes;
+    try{doModule(k,R)}catch(e){R.fails.push(diff+' seed '+B.seed+' module '+B.mods[k].type+': '+e.message);return}
+    if(!BS.seen(k).solved&&!res())R.fails.push(diff+' seed '+B.seed+' '+B.mods[k].type+' not solved (seen '+JSON.stringify(BS.seen(k))+')');
+    if(BS.timer().strikes>s0)R.fails.push(diff+' seed '+B.seed+' '+B.mods[k].type+' got a strike');
+  }
+  adv(.2);R.bombs++;if(res()==='win')R.wins++;else R.fails.push(diff+' seed '+B.seed+' ended '+res()+' timer '+BS.timer().text);
+  R.used.push(B.time-B.left);
+}
+return{run(o){const R={bombs:0,wins:0,fails:[],secs:{},n:{},used:[]};const rnd=Math.random;
+  for(const d of o.diffs)for(let i=0;i<o.seeds;i++){playBomb(d,R);if(R.fails.length>12)break}
+  const avg={};for(const k in R.secs)avg[k]=+(R.secs[k]/R.n[k]).toFixed(1);
+  return{bombs:R.bombs,wins:R.wins,fails:R.fails,avgSecsPerModule:avg,maxBombSecs:Math.max(...R.used).toFixed(0)}},
+  wiresAnswer,buttonAnswer,keypadOrder,simonPress,morseDecode,mazeRoute,passwordWord};
+})();
+
+
   DEMO=true;SOUND=false;const out=[];let pass=0,fail=0;
   const ok=(c,n)=>{if(c)pass++;else{fail++;out.push('FAIL '+n)}};
   try{
@@ -1294,6 +1455,30 @@ if(HASH==='#smoke')addEventListener('DOMContentLoaded',()=>{
     onNet({t:'bs',round:HS.round,left:10,mult:1,strikes:3,max:3,solved:1,total:3,res:'boom'});ok(HS.ph==='over'&&HS.res==='boom','defuser\'s boom ends it for everyone');
     hostDrop('g1');ok(HS.def===MY,'defuser leaving hands the bomb back to the host');
     NET.mode='off';HS=null;quiet=false;
+
+    // 6. two bots play it for real: the defuser only sees what's drawn and taps the drawn controls, the reader only has the manual's text
+    {quiet=true;NET.mode='off';HS=null;const r=PAIR.run({diffs:['easy','normal','hard'],seeds:4});
+     ok(r.wins===r.bombs&&r.bombs===12&&!r.fails.length,'bot pair defuses 12 bombs from the manual alone, no strikes ('+r.wins+'/'+r.bombs+(r.fails.length?' '+r.fails[0]:'')+')')}
+    // 7. timing + feel fixes
+    B=makeBomb(4,'easy');mode='solo';ROLE='def';B.strikes=0;{const t0=B.left;step(.05,5);ok(Math.abs(t0-B.left-5)<.01,'bomb clock runs on the wall clock (background tab keeps counting)')}
+    B=makeBomb(2,'hard');{const si=B.mods.find(m=>m.type==='simon');si.t0=TIME-5;pressSimon(si,simonWant(si,B));ok(simonFlash(si)===null&&TIME<si.t0,'Signals stops replaying while you press')}
+    for(const [w,h] of [[1280,720],[390,844],[844,390]])for(const d of['easy','normal','hard']){W=w;H=h-54;B=makeBomb(7,d);geom();ok(LAY.cols*LAY.rows-(B.mods.length+1)<LAY.cols,'no empty row of slots '+d+' at '+w+'x'+h);ok(U*MOD>=(w<900?100:150),'modules big enough '+d+' at '+w+'x'+h+' ('+Math.round(U*MOD)+'px)');render()}
+    W=900;H=700;
+    ok(!GLYPHS.includes('ψ')&&new Set(GLYPHS).size===GLYPHS.length&&KEY_COLS.every(c=>c.every(g=>GLYPHS.includes(g))),'symbols: no lookalike Ψ/ψ pair, all unique');
+    {const names=['tick','snip','press','release','key','dial','tx','beep','click','step','submit','strike','solve','win','boom',...SIMON.map(c=>'simon:'+c)];ok(names.every(n=>SFXMAP[n]&&SFXMAP[n].length),'every sound has a recording in the sprite')}
+    ok($('toast').parentElement.id==='app','toasts sit outside the bomb stage, so readers see them');
+    // 8. lobby + drops
+    quiet=true;NET.mode='host';onNet({t:'created'});hostIn({t:'hi',cid:'g1',name:'Bo',hue:4});hostIn({t:'hi',cid:'g2',name:'Cy',hue:9});
+    hostIn({t:'claim',cid:'g2'});ok(HS.def==='g2','a reader can take the bomb in the lobby');
+    HS.seen.g1=Date.now()-6000;HS.seen.g2=Date.now();onNet({t:'left'});ok(HS.rollAt>0,'a closed connection makes the host take a roll call');HS.seen.g2=Date.now();HS.rollAt=Date.now()-3500;hostTick();ok(!HP('g1')&&HP('g2'),'whoever doesn\'t answer the roll call is dropped');
+    HS.players=HS.players.filter(p=>p.cid===MY);ok(hostNext()===false,'next bomb with nobody else goes nowhere');
+    renderLobby();const lob=$('mpCard').innerHTML;ok(/On the bomb/.test(lob)&&/On the manual/.test(lob),'roster lobby renders');
+    NET.mode='guest';NET.st={pl:[],def:'',ph:'lobby'};onNet({t:'end'});ok(NET.mode==='off'&&mode==='mphome'&&/closed/.test($('mpErr').textContent),'host closing the room sends guests home at once');
+    NET.mode='guest';onNet({t:'error',msg:'That code is already in use — try again.'});ok(!/—/.test($('mpErr').textContent)&&/in use/.test($('mpErr').textContent),'relay errors shown without em dashes');
+    NET.mode='off';HS=null;
+    for(const res of['win','boom','left']){const h=reportHTML({res,def:'Bo',left:61,solved:2,total:5,strikes:1,max:3,diff:'normal',round:3,buttons:''});ok(/class="stamp/.test(h)&&!/—/.test(h),'incident report: '+res)}
+    {startSolo('hard');const all=$('manual').innerHTML+$('titleOv').innerHTML+QUICK.join('');mpHome('');const a2=$('mpCard').innerHTML;goTitle();
+     ok(!/—/.test(all+a2),'no em dashes in the manual, menus or quick chat');ok(!/\bAI\b/.test(all+a2),'says CPU, never AI')}
     ok(wsURL('ABCD','host').indexOf('glitchbox-api')!==-1,'relay url');
     ok(!!document.querySelector('script[src="glitchbox-menu.js"]'),'quit button script present');
   }catch(e){fail++;out.push('EXCEPTION '+e.message+'\n'+e.stack)}
