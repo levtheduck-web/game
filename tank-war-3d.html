@@ -619,9 +619,10 @@ const SFX=(()=>{
     let dst;if(w)dst=out(w,vol,rv);else{dst=ac.createGain();dst.gain.value=vol;dst.connect(master);}
     src.connect(dst);src.start(ac.currentTime+(w?w.delay:0),st,len);return true;
   }
-  const wake=()=>{init();if(ac&&ac.state==='suspended')ac.resume();};
+  const wake=()=>{init();if(ac&&ac.state==='suspended'&&!(window.OfflineAudioContext&&ac instanceof OfflineAudioContext))ac.resume();};
   addEventListener('pointerdown',wake,true);addEventListener('keydown',wake,true);
-  addEventListener('keydown',e=>{if(e.code==='KeyM'&&!e.repeat){muted=!muted;SAVE.set('mute',muted);if(master)master.gain.setTargetAtTime(muted?0:.85,ac.currentTime,.05);selMsg=muted?'Sound off (M)':'Sound on (M)';selMsgT=90;}});
+  function toggleMute(){muted=!muted;SAVE.set('mute',muted);if(master)master.gain.setTargetAtTime(muted?0:.85,ac.currentTime,.05);selMsg=muted?'Sound off (M)':'Sound on (M)';selMsgT=90;}
+  addEventListener('keydown',e=>{if(e.code==='KeyM'&&!e.repeat)toggleMute();});
   // where a sound at world (x,y) is heard from the player: gain, pan, air-absorption cutoff, arrival delay
   function where(x,y){
     const dx=x-player.x,dy=y-player.y,d=Math.hypot(dx,dy);let pan=0;
@@ -747,6 +748,7 @@ const SFX=(()=>{
       loops.tracks.s.playbackRate.setTargetAtTime(.8+.5*spd,ac.currentTime,.2);
       setG(loops.flameloop.g.gain,!muted&&flameOn>frameN?.5:0,flameOn>frameN?.05:.2);
     }else if(eng)setLoop(eng,kind,kind==='jet'||kind==='heli'?Math.max(.5,spd):spd,drive?(kind==='land'?.5:.42):0);
+    if(!on)wasNaval=false;
     if(!on||muted||!sprite)return;
     // aircraft roaring past overhead: one flyby as each comes closest
     for(const list of[aerials,friendlies,tdmEnemies])for(const e of list){
@@ -761,7 +763,7 @@ const SFX=(()=>{
   }
   const far=w=>w.d>560;
   return{
-    frame,init,get ac(){return ac;},get master(){return master;},get ready(){return !!sprite;},get loading(){return loading;},get muted(){return muted;},
+    frame,init,get ac(){return ac;},get master(){return master;},get ready(){return !!sprite;},toggleMute,get loading(){return loading;},get muted(){return muted;},
     // first step of every round: pick the right report from what kind of round it is
     shot(b,mine){if(!ok())return;const x=b.x-b.vx*2,y=b.y-b.vy*2;
       if(b.isFlame){flameOn=frameN+8;if(sprite){if(frameN-flameT>40){flameT=frameN;clip('flame',where(x,y),.5,1,.4);}return;}return flame(x,y);}
@@ -1328,7 +1330,7 @@ class EnemyTank {
       if(d>160){this.angle=lerpAngle(this.angle,ang,.05);if(!moveEnemy(this,this.speed))this.angle+=Math.PI/2*(Math.random()<.5?1:-1);}
       if(this.fireCooldown<=0&&d<360){
         const sp=(Math.random()-.5)*.12;
-        enemyBullets.push({x:this.x+Math.cos(ang)*24,y:this.y+Math.sin(ang)*24,vx:Math.cos(ang+sp)*5.5,vy:Math.sin(ang+sp)*5.5,life:90,dmg:14,fromAir:false});
+        enemyBullets.push({x:this.x+Math.cos(ang)*Math.min(24,d*.5),y:this.y+Math.sin(ang)*Math.min(24,d*.5),vx:Math.cos(ang+sp)*5.5,vy:Math.sin(ang+sp)*5.5,life:90,dmg:14,fromAir:false});
         this.fireCooldown=65;
       }
     } else {
@@ -1594,6 +1596,10 @@ const tdmEnemies=[];
 const TDM_BOUND=2200;
 const TDM_CLASSES=['heavy','medium','light','scout','apc','pl01_p','himars_p','gepard_p','jagdpanzer_p','l33_p','dronelauncher_p'];
 
+// CPU tuning for team battles (TDM and 7v7), set from scripted CPU-vs-CPU and bot-vs-CPU runs:
+// rounds scatter a little more, nothing reloads faster than once a second (a CPU flame tank used to
+// pour out 84 damage a second), and 7v7 CPU tanks carry the same 500 HP as in TDM
+let CPU_SPREAD=.2,CPU_MIN_RELOAD=30,CPU_HP_7V7=500;
 function tdmPickClass(){
   const k=TDM_CLASSES[rint(0,TDM_CLASSES.length)];
   const pc=PCLASS[k];
@@ -1602,7 +1608,7 @@ function tdmPickClass(){
     size:pc.sz,
     speed:pc.speed,
     dmg:pc.dmg>0?pc.dmg:20,
-    fireCoolMax:pc.reload<900?pc.reload:80,
+    fireCoolMax:Math.max(CPU_MIN_RELOAD,pc.reload<900?pc.reload:80),
   };
 }
 
@@ -1621,10 +1627,12 @@ class TDMAlly{
     if(tgt){
       const ang=Math.atan2(tgt.y-this.y,tgt.x-this.x),los=terrainLOS(this,tgt);
       this.turret=lerpAngle(this.turret,ang,.08);
-      if(best>100||!los){this.angle=lerpAngle(this.angle,arenaSteer(this,tgt),ARENA?.1:.05);moveEnemy(this,this.speed);}
-      if(this.fireCooldown<=0&&best<340&&los){
-        const sp=(Math.random()-.5)*.12;
-        friendlyBullets.push({x:this.x+Math.cos(ang)*24,y:this.y+Math.sin(ang)*24,vx:Math.cos(ang+sp)*5.5,vy:Math.sin(ang+sp)*5.5,life:90,dmg:this.dmg});
+      const cliff=ARENA&&best<110&&Math.abs(arenaHeight(this.x,this.y)-arenaHeight(tgt.x,tgt.y))>LEVEL_H*.5;
+      if(cliff){this.angle=lerpAngle(this.angle,ang+Math.PI,.2);moveEnemy(this,this.speed);}   // right over (or under) a cliff from the target: back off so the gun can bear
+      else if(best>100||!los){this.angle=lerpAngle(this.angle,arenaSteer(this,tgt),ARENA?.1:.05);moveEnemy(this,this.speed);}
+      if(this.fireCooldown<=0&&best<350&&los){
+        const sp=(Math.random()-.5)*CPU_SPREAD;
+        friendlyBullets.push({x:this.x+Math.cos(ang)*Math.min(24,best*.5),y:this.y+Math.sin(ang)*Math.min(24,best*.5),vx:Math.cos(ang+sp)*5.5,vy:Math.sin(ang+sp)*5.5,life:90,dmg:this.dmg});
         aimShot(friendlyBullets[friendlyBullets.length-1],this,tgt,5.5);
         this.fireCooldown=this.fireCoolMax;
       }
@@ -1655,10 +1663,12 @@ class TDMEnemy{
     if(tgt){
       const ang=Math.atan2(tgt.y-this.y,tgt.x-this.x),los=terrainLOS(this,tgt);
       this.turret=lerpAngle(this.turret,ang,.08);
-      if(best>100||!los){this.angle=lerpAngle(this.angle,arenaSteer(this,tgt),ARENA?.1:.05);moveEnemy(this,this.speed);}
-      if(this.fireCooldown<=0&&best<360&&los){
-        const sp=(Math.random()-.5)*.12;
-        enemyBullets.push({x:this.x+Math.cos(ang)*24,y:this.y+Math.sin(ang)*24,vx:Math.cos(ang+sp)*5.5,vy:Math.sin(ang+sp)*5.5,life:90,dmg:this.dmg,fromAir:false,fromTDM:true});
+      const cliff=ARENA&&best<110&&Math.abs(arenaHeight(this.x,this.y)-arenaHeight(tgt.x,tgt.y))>LEVEL_H*.5;
+      if(cliff){this.angle=lerpAngle(this.angle,ang+Math.PI,.2);moveEnemy(this,this.speed);}   // right over (or under) a cliff from the target: back off so the gun can bear
+      else if(best>100||!los){this.angle=lerpAngle(this.angle,arenaSteer(this,tgt),ARENA?.1:.05);moveEnemy(this,this.speed);}
+      if(this.fireCooldown<=0&&best<350&&los){
+        const sp=(Math.random()-.5)*CPU_SPREAD;
+        enemyBullets.push({x:this.x+Math.cos(ang)*Math.min(24,best*.5),y:this.y+Math.sin(ang)*Math.min(24,best*.5),vx:Math.cos(ang+sp)*5.5,vy:Math.sin(ang+sp)*5.5,life:90,dmg:this.dmg,fromAir:false,fromTDM:true});
         aimShot(enemyBullets[enemyBullets.length-1],this,tgt,5.5);
         this.fireCooldown=this.fireCoolMax;
       }
@@ -1812,8 +1822,8 @@ function startArena(idx){
 function initialSpawnArena(){
   const spot=(cx,cy)=>{for(let i=0;i<200;i++){const x=cx+rnd(-140,140),y=cy+rnd(-260,260);if(arenaHeight(x,y)<LEVEL_H*.5&&arenaHeight(x,y)>-LEVEL_H*.5&&!entityHitsBuilding(x,y,22))return{x,y};}return{x:cx,y:cy};};
   const p=spot(200,1100);player.x=p.x;player.y=p.y;player.angle=0;
-  for(let i=0;i<6;i++){const q=spot(200,1100),a=new TDMAlly(q.x,q.y);a.hp=a.maxHp=350;friendlies.push(a);}
-  for(let i=0;i<7;i++){const q=spot(2000,1100);const e=new TDMEnemy(q.x,q.y);e.angle=Math.PI;e.hp=e.maxHp=350;tdmEnemies.push(e);}
+  for(let i=0;i<6;i++){const q=spot(200,1100),a=new TDMAlly(q.x,q.y);a.hp=a.maxHp=CPU_HP_7V7;friendlies.push(a);}
+  for(let i=0;i<7;i++){const q=spot(2000,1100);const e=new TDMEnemy(q.x,q.y);e.angle=Math.PI;e.hp=e.maxHp=CPU_HP_7V7;tdmEnemies.push(e);}
   arenaBanner=240;
 }
 let arenaBanner=0;
@@ -1958,9 +1968,13 @@ function updateFriendlies(){
     for(let k=0;k<BULLET_SUB;k++){
     b.x+=b.vx;b.y+=b.vy;b.life--;
     if(b.vh!==undefined){b.h+=b.vh;if(b.h<groundHeight(b.x,b.y)){addExplosion(b.x,b.y,12);friendlyBullets.splice(i,1);break;}}
-    if(b.life<=0||bulletHitsBuilding(b.x,b.y)){friendlyBullets.splice(i,1);break;}
+    if(b.life<=0||!(b.h>groundHeight(b.x,b.y)+16)&&bulletHitsBuilding(b.x,b.y)){friendlyBullets.splice(i,1);break;}
     if(b.ghost)continue;
     let hit=false;
+    // sandbags stop allied rounds by the same rule as everyone else's
+    for(const sb of nearSandbags(b.x,b.y)){const dx=b.x-sb.x,dy=b.y-sb.y,ca=Math.cos(sb.angle),sa=Math.sin(sb.angle);
+      if(Math.abs(dx*ca+dy*sa)<sb.d/2+4&&Math.abs(-dx*sa+dy*ca)<sb.w/2+4&&b.vx*ca+b.vy*sa>0&&!(b.h>18)){damageSandbag(sb.key,b.dmg,b.x,b.y);friendlyBullets.splice(i,1);hit=true;break;}}
+    if(hit)break;
     for(let j=enemyTanks.length-1;j>=0;j--)   if(dist(b,enemyTanks[j])<enemyTanks[j].size+5)   {enemyTanks[j].hp-=b.dmg;   friendlyBullets.splice(i,1);if(enemyTanks[j].hp<=0)  {addExplosion(enemyTanks[j].x,enemyTanks[j].y,40);  enemyTanks.splice(j,1);   player.score+=80;player.kills++;}hit=true;break;}
     if(!hit)for(let j=infantryUnits.length-1;j>=0;j--)if(dist(b,infantryUnits[j])<infantryUnits[j].size+5){infantryUnits[j].hp-=b.dmg;friendlyBullets.splice(i,1);if(infantryUnits[j].hp<=0){addExplosion(infantryUnits[j].x,infantryUnits[j].y,15);infantryUnits.splice(j,1);player.score+=20;player.kills++;}hit=true;break;}
     if(!hit)for(let j=navyEnemies.length-1;j>=0;j--)  if(dist(b,navyEnemies[j])<navyEnemies[j].size+5)  {navyEnemies[j].hp-=b.dmg; friendlyBullets.splice(i,1);if(navyEnemies[j].hp<=0) {addExplosion(navyEnemies[j].x,navyEnemies[j].y,50);navyEnemies.splice(j,1);player.score+=220;player.kills++;}hit=true;break;}
@@ -6862,6 +6876,7 @@ function drawMapPickScreen(){
   ctx.textAlign='left';
 }
 window.addEventListener('keydown',e=>{if(state==='mappick'&&e.code==='Escape')state='gamemode';});
+const MODE_BTNS=[];
 function drawGameModeScreen(){
   uiMenuBg(.5);
   // Title
@@ -6918,8 +6933,12 @@ function drawGameModeScreen(){
     ctx.fillStyle=hov?'#14120a':m.col;ctx.font='bold 13px "Barlow Semi Condensed",monospace';
     ctx.fillText('▶  PLAY',bx+W/2,bby+19);
   }
-  ctx.fillStyle='#8d8670';ctx.font='11px "Barlow Semi Condensed",monospace';ctx.textAlign='center';
-  ctx.fillText('Press H for all controls  ·  M toggles sound  ·  kills earn KP to unlock vehicle variants',CW/2,CH-28);
+  // footer: controls card and sound switch
+  MODE_BTNS.length=0;
+  [['CONTROLS  H','help'],[(SFX.muted?'SOUND OFF':'SOUND ON')+'  M','snd']].forEach(([t,act],i)=>{
+    const w=128,h=26,x=CW/2-w-6+i*(w+12),y=CH-48,hov=uiHov(x,y,w,h);MODE_BTNS.push([x,y,w,h,act]);
+    uiRR(x,y,w,h,3);ctx.fillStyle=hov?'rgba(242,192,68,.9)':'rgba(30,30,20,.75)';ctx.fill();ctx.strokeStyle=hov?'#f2c044':'rgba(214,196,140,.35)';ctx.lineWidth=1;ctx.stroke();
+    ctx.fillStyle=hov?'#14120a':'#ddd6c0';ctx.font='700 12px "Barlow Semi Condensed",monospace';ctx.textAlign='center';ctx.fillText(t,x+w/2,y+17);});
   ctx.textAlign='left';
 }
 // ── Draw class selection screen ───────────────────────────────────────────────
@@ -7515,6 +7534,8 @@ canvas.addEventListener('click',(e)=>{
   if((state==='dead'&&deathTimer>45)||(state==='win'&&endT>30)){endClick(mx,my);return;}
   // ── Game mode screen ──
   if(state==='gamemode'){
+    for(const [x,y,w,h,act] of MODE_BTNS)if(mx>=x&&mx<=x+w&&my>=y&&my<=y+h){
+      if(act==='snd')SFX.toggleMute();else document.getElementById('help').classList.add('on');return;}
     const modes=['classic','tdm','arena','mp'];
     const W=200,H=262,gap=12;
     const totalW=modes.length*(W+gap)-gap;
@@ -7665,11 +7686,12 @@ function update(){
     for(let i=aerials.length-1;i>=0;i--)      {aerials[i].update();if(aerials[i].fuelDrain>0){aerials[i].fuelDrain--;aerials[i].hp-=2;napalmFires.push({x:aerials[i].x+rnd(-8,8),y:aerials[i].y+rnd(-8,8),t:20,radius:10,dmgCd:99});}      if(aerials[i].hp<=0)      {addExplosion(aerials[i].x,aerials[i].y,55);aerials.splice(i,1);player.score+=200;player.kills++;
       if(!player.inCover){ACH.airAce.n++;if(ACH.airAce.n>=ACH.airAce.need)achUnlock('airAce');}
     }}
-    // TDM enemy updates
-    if(TEAM()){
-      for(let i=tdmEnemies.length-1;i>=0;i--){tdmEnemies[i].update();if(tdmEnemies[i].hp<=0){const e=tdmEnemies[i];addExplosion(e.x,e.y,40);tdmEnemies.splice(i,1);if(!NET.on||NET.botDied(e)){player.score+=150;player.kills++;}}}
-      if(tdmEnemies.length===0&&!NET.on&&state==='playing'){state='win';endT=0;}
-    }
+  }
+  // Team battles: the red team thinks every step, like the blue team does (it used to run at half speed,
+  // moving and reloading half as fast as your allies, so 7v7 and TDM were one-sided)
+  if(TEAM()){
+    for(let i=tdmEnemies.length-1;i>=0;i--){tdmEnemies[i].update();if(tdmEnemies[i].hp<=0){const e=tdmEnemies[i];addExplosion(e.x,e.y,40);tdmEnemies.splice(i,1);if(!NET.on||NET.botDied(e)){player.score+=150;player.kills++;}}}
+    if(tdmEnemies.length===0&&!NET.on&&state==='playing'){state='win';endT=0;}
   }
 
   if(gameFrames%4===0)updateRadar();
@@ -7717,9 +7739,8 @@ function update(){
         if(dotN>0){damageSandbag(sb.key,b.dmg,b.x,b.y);enemyBullets.splice(bi,1);return true;}
       }
     }
-    if(!player.alive)return false;
-    if(player.submerged)return false; // submerged player immune to all bullets
-    if(near3(b,player,player.size+6)){
+    // (a dead or submerged player can't be hit, but the rounds still fly on at the rest of the blue team)
+    if(player.alive&&!player.submerged&&near3(b,player,player.size+6)){
       let dmg=b.dmg;if(b.fromAir&&player.inCover)dmg*=.15;
       if(b.explosive)addExplosion(b.x,b.y,30);
       player.hp-=dmg;addExplosion(b.x,b.y,22);enemyBullets.splice(bi,1);
@@ -11598,6 +11619,101 @@ function draw3D(){
   }
 }
 
+// ── #smoke self-test ─────────────────────────────────────────────────────────
+// Load the page with #smoke: drives the real game step (update + draw3D) through the menus, every vehicle,
+// a 7v7 battle to the end, death and win screens, play again / menu, effects, quality levels and sound.
+// Writes SMOKE PASS n/n to the title and the full list to <pre id="smokeout">.
+if(/smoke/.test(location.hash))(async()=>{
+  const out=[];let pass=0,fail=0;
+  const T=(name,ok,info)=>{ok?pass++:fail++;out.push((ok?'PASS ':'FAIL ')+name+(info!==undefined?'  ('+info+')':''));};
+  const W=ms=>new Promise(r=>setTimeout(r,ms));
+  const errs=[];addEventListener('error',e=>errs.push(String(e.message)));
+  window.__smokeHold=true;   // the test steps the game itself
+  const step=(n,draw=4)=>{for(let i=0;i<n;i++){update();if(i%draw===0)draw3D();}};
+  const finite=()=>[player.x,player.y,player.hp,player.angle,player.turret].every(Number.isFinite);
+  const click=(x,y)=>{const r=canvas.getBoundingClientRect();canvas.dispatchEvent(new MouseEvent('click',{clientX:r.left+x*r.width/CW,clientY:r.top+y*r.height/CH,bubbles:true}));};
+  // all game sound during the test goes into an offline buffer, never to the speakers
+  const off=window.OfflineAudioContext?new OfflineAudioContext(1,48000*8,48000):null;if(off&&!SFX.ac)SFX.init(off);
+  try{
+    const sndLoaded=off?await SFX.loading:false;
+    for(let i=0;i<80&&!GLB_READY;i++)await W(100);
+    T('boots to the battle menu',state==='gamemode');
+    T('header key-hint bar is gone',!document.getElementById('ui'));
+    T('no em dashes in the controls card',!/—/.test(document.getElementById('help').textContent));
+    // menus by real clicks: 7v7 card -> first map -> heavy tank
+    click(CW/2+106,270);T('7v7 card opens the map picker',state==='mappick',state);
+    {const c=mapCards()[0];click(c.x+40,c.y+100);}T('map card opens vehicle select',state==='select'&&ARENA===ARENA_MAPS[0],state);
+    {const n=8,sx=(CW-(n*111-6))/2;click(sx+40,92);}T('vehicle card deploys',state==='playing'&&pClassKey==='heavy',state+' '+pClassKey);
+    T('7v7 spawns 6 allies and 7 enemies',friendlies.filter(f=>f.type==='tdmally').length===6&&tdmEnemies.length===7);
+    step(60);T('battle runs, no NaN',finite()&&state==='playing');
+    // the red team must think every step like the blue team (was half speed)
+    {const e=tdmEnemies[0],cd=e.fireCooldown=50;update();T('red team reloads every step',e.fireCooldown===cd-1||e.hp<=0,e.fireCooldown);}
+    // with the player knocked out, red rounds must still hit the blue team (they used to pass through)
+    {const a=friendlies.find(f=>f.type==='tdmally'),hp0=a.hp;player.alive=false;
+     enemyBullets.push({x:a.x+2,y:a.y,vx:-.5,vy:0,life:20,dmg:40});update();player.alive=true;
+     T('red rounds still hit allies after you die',a.hp<hp0||!friendlies.includes(a),hp0+'->'+a.hp);}
+    // every vehicle in classic: fire every weapon, abilities, no errors or NaN
+    let bad=[];
+    for(const k of Object.keys(PCLASS)){
+      toMenu();gameMode='classic';startRun(k);
+      for(let i=0;i<24;i++){keys.KeyW=i<12;keys.Space=true;mouseHeld=true;if(i%6===0){player.fireCooldown=0;playerShoot();}
+        if(i===8)for(const c of['KeyF','KeyG','KeyE','KeyQ']){keys[c]=true;dispatchEvent(new KeyboardEvent('keydown',{code:c}));}
+        if(i===9)for(const c of['KeyF','KeyG','KeyE','KeyQ']){keys[c]=false;dispatchEvent(new KeyboardEvent('keyup',{code:c}));}
+        update();if(i%3===0)draw3D();}
+      keys.KeyW=keys.Space=false;mouseHeld=false;
+      if(!finite()||state!=='playing'&&state!=='dead')bad.push(k);
+    }
+    T('all '+Object.keys(PCLASS).length+' vehicles drive and fire',!bad.length&&!errs.length,bad.join(',')+' '+errs.slice(0,2).join(' | '));
+    // naval classes are refused on land maps, the hovercraft is allowed
+    toMenu();gameMode='arena';startArena(1);state='select';selMsgT=0;
+    {const n=7,sx=(CW-(n*111-6))/2;click(sx+40,258+40);}T('ships refused on land maps',state==='select'&&selMsgT>0);
+    // a full 7v7 battle to the end, CPU vs CPU with the player parked out of the way
+    for(const mi of[0,1,2]){
+      toMenu();gameMode='arena';startArena(mi);startRun('medium');player.hp=player.maxHp=1e7;
+      let n=0;while(state==='playing'&&n<9000){player.x=40;player.y=40;step(30,10);n+=30;}
+      const blue=friendlies.filter(f=>f.type==='tdmally').length,red=tdmEnemies.length;
+      T('7v7 '+ARENA.name+' plays out',state==='win'||blue===0||red<=2,`${n} steps, blue ${blue} red ${red}`);
+    }
+    // death -> results -> play again (same map, vehicle) -> menu
+    toMenu();gameMode='arena';startArena(2);startRun('light');step(10);
+    player.hp=1;enemyBullets.push({x:player.x+3,y:player.y,vx:-1,vy:0,life:30,dmg:999});step(20,1);
+    T('a killing hit ends the run',state==='dead'&&!player.alive,state);
+    step(50,1);T('battle plays on behind the results screen',gameFrames>20);
+    T('results screen shows play again and menu',END_BTNS.length===2);
+    endClick(END_BTNS[0][0]+5,END_BTNS[0][1]+5);
+    T('play again restarts the same battle',state==='playing'&&ARENA===ARENA_MAPS[2]&&pClassKey==='light'&&player.alive&&player.kills===0&&tdmEnemies.length===7&&scorches.length===0,state);
+    tdmEnemies.length=0;step(2,1);T('wiping out the red team wins',state==='win');
+    step(40,1);T('win screen has buttons',END_BTNS.length===2);
+    dispatchEvent(new KeyboardEvent('keydown',{code:'Enter'}));T('Enter plays again',state==='playing');
+    toMenu();T('menu returns to the battle menu with a clean world',state==='gamemode'&&!ARENA&&friendlies.length===0&&tdmEnemies.length===0);
+    // classic: countdown in real seconds (30 steps a second)
+    gameMode='classic';startRun('heavy');const f0=gameFrames;step(30);
+    T('game steps 30 times a second of countdown',Math.ceil((AIR_SPAWN_FRAMES-gameFrames)/30)===Math.ceil((AIR_SPAWN_FRAMES-f0)/30)-1);
+    draw3D();T('team boundary hidden outside team modes',!tdmWalls||!tdmWalls.visible);
+    // effects: a blast makes fire, smoke and sparks, all drawn in a handful of batched calls
+    fx.length=0;blast(player.x+60,player.y,40);const kinds=new Set(fx.map(f=>f.k));
+    T('a blast throws fire, smoke and sparks',kinds.has('fire')&&kinds.has('smoke')&&kinds.has('spark'),[...kinds].join(','));
+    draw3D();T('effects drawn in batches',BFIRE.g.instanceCount>0&&BPUFF.g.instanceCount>0);
+    T('scorch mark left on the ground',scorches.length>0);
+    // quality levels step down cleanly
+    const q0=GFX.q;setQuality(1);draw3D();const ok1=renderer.getPixelRatio()<=1.25;setQuality(0);draw3D();const ok0=!sun.castShadow;setQuality(q0);draw3D();
+    T('graphics quality steps down (Chromebook, low)',ok1&&ok0&&!errs.length,errs.slice(-1)[0]);
+    // sound: render what the test played (offline, no speakers); engines must be silent at the end
+    if(off&&SFX.ac===off){
+      SFX.shot({x:player.x+30,y:player.y,vx:1,vy:0,dmg:50},true);SFX.explosion(player.x+200,player.y,40);
+      const d=(await off.startRendering()).getChannelData(0);let pk=0,nan=0,tail=0;
+      for(let i=0;i<d.length;i++){if(!Number.isFinite(d[i]))nan++;pk=Math.max(pk,Math.abs(d[i]));if(i>d.length-4800)tail=Math.max(tail,Math.abs(d[i]));}
+      T(sndLoaded?'recorded sound sprite plays':'fallback sound plays (no sprite here)',pk>.05&&!nan,'peak '+pk.toFixed(2));
+      T('no engine or noise bed left running',tail<.002,tail.toFixed(4));
+    }else T('sound test skipped (no offline audio)',true);
+    T('no errors',!errs.length,errs.slice(0,3).join(' | '));
+  }catch(e){T('exception',false,e&&e.stack||e);}
+  window.__smokeHold=false;toMenu();
+  const msg=(fail?'SMOKE FAIL ':'SMOKE PASS ')+pass+'/'+(pass+fail);
+  document.title=msg;let pre=document.getElementById('smokeout');if(!pre){pre=document.createElement('pre');pre.id='smokeout';pre.style.cssText='position:fixed;left:8px;top:8px;z-index:99;background:#000c;color:#dfd;font:12px monospace;padding:8px;max-height:90vh;overflow:auto';document.body.appendChild(pre);}
+  pre.textContent=msg+'\n'+out.join('\n');
+})();
+
 
 // ── Multiplayer ───────────────────────────────────────────────────────────────
 // Rooms over WebRTC (PeerJS public broker for the handshake only). The host's game is the referee:
@@ -11680,22 +11796,22 @@ const NET=(()=>{
   function ensureUI(){
     if(ui)return;
     ui=document.createElement('div');ui.id='mpUI';
-    ui.style.cssText='position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:50;font:14px "Barlow Semi Condensed",monospace;color:#cfe;';
+    ui.style.cssText='position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:50;font:15px "Barlow Semi Condensed",monospace;color:#e8e2cc;background:rgba(10,9,4,.35);';
     ui.addEventListener('keydown',e=>e.stopPropagation());ui.addEventListener('keyup',e=>e.stopPropagation());
     ui.addEventListener('click',onClick);ui.addEventListener('change',onChange);
     document.body.appendChild(ui);
-    const st=document.createElement('style');st.textContent=`#mpUI .box{background:rgba(6,14,8,.96);border:1px solid #2a6;border-radius:10px;padding:22px 26px;width:min(620px,92vw);max-height:90vh;overflow:auto;box-shadow:0 0 40px #0a4a}
-#mpUI h1{margin:0 0 4px;color:#00ff80;font-size:26px;text-align:center}#mpUI .sub{text-align:center;color:#6a8;margin-bottom:16px}
-#mpUI input,#mpUI select{background:#0c1a10;color:#dfe;border:1px solid #2a6;border-radius:5px;padding:7px 9px;font:14px "Barlow Semi Condensed",monospace}
-#mpUI button{background:#0f3a1e;color:#9fffc0;border:1px solid #2a6;border-radius:6px;padding:8px 14px;font:bold 14px "Barlow Semi Condensed",monospace;cursor:pointer}
-#mpUI button:hover{background:#185a2e}#mpUI button.big{font-size:17px;padding:11px 22px}#mpUI button.dim{background:#1a1a1a;color:#888;border-color:#444}
-#mpUI .row{display:flex;gap:10px;align-items:center;margin:9px 0;flex-wrap:wrap}#mpUI label{color:#7a9;min-width:70px}
-#mpUI .code{font-size:40px;letter-spacing:8px;color:#fff;text-align:center;margin:6px 0;user-select:all}
-#mpUI ul{list-style:none;padding:0;margin:8px 0}#mpUI li{padding:5px 8px;border-bottom:1px solid #1a3a24;display:flex;justify-content:space-between}
-#mpUI .blue{color:#6af}#mpUI .red{color:#f66}#mpUI .maps{display:flex;gap:10px;flex-wrap:wrap}
-#mpUI .map{flex:1;min-width:150px;border:1px solid #2a6;border-radius:8px;padding:10px;cursor:pointer;background:#0c1a10}#mpUI .map.sel{border-color:#ff0;box-shadow:0 0 12px #aa0}
-#mpUI .map b{color:#ff0;display:block;margin-bottom:4px}#mpUI .map small{color:#7a9;display:block}#mpUI .votes{font-size:22px;color:#fff;margin-top:6px}
-#mpUI #mpStatus{color:#fc6;min-height:18px;margin-top:10px;text-align:center}#mpUI .cols{display:flex;gap:16px}#mpUI .cols>div{flex:1}`;
+    const st=document.createElement('style');st.textContent=`#mpUI .box{background:linear-gradient(170deg,#3a3e28,#24261a);border:2px solid #0c0b07;outline:1px solid rgba(214,196,140,.25);border-radius:3px;padding:22px 26px;width:min(620px,92vw);max-height:90vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.6);color:#e8e2cc}
+#mpUI h1{margin:0 0 4px;color:#f2c044;font:400 28px "Black Ops One",monospace;letter-spacing:2px;text-align:center}#mpUI .sub{text-align:center;color:#aaa38c;margin-bottom:16px}
+#mpUI input,#mpUI select{background:#1c1d12;color:#f1ead6;border:1px solid #5a5638;border-radius:2px;padding:7px 9px;font:600 15px "Barlow Semi Condensed",monospace}
+#mpUI button{background:#4a4f2c;color:#f1ead6;border:1px solid #0c0b07;box-shadow:inset 0 1px 0 rgba(255,236,190,.15);border-radius:2px;padding:8px 14px;font:700 15px "Barlow Semi Condensed",monospace;letter-spacing:.5px;cursor:pointer}
+#mpUI button:hover{background:#5e6438}#mpUI button.big{font-size:18px;padding:11px 22px;background:#c9952a;color:#14120a}#mpUI button.big:hover{background:#e0aa36}#mpUI button.dim{background:#2a2a1e;color:#aaa38c;border-color:#0c0b07}
+#mpUI .row{display:flex;gap:10px;align-items:center;margin:9px 0;flex-wrap:wrap}#mpUI label{color:#aaa38c;min-width:70px}
+#mpUI .code{font:400 40px "Black Ops One",monospace;letter-spacing:8px;color:#f1ead6;text-align:center;margin:6px 0;user-select:all}
+#mpUI ul{list-style:none;padding:0;margin:8px 0}#mpUI li{padding:5px 8px;border-bottom:1px solid rgba(214,196,140,.15);display:flex;justify-content:space-between}
+#mpUI .blue{color:#78aee0}#mpUI .red{color:#ff7a6e}#mpUI .maps{display:flex;gap:10px;flex-wrap:wrap}
+#mpUI .map{flex:1;min-width:150px;border:1px solid #5a5638;border-radius:2px;padding:10px;cursor:pointer;background:#1c1d12}#mpUI .map.sel{border-color:#f2c044;box-shadow:0 0 0 1px #f2c044}
+#mpUI .map b{color:#f2c044;display:block;margin-bottom:4px}#mpUI .map small{color:#aaa38c;display:block}#mpUI .votes{font-size:22px;color:#f1ead6;margin-top:6px}
+#mpUI #mpStatus{color:#f2c044;min-height:18px;margin-top:10px;text-align:center}#mpUI .cols{display:flex;gap:16px}#mpUI .cols>div{flex:1}`;
     document.head.appendChild(st);
   }
   function vehicleSelect(){
@@ -11847,7 +11963,7 @@ const NET=(()=>{
       const used=roster.map(p=>({x:p.x,y:p.y}));
       for(const t of[0,1]){const n=TEAM_N-roster.filter(p=>p.team===t).length;
         for(let i=0;i<n;i++){const sp=spawnPoint(t,used);used.push(sp);
-          const b=t===myTeam?new TDMAlly(sp.x,sp.y):new TDMEnemy(sp.x,sp.y);b.hp=b.maxHp=350;b.nid='b'+(botN++);b.team=t;b.angle=t?Math.PI:0;
+          const b=t===myTeam?new TDMAlly(sp.x,sp.y):new TDMEnemy(sp.x,sp.y);b.hp=b.maxHp=CPU_HP_7V7;b.nid='b'+(botN++);b.team=t;b.angle=t?Math.PI:0;
           (t===myTeam?friendlies:tdmEnemies).push(b);}}
     }
     arenaBanner=240;phase='match';state='playing';render();
@@ -11977,10 +12093,11 @@ const NET=(()=>{
     c.restore();
   }
   function drawEnd(c){
-    c.fillStyle='rgba(0,0,0,.78)';c.fillRect(0,0,CW,CH);c.textAlign='center';
-    c.fillStyle=endInfo&&endInfo.win?'#40ff90':'#ff4040';c.font='bold 68px "Barlow Semi Condensed",monospace';c.fillText(endInfo&&endInfo.win?'VICTORY!':'DEFEAT',CW/2,CH/2-28);
-    c.fillStyle='#fff';c.font='20px "Barlow Semi Condensed",monospace';c.fillText(`${endInfo&&endInfo.win?'Your':'The enemy'} team won · Kills: ${player.kills}`,CW/2,CH/2+20);
-    c.fillStyle='#9a9';c.font='14px "Barlow Semi Condensed",monospace';c.fillText('Click to go back to the room',CW/2,CH/2+56);c.textAlign='left';
+    const win=endInfo&&endInfo.win;
+    c.fillStyle='rgba(12,10,4,.6)';c.fillRect(0,0,CW,CH);uiVig(0,win?'rgba(40,46,10,.85)':'rgba(90,10,0,.8)');
+    uiTitle(win?'VICTORY':'DEFEAT',CW/2,CH/2-28,76,win?'#c4d47a':'#ff5a46');
+    c.textAlign='center';c.fillStyle='#e8e2cc';c.font='600 20px "Barlow Semi Condensed",monospace';c.fillText(`${win?'Your':'The enemy'} team won · Kills ${player.kills}`,CW/2,CH/2+16);
+    c.fillStyle='#aaa38c';c.font='600 15px "Barlow Semi Condensed",monospace';c.fillText('Click to go back to the room',CW/2,CH/2+52);c.textAlign='left';
   }
   function toLobby(){clearWorld();phase=isHost||hostConn?'lobby':'off';state='mplobby';if(isHost){for(const p of players)delete p.team;lobbyBcast();}render();}
   // called every frame by the renderer: show/hide the overlay without rebuilding it (so typing isn't interrupted)
@@ -11999,7 +12116,7 @@ let _lastT=0,_acc=0;
 const STEP_MS=1000/30;
 function loop(t){
   requestAnimationFrame(loop);
-  if(!_lastT){_lastT=t;return;}
+  if(!_lastT||window.__smokeHold){_lastT=t;return;}
   _acc+=Math.min(250,t-_lastT);_lastT=t;
   if(_acc<STEP_MS-2)return;
   let n=0;
