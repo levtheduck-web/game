@@ -269,7 +269,7 @@ h1.big em{font-style:normal;color:var(--red)}
     <div class="bulb"><i></i><b></b><s></s></div>
     <h1 class="big">SEVEN <em>LIARS</em></h1>
     <div class="tag">one of them killed someone</div>
-    <p class="pitch">Seven people. Four hours. <strong>Three of them will lie to you</strong> — but only
+    <p class="pitch">Seven people. Four hours. <strong>Three of them will lie to you</strong>, but only
       one is lying about the murder. Find the story that nobody can back up, and the evidence
       that was <strong>put there for you to find</strong>.</p>
 
@@ -326,7 +326,7 @@ h1.big em{font-style:normal;color:var(--red)}
         <div class="legend">
           <span><i style="background:var(--panel2);border-color:var(--line)"></i>claimed</span>
           <span><i style="background:#08190f;border-color:#1f5236"></i>backed up by others</span>
-          <span><i style="background:#1a0d11;border-color:#5a2530"></i>denied — someone is lying</span>
+          <span><i style="background:#1a0d11;border-color:#5a2530"></i>denied, someone is lying</span>
           <span><i style="background:#08222b;border-color:var(--ice-dim)"></i>physical proof</span>
           <span><i style="border-style:dashed;background:transparent"></i>unknown</span>
         </div>
@@ -357,7 +357,7 @@ h1.big em{font-style:normal;color:var(--red)}
     <div class="modal-hd">
       <canvas id="m-face" width="120" height="120" style="width:46px;height:46px;border-radius:9px;background:#080c10;border:1px solid var(--line);display:none;flex:0 0 auto"></canvas>
       <div style="min-width:0;flex:1">
-        <h3 id="m-title">—</h3>
+        <h3 id="m-title"></h3>
         <div class="kicker" id="m-kick" style="margin-top:4px"></div>
       </div>
       <button class="x" id="m-x">&times;</button>
@@ -517,7 +517,7 @@ const MARKS = [
   {k:'smoke',  card:'a smoker',          scene:'Fresh ash on the floor. Whoever stood over the body was smoking.'},
   {k:'tall',   card:'unusually tall',    scene:'The angle is wrong for anyone under six foot.'},
   {k:'gloves', card:'wore gloves all night', scene:'Not one usable fingerprint. Whoever it was had gloves on.'},
-  {k:'limp',  card:'walks with a limp',  scene:'The drag marks are uneven — one leg took no weight.'}
+  {k:'limp',  card:'walks with a limp',  scene:'The drag marks are uneven. One leg took no weight.'}
 ];
 
 /* Innocent motives. Each reads as damning until you check it, which is the
@@ -549,14 +549,14 @@ const PLACE_UNDISTURBED = [
 ];
 const RECENT_TXT = ['Still warm.','The ink has not dried.','Condensation still standing on it.',
   'The ash on it has not settled.','It has been touched inside the hour.'];
-const STALE_TXT  = ['Stone cold — no telling when.','Dust has drifted over it.',
+const STALE_TXT  = ['Stone cold, no telling when.','Dust has drifted over it.',
   'Cold. Could have lain there for days.','Nothing about it says tonight.'];
 
 const DIFFS = [
   {k:'rookie',   name:'Rookie',    herrings:2, ap:24, hint:true,
    blurb:'Three people lie to you. Hours to spare, and your notebook flags anything that looks staged.'},
   {k:'detective',name:'Detective', herrings:2, ap:17, hint:false,
-   blurb:'Three people lie to you. Enough hours to check every story — if you do not waste any.'},
+   blurb:'Three people lie to you. Enough hours to check every story, if you do not waste any.'},
   {k:'closer',   name:'Closer',    herrings:3, ap:19, hint:false,
    blurb:'Four people lie to you, and there is barely time to break three of them.'}
 ];
@@ -761,16 +761,28 @@ function claimedCompanions(c, i, slot){
   const s = c.sus[i];
   return s.claim[slot] !== s.truth[slot] ? [] : trueCompanions(c, i, slot);
 }
+/* 'contested' only happens with partial knowledge: somebody else claims the
+   room and leaves this person out, but this person named companions you have
+   not asked yet. Calling that 'bad' painted honest people red (and offered to
+   press them) every time a liar happened to be questioned first. With every
+   statement in hand it never occurs, so the solver and validator are unchanged. */
 function slotStatus(c, known, i, slot){
   if (!known.has(i)) return 'empty';
   const room = c.sus[i].claim[slot];
-  const mine = claimedCompanions(c, i, slot).filter(j => known.has(j));
-  const supported = mine.some(j => c.sus[j].claim[slot] === room &&
+  const named = claimedCompanions(c, i, slot);
+  const supported = named.some(j => known.has(j) && c.sus[j].claim[slot] === room &&
                                    claimedCompanions(c, j, slot).indexOf(i) !== -1);
   if (supported) return 'ok';
   const denied = c.sus.some(o => o.i !== i && known.has(o.i) && o.claim[slot] === room &&
                                  claimedCompanions(c, o.i, slot).indexOf(i) === -1);
-  return denied ? 'bad' : 'claim';
+  if (!denied) return 'claim';
+  return named.some(j => !known.has(j)) ? 'contested' : 'bad';
+}
+/* the people whose own statements leave i out of the room i claims */
+function deniersOf(c, known, i, slot){
+  const room = c.sus[i].claim[slot];
+  return c.sus.filter(o => o.i !== i && known.has(o.i) && o.claim[slot] === room &&
+                           claimedCompanions(c, o.i, slot).indexOf(i) === -1).map(o => o.i);
 }
 function genuineAlibi(c, i){          /* recent + disturbed + not the murder room */
   return c.traces.some(t => t.who === i && t.when === KILL_SLOT &&
@@ -922,18 +934,30 @@ const roomName = r => G.c.rooms[r].n;
 const capital  = t => t.charAt(0).toUpperCase() + t.slice(1);
 
 function foundTraces(){ return G.c.traces.filter(t => t.found && !t.wiped); }
+/* Only a genuine trace (recent AND disturbed) puts somebody somewhere. The
+   planted item is recent and undisturbed, and the rules say what that means,
+   so it must never turn into a "physical alibi" for the person who planted it. */
 function traceAt(i, slot){
-  return foundTraces().find(t => t.who === i && t.when === slot && t.room !== G.c.mr) || null;
+  return foundTraces().find(t => t.who === i && t.when === slot && t.room !== G.c.mr &&
+                                 t.state === 'disturbed') || null;
+}
+function plantedFound(i){
+  return foundTraces().find(t => t.who === i && t.when === KILL_SLOT && t.state === 'undisturbed') || null;
 }
 /* What the player has actually established about someone. Reads only from
-   things they have paid for — never from the case's hidden truth. */
+   things they have paid for, never from the case's hidden truth. */
 function statusOf(i){
   if (!G.known.has(i))     return {k:'unq',    txt:'not questioned', cls:''};
   if (traceAt(i, KILL_SLOT)) return {k:'clear', txt:'physical alibi', cls:'green'};
   const st = slotStatus(G.c, G.known, i, KILL_SLOT);
   if (st === 'ok')         return {k:'clear',  txt:'vouched for',    cls:'green'};
-  if (G.confessed.has(i))  return {k:'account',txt:'account unchecked', cls:'amber'};
+  if (G.confessed.has(i)){
+    if (plantedFound(i)) return G.diff.hint ? {k:'account', txt:'looks staged', cls:'red'}
+                                            : {k:'account', txt:'item found', cls:''};
+    return {k:'account', txt:'account unchecked', cls:'amber'};
+  }
   if (st === 'bad')        return {k:'denied', txt:'story denied',   cls:'red'};
+  if (st === 'contested')  return {k:'contested', txt:'contradicted', cls:'amber'};
   return {k:'open', txt:'unverified', cls:''};
 }
 function canConfront(i){
@@ -965,7 +989,14 @@ function openModal(o){
   $('veil').classList.add('on');
   if (o.after) o.after();
 }
-function closeModal(){ if (modalLocked) return; $('veil').classList.remove('on'); }
+function modalOpen(){ return $('veil').classList.contains('on'); }
+function closeModal(){
+  if (modalLocked) return;
+  $('veil').classList.remove('on');
+  /* the last action's result stays up until it has been read; only then does
+     the night end */
+  if (G.c && !G.over && G.ap <= 0 && !G.silent && $('s-case').classList.contains('on')) setTimeout(outOfTime, 260);
+}
 $('m-x').onclick = closeModal;
 $('veil').onclick = e => { if (e.target === $('veil')) closeModal(); };
 addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
@@ -987,7 +1018,7 @@ function wipeCandidates(){
 }
 const WIPE_LINES = [
   'Somewhere below you, a tap runs for a long time and then stops.',
-  'A door closes twice — once quietly, once because the first try did not catch.',
+  'A door closes twice, once quietly, once because the first try did not catch.',
   'You smell bleach where there was no bleach an hour ago.',
   'Someone has been moving about on the far side of the building. Unhurried.'
 ];
@@ -1007,7 +1038,7 @@ function spend(n){
       note('event', 'While you were working', line + ' Whatever was in one of these rooms is not there any more.');
     }
   }
-  if (G.ap <= 0 && !G.over) setTimeout(outOfTime, 380);
+  if (G.ap <= 0 && !G.over && !G.silent) setTimeout(() => { if (!modalOpen()) outOfTime(); }, 380);
   return true;
 }
 
@@ -1028,7 +1059,7 @@ function doInterview(i){
   const s = G.c.sus[i];
   (G.talk[i] = G.talk[i] || []).push({ who:'you', t:'Walk me through the whole evening. Every hour of it.' });
   G.talk[i].push({ who:'them', t:'ITINERARY' });
-  G.talk[i].push({ who:'you',  t:'And at ' + G.c.hours[KILL_SLOT] + ' — who was with you?' });
+  G.talk[i].push({ who:'you',  t:'And at ' + G.c.hours[KILL_SLOT] + ', who was with you?' });
   G.talk[i].push({ who:'them', t:companionLine(i, KILL_SLOT) });
   renderAll(); openInterview(i);
 }
@@ -1045,8 +1076,12 @@ const GOSSIP_CLEAN = [
   'I have no quarrel with them, and no doubt about them either.',
   'was never out of my sight long enough to do anything to anybody.'
 ];
+function gossipLeft(i){
+  const seen = (G.talk[i] || []).filter(x => x.about != null).map(x => x.about);
+  return G.c.sus.filter(o => o.i !== i && seen.indexOf(o.i) === -1).length;
+}
 function doGossip(i){
-  if (!spend(1)) return;
+  if (!gossipLeft(i) || !spend(1)) return;
   const c = G.c, s = c.sus[i];
   const r = makeRng(hashStr(c.seed + 'gossip' + i));
   const seen = (G.talk[i] || []).filter(x => x.about != null).map(x => x.about);
@@ -1071,7 +1106,7 @@ function doConfront(i){
   G.confessed.add(i);
   const room = capital(roomName(s.confessRoom));
   G.talk[i] = G.talk[i] || [];
-  G.talk[i].push({ who:'you', t:'Two people put themselves in that room and neither of them puts you there. Try again.' });
+  G.talk[i].push({ who:'you', t:'Somebody else was in that room, and they do not put you there. Try again.' });
   if (s.secret){
     G.talk[i].push({ who:'them', t:'…All right. All right.' });
     G.talk[i].push({ who:'them', t:s.secret });
@@ -1080,7 +1115,7 @@ function doConfront(i){
   }
   G.talk[i].push({ who:'them', t:'I was in ' + room + '. That is where I really was. Go and look, if you think I am lying twice.' });
   note('confess', s.name + ' changed their story',
-       (s.secret ? s.secret + ' — and now places' : 'Gave no reason, but now places') +
+       (s.secret ? s.secret + ' Now places' : 'Gave no reason, but now places') +
        ' themselves in ' + room + ' at ' + c.hours[KILL_SLOT] + '.', {room:s.confessRoom, who:i});
   renderAll(); openInterview(i);
 }
@@ -1092,8 +1127,8 @@ function doSearch(r){
   here.forEach(t => { t.found = true; });
   let body;
   if (G.wiped.has(r)) body = 'Somebody has been through here with a cloth and a bucket. There is nothing left to find.';
-  else if (r === c.mr) body = 'The scene itself. Whatever was recent here has been walked through a dozen times since — ' +
-       'nothing from the hour of the murder survives in this room.';
+  else if (r === c.mr) body = 'The scene itself. Whatever was recent here has been walked through a dozen times since. ' +
+       'Nothing from the hour of the murder survives in this room.';
   else if (!here.length) body = 'Nothing in here means anything. Cold, tidy, and empty of the night.';
   else body = here.length + ' thing' + (here.length>1?'s':'') + ' worth writing down.';
   note('search', 'Searched ' + capital(roomName(r)), body, {room:r, traces:here.slice()});
@@ -1124,7 +1159,7 @@ const shortRoom = r => roomName(r).replace(/^the /i, '');
 function renderTop(){
   const c = G.c;
   $('case-id').textContent  = 'CASE ' + c.seed + ' · ' + c.place;
-  $('case-sub').textContent = c.victim.name + ', ' + c.victim.role + ' — found in ' +
+  $('case-sub').textContent = c.victim.name + ', ' + c.victim.role + ', found in ' +
                               roomName(c.mr) + ', ' + c.hours[KILL_SLOT];
   const n = $('ap'), bar = $('apbar'), frac = G.ap / G.apMax;
   n.textContent = G.ap;
@@ -1189,8 +1224,8 @@ function renderBoard(){
           const q = withdrawn ? 'claim' : slotStatus(c, G.known, s.i, k);
           cls += q === 'ok' ? ' ok' : q === 'bad' ? ' bad' : ' claim';
           tip = s.name + (withdrawn ? ' now says: ' : ' says: ') + roomName(said) + ' at ' + c.hours[k] +
-                (q === 'bad' ? ' — and the people who were really there deny it' :
-                 q === 'ok'  ? ' — and somebody who was there agrees' : ' — nobody can confirm or deny it');
+                (q === 'bad' ? ', and the people who were really there deny it' :
+                 q === 'ok'  ? ', and somebody who was there agrees' : ', and nobody can confirm or deny it');
         }
       }
       if (k === KILL_SLOT) cls += ' kill';
@@ -1238,7 +1273,7 @@ function renderMap(){
     MAPHIT.push({r, x, y, w:BW, h:BH});
   });
   $('map-note').innerHTML = 'Yellow initials are the people who <em>currently place themselves</em> in that room at ' +
-    esc(c.hours[KILL_SLOT]) + '. Searching costs 2 actions and turns up everything left in a room — ' +
+    esc(c.hours[KILL_SLOT]) + '. Searching costs 2 actions and turns up everything left in a room, ' +
     'recent or not, honest or planted.';
 }
 $('map').onclick = e => {
@@ -1263,7 +1298,7 @@ function renderEvidence(){
   const box = $('ev-list'); box.innerHTML = '';
   if (!G.notes.length){
     box.appendChild(el('div', 'empty-note',
-      'Nothing written down yet. Start by taking statements — you cannot catch a lie you have not heard.'));
+      'Nothing written down yet. Start by taking statements. You cannot catch a lie you have not heard.'));
   }
   G.notes.forEach(n => {
     const d = el('div', 'ev');
@@ -1290,6 +1325,8 @@ function renderNotes(){
      why:'Somebody else puts themselves in that room and does not put these people there. Press them.'},
     {k:'account', head:'Changed their story', cls:'amber',
      why:'They have given you a second room. Search it. Two of these people left something genuine behind. One left something arranged.'},
+    {k:'contested', head:'Contradicted', cls:'amber',
+     why:'Somebody else claims that room and leaves them out, but they named people you have not asked yet. Ask them first.'},
     {k:'open',    head:'Unverified', cls:'',
      why:'Nobody backs them up and nobody denies them yet. More statements would settle it.'},
     {k:'clear',   head:'Accounted for', cls:'green',
@@ -1305,14 +1342,14 @@ function renderNotes(){
     hd.appendChild(el('b', '', b.head));
     hd.appendChild(el('span', 'chip ' + b.cls, list.length + ''));
     d.appendChild(hd);
-    d.appendChild(el('p', '', list.map(s => s.name).join(', ') + ' — ' + b.why));
+    d.appendChild(el('p', '', list.map(s => s.name).join(', ') + ': ' + b.why));
     box.appendChild(d);
   });
   const rem = el('div', 'ev');
   rem.innerHTML = '<div class="evhd"><b>Hold on to this</b><span class="chip ice">rule</span></div>' +
     '<p>Anything that is <em>recent</em> and <em>undisturbed</em> was put there for you to find. ' +
     'Genuine traces are dropped, trodden on, knocked over. Exactly one thing in this building was ' +
-    'placed. Old undisturbed objects mean nothing — people set things down and leave them.</p>';
+    'placed. Old undisturbed objects mean nothing. People set things down and leave them.</p>';
   box.appendChild(rem);
   const scene = el('div', 'ev');
   scene.innerHTML = '<div class="evhd"><b>The scene said</b><span class="chip red">the scene</span></div><p>' +
@@ -1350,7 +1387,9 @@ function openInterview(i){
   if (!G.known.has(i)) buttons.push({label:'Take their statement · 1', cls:'primary', disabled:G.ap < 1,
     act:()=>{ closeModal(); doInterview(i); }});
   else {
-    buttons.push({label:'Ask about the others · 1', disabled:G.ap < 1, act:()=>{ closeModal(); doGossip(i); }});
+    const more = gossipLeft(i) > 0;
+    buttons.push({label: more ? 'Ask about the others · 1' : 'Nothing more on the others', disabled:G.ap < 1 || !more,
+                  act:()=>{ closeModal(); doGossip(i); }});
     if (canConfront(i)) buttons.push({label:'Press them on it · 1', cls:'danger', disabled:G.ap < 1,
       act:()=>{ closeModal(); doConfront(i); }});
   }
@@ -1388,7 +1427,7 @@ function showRules(){
       '<li style="margin-bottom:9px"><strong style="color:var(--ink)">Nobody conspires.</strong> If two people ' +
       'put each other in the same room, both are telling the truth. That is why a denial is worth more than a claim.</li>' +
       '<li style="margin-bottom:9px"><strong style="color:var(--ink)">A liar names a room that was really occupied</strong> ' +
-      '— an alibi nobody can speak to is no alibi at all. So the people who were really there will deny them.</li>' +
+      'because an alibi nobody can speak to is no alibi at all. So the people who were really there will deny them.</li>' +
       '<li style="margin-bottom:9px"><strong style="color:var(--ink)">Pressed, an innocent liar tells the truth</strong> ' +
       'and the room they name will hold something genuine of theirs.</li>' +
       '<li style="margin-bottom:9px"><strong style="color:var(--red)">Anything recent and undisturbed was planted.</strong> ' +
@@ -1414,7 +1453,7 @@ function openAccuse(forced){
     title: forced ? 'The night is over' : 'Name somebody', kick:'you only get one',
     locked: !!forced,
     html:'<p style="color:var(--dim);margin:0 0 12px;font-size:13.5px;line-height:1.6">' +
-      (forced ? 'You are out of hours. Say a name — right or wrong, this is the last thing you do tonight.'
+      (forced ? 'You are out of hours. Say a name. Right or wrong, this is the last thing you do tonight.'
               : 'Once you say it out loud, that is the case. Choose.') + '</p>' + rows,
     buttons:[ forced ? null : {label:'Not yet'},
               {label:'Accuse', cls:'danger', disabled:true, act:()=>{ if (pick >= 0) finish(pick); }}
@@ -1431,7 +1470,7 @@ function openAccuse(forced){
     }
   });
 }
-function outOfTime(){ if (!G.over) openAccuse(true); }
+function outOfTime(){ if (!G.over && !(modalOpen() && modalLocked)) openAccuse(true); }
 
 /* ══════════════════════════ VERDICT ══════════════════════════ */
 function finish(pick){
@@ -1439,8 +1478,12 @@ function finish(pick){
   const c = G.c, win = pick === c.killer;
   const staged = c.traces.find(t => t.when === KILL_SLOT && t.state === 'undisturbed');
   const sawStaged = staged && staged.found && !staged.wiped;
-  const clearedOthers = c.sus.filter(s => s.i !== pick && statusOf(s.i).k === 'clear').length;
-  let stars = win ? 1 + (sawStaged ? 1 : 0) + (clearedOthers >= 6 ? 1 : 0) : 0;
+  /* the third star is for breaking every other liar: each of them pressed and
+     placed by something genuine. (It used to ask for all six others cleared,
+     which a lone honest suspect made impossible inside the Detective budget.) */
+  const broke = c.herrings.filter(i => traceAt(i, KILL_SLOT)).length;
+  const brokeAll = broke === c.herrings.length;
+  let stars = win ? 1 + (sawStaged ? 1 : 0) + (brokeAll ? 1 : 0) : 0;
 
   const w = $('end-wrap');
   const k = c.sus[c.killer], acc = c.sus[pick];
@@ -1451,12 +1494,12 @@ function finish(pick){
         '. Alone in ' + esc(roomName(c.mr)) + ' at ' + esc(c.hours[KILL_SLOT]) + ', and the only person in the building ' +
         'who could not be put anywhere else.'
       : 'You named <strong style="color:var(--ink)">' + esc(acc.full) + '</strong>. It was <strong style="color:var(--red)">' +
-        esc(k.full) + '</strong>, ' + esc(k.role) + ' — alone in ' + esc(roomName(c.mr)) + ' the whole hour.') +
+        esc(k.full) + '</strong>, ' + esc(k.role) + ', alone in ' + esc(roomName(c.mr)) + ' the whole hour.') +
     '</p>' + (win ? '<div class="stars">' + '★'.repeat(stars) + '☆'.repeat(3 - stars) + '</div>' : '') +
     '<p style="font-size:12.5px;margin-top:10px">' +
       (win ? (sawStaged ? 'You found the staged item. ' : 'You never found the thing they planted. ') +
-             (clearedOthers >= 6 ? 'All six of the others were properly cleared. '
-                                 : clearedOthers + ' of the other six were properly cleared. ')
+             (brokeAll ? 'Every other liar was caught out. '
+                       : broke + ' of the ' + c.herrings.length + ' other liars were caught out. ')
            : '') +
       'Actions used: ' + (G.apMax - G.ap) + ' of ' + G.apMax + '.</p></div>';
 
@@ -1474,7 +1517,7 @@ function finish(pick){
        : '<span class="chip green">honest</span>') + '</td></tr>').join('') +
     '</table></div><p style="font-size:11.5px;color:var(--dimmer);margin:10px 0 0">' +
     'Blue cells are hours somebody lied about. ' + esc(k.name) + ' put ' + esc(k.prop) +
-    ' in ' + esc(roomName(k.confessRoom)) + ' — recent, and far too tidy.</p></div>';
+    ' in ' + esc(roomName(k.confessRoom)) + ', recent, and far too tidy.</p></div>';
 
   h += '<div class="endrow">' +
     '<button class="btn primary" id="e-again">Another case</button>' +
@@ -1485,11 +1528,19 @@ function finish(pick){
   $('e-same').onclick  = () => startGame(c.seed, G.diff);
   $('e-menu').onclick  = () => show('s-title');
   show('s-end');
+  setHash('');
   try { localStorage.removeItem(SAVE_KEY); } catch(e){}
 }
 
 /* ══════════════════════════ SCREENS / BOOT ══════════════════════════ */
 const SAVE_KEY = 'sevenliars.run';
+/* test flags ride along in the hash, or glitchbox-menu.js's terms gate would
+   bounce a #debug run to the hub the moment a case opens */
+const TESTFLAG = (/(smoke|check|debug)/.exec(HASH) || [])[1] || '';
+function setHash(h){
+  const full = [h, TESTFLAG].filter(Boolean).join('&');
+  try { history.replaceState(null, '', full ? '#' + full : location.pathname + location.search); } catch(e){}
+}
 function show(id){
   ['s-title','s-case','s-end'].forEach(x => $(x).classList.toggle('on', x === id));
   closeModal();
@@ -1500,7 +1551,8 @@ function save(){
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       seed:G.c.seed, diff:G.diff.k, ap:G.ap, escalated:G.escalated,
       known:[...G.known], confessed:[...G.confessed], searched:[...G.searched], wiped:[...G.wiped],
-      talk:G.talk, notes:G.notes.map(n => ({kind:n.kind, title:n.title, body:n.body, room:n.room})),
+      talk:G.talk, notes:G.notes.map(n => ({kind:n.kind, title:n.title, body:n.body, room:n.room, who:n.who,
+        tr: n.traces ? n.traces.map(t => G.c.traces.indexOf(t)) : undefined})),
       traces:G.c.traces.map(t => (t.found ? 1 : 0) | (t.wiped ? 2 : 0))
     }));
   } catch(e){}
@@ -1510,13 +1562,19 @@ function loadSaved(){
   try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch(e){}
   if (!d || !d.seed) return false;
   const diff = DIFFS.find(x => x.k === d.diff) || DIFFS[1];
-  if (!startGame(d.seed, diff, true)) return false;
+  if (!startGame(d.seed, diff, true, true)) return false;
   G.ap = d.ap; G.escalated = d.escalated || 0;
   G.known = new Set(d.known); G.confessed = new Set(d.confessed);
   G.searched = new Set(d.searched); G.wiped = new Set(d.wiped);
-  G.talk = d.talk || {}; G.notes = d.notes || [];
+  G.talk = d.talk || {};
+  G.notes = (d.notes || []).map(n => {
+    const o = Object.assign({}, n);
+    if (Array.isArray(n.tr)) o.traces = n.tr.map(k => G.c.traces[k]).filter(Boolean);
+    delete o.tr; return o;
+  });
   (d.traces || []).forEach((v,i) => { if (G.c.traces[i]){ G.c.traces[i].found = !!(v & 1); G.c.traces[i].wiped = !!(v & 2); } });
   renderAll();
+  if (G.ap <= 0 && !G.silent) setTimeout(outOfTime, 300);
   return true;
 }
 if (window.GBSave) GBSave.register({
@@ -1525,7 +1583,7 @@ if (window.GBSave) GBSave.register({
   autosave: 45
 });
 
-function startGame(seed, diff, silent){
+function startGame(seed, diff, silent, restoring){
   const c = makeCase(seed, diff);
   if (!c) return false;
   G.c = c; G.diff = diff; G.ap = G.apMax = diff.ap; G.sel = -1; G.over = false;
@@ -1534,9 +1592,9 @@ function startGame(seed, diff, silent){
   note('scene', 'The scene', c.mark.scene + ' ' + c.victim.name + ' was found in ' + roomName(c.mr) +
        ' at ' + c.hours[KILL_SLOT] + '.');
   show('s-case');
-  renderAll();
+  if (!restoring) renderAll();
   if (!silent) showBrief();
-  try { location.replace('#case=' + seed + '&' + diff.k); } catch(e){}
+  setHash('case=' + seed + '&' + diff.k);
   return true;
 }
 
@@ -1558,12 +1616,12 @@ $('btn-credits').onclick = () => openModal({
   title:'How a case is built', kick:'no two nights alike',
   html:'<p style="color:var(--dim);font-size:13.5px;line-height:1.68;margin:0 0 10px">' +
     'The seed picks a building, a cast, a victim, a room and an hour. Everyone gets a real route through ' +
-    'the night that obeys the floorplan — nobody walks through a wall. One person is left alone with the body. ' +
+    'the night that obeys the floorplan. Nobody walks through a wall. One person is left alone with the body. ' +
     'Two or three others are given something to hide, and the lie each of them tells is chosen so that the ' +
     'people who were really in that room can deny it.</p>' +
     '<p style="color:var(--dim);font-size:13.5px;line-height:1.68;margin:0 0 10px">' +
     'Then the whole thing is handed to a solver that runs the same elimination you are about to run, using ' +
-    'only what you can pay to find out. If more than one name survives — or the wrong one does — the case is ' +
+    'only what you can pay to find out. If more than one name survives, or the wrong one does, the case is ' +
     'thrown away and rebuilt. Every night you are given has exactly one answer and a path to it.</p>' +
     '<p style="color:var(--dimmer);font-size:12px;margin:0">Type a case code on the title screen to hand ' +
     'somebody the exact same night.</p>',
@@ -1587,13 +1645,19 @@ document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
   if (t.dataset.pane === 'p-map') renderMap();
 });
 
-/* deep link: #case=ABCDEF&detective */
+/* deep link: #case=ABCDEF&detective. The hash is rewritten to this the moment
+   a case opens, so a reload in the middle of one must resume it, not restart it. */
+function openFromLink(seed, d){
+  let sv = null; try { sv = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch(e){}
+  if (sv && sv.seed === seed && sv.diff === d.k && loadSaved()) return 'resumed';
+  return startGame(seed, d) ? 'started' : null;
+}
 (function boot(){
   if (SMOKE) return;
   const m = /case=([a-z0-9]+)/i.exec(HASH);
   if (m){
     const d = DIFFS.find(x => HASH.indexOf(x.k) !== -1) || DIFFS[1];
-    if (startGame(m[1].toUpperCase(), d)) return;
+    if (openFromLink(m[1].toUpperCase(), d)) return;
   }
   if (loadSaved()) return;
   $('seedin').value = '';
@@ -1636,7 +1700,7 @@ if (SMOKE){
   const H = () => lines.push('');
   const seedFor = (d,n) => 'SMK' + d.k.toUpperCase().slice(0,3) + n;
 
-  lines.push('SEVEN LIARS — self tests'); H();
+  lines.push('SEVEN LIARS - self tests'); H();
 
   lines.push('generation & fairness');
   DIFFS.forEach(d => {
@@ -1833,13 +1897,143 @@ if (SMOKE){
   });
   H();
 
-  lines.push((fail ? 'SMOKE FAIL ' : 'SMOKE PASS ') + pass + '/' + (pass + fail));
-  document.title = (fail ? 'SMOKE FAIL ' : 'SMOKE PASS ') + pass + '/' + (pass + fail);
-  try { localStorage.removeItem(SAVE_KEY); } catch(e){}
-  const pre = document.createElement('pre');
-  pre.id = 'smokeout';
-  pre.textContent = lines.join('\n');
-  document.body.appendChild(pre);
+  lines.push('the board never misleads');
+  T('finding the planted item never clears the killer', () => {
+    for (const d of DIFFS) for (let n=0;n<40;n++){
+      G.silent = true; startGame(seedFor(d, 'PL' + n), d, true);
+      const c = G.c; G.ap = G.apMax = 99;
+      for (let i=0;i<7;i++) doInterview(i);
+      doConfront(c.killer);
+      const st = c.traces.find(t => t.when === KILL_SLOT && t.state === 'undisturbed');
+      doSearch(st.room);
+      G.silent = false;
+      if (!st.found) return d.k + n + ': planted item not found by searching its room';
+      if (statusOf(c.killer).k === 'clear') return d.k + n + ': the plant reads as an alibi';
+      if (traceAt(c.killer, KILL_SLOT)) return d.k + n + ': board shows the plant as proof';
+    }
+    return true;
+  });
+  T('red "story denied" only ever lands on a liar, at every step, in any order', () => {
+    for (const d of DIFFS) for (let n=0;n<40;n++){
+      G.silent = true; startGame(seedFor(d, 'OR' + n), d, true);
+      const c = G.c, order = makeRng(n * 7 + 1).shuffle([0,1,2,3,4,5,6]);
+      G.ap = G.apMax = 99;
+      for (const i of order){
+        doInterview(i);
+        for (const s2 of c.sus){
+          if (!s2.liar && (statusOf(s2.i).k === 'denied' || canConfront(s2.i))){ G.silent = false;
+            return d.k + n + ': honest ' + s2.name + ' shown as denied after ' + G.known.size + ' statements'; }
+        }
+      }
+      for (const s2 of c.sus) if (s2.liar && !canConfront(s2.i)){ G.silent = false; return d.k + n + ': liar not pressable at the end'; }
+      G.silent = false;
+    }
+    return true;
+  });
+  T('three stars always fit inside the budget (every difficulty, 40 nights)', () => {
+    for (const d of DIFFS) for (let n=0;n<40;n++){
+      G.silent = true; startGame(seedFor(d, 'ST' + n), d, true);
+      const c = G.c;
+      for (let i=0;i<7;i++) doInterview(i);
+      const denied = c.sus.filter(s2 => canConfront(s2.i)).map(s2 => s2.i);
+      denied.forEach(i => doConfront(i));
+      denied.forEach(i => doSearch(c.sus[i].confessRoom));
+      const left = G.ap;
+      const okAll = c.herrings.every(i => traceAt(i, KILL_SLOT)) && !!plantedFound(c.killer);
+      G.silent = false;
+      if (left < 0 || G.searched.size !== denied.length) return d.k + n + ': ran out of actions (' + left + ')';
+      if (!okAll) return d.k + n + ': a liar could not be broken';
+    }
+    return true;
+  });
+  T('asking about the others never charges for an empty answer', () => {
+    G.silent = true; startGame('GOSSIP', DIFFS[0], true);
+    doInterview(3);
+    const a0 = G.ap;
+    for (let k=0;k<6;k++) doGossip(3);
+    const spent = a0 - G.ap; G.silent = false;
+    return spent === 3 || 'spent ' + spent + ' for 6 others';
+  });
+  T('the notebook keeps its evidence across a reload', () => {
+    G.silent = true; startGame('NOTEBOOK', DIFFS[1], true);
+    doInterview(0); doSearch(G.c.sus[0].truth[KILL_SLOT]); doSearch(G.c.mr); save();
+    const before = G.notes.map(n => (n.traces || []).length).join();
+    G.c = null; loadSaved();
+    const after = G.notes.map(n => (n.traces || []).length).join();
+    G.silent = false;
+    return before === after || before + ' vs ' + after;
+  });
+  T('reopening the case link mid-night resumes it instead of starting over', () => {
+    G.silent = true; startGame('RESUME', DIFFS[2], true);
+    doInterview(1); doInterview(4); save();
+    const ap = G.ap;
+    const how = openFromLink('RESUME', DIFFS[2]);
+    const r = how === 'resumed' && G.ap === ap && G.known.has(4) ? true : how + ' ap ' + G.ap + ' vs ' + ap;
+    G.silent = false; return r;
+  });
+  T('no em dashes in anything a player reads', () => {
+    const texts = [];
+    for (const S of SETTINGS) texts.push(S.place, S.where, ...S.roles, ...S.victimRole, ...S.props, ...S.rooms.map(r => r.n));
+    MARKS.forEach(m => texts.push(m.card, m.scene));
+    texts.push(...SECRETS, ...PLACE_DISTURBED, ...PLACE_UNDISTURBED, ...RECENT_TXT, ...STALE_TXT,
+               ...WIPE_LINES, ...GOSSIP_DIRTY, ...GOSSIP_CLEAN, ...DIFFS.map(d => d.blurb));
+    G.silent = true; startGame('DASHES', DIFFS[0], true);
+    for (let i=0;i<7;i++) doInterview(i);
+    G.c.sus.filter(s2 => canConfront(s2.i)).forEach(s2 => { doConfront(s2.i); doGossip(s2.i); });
+    for (let r=0;r<7;r++) doSearch(r);
+    renderAll();
+    texts.push(document.getElementById('s-case').textContent, JSON.stringify(G.talk), JSON.stringify(G.notes));
+    finish(G.c.killer); texts.push($('end-wrap').textContent);
+    G.silent = false;
+    const bad = texts.find(t => /\u2014/.test(t));
+    return !bad || 'found one in: ' + bad.slice(Math.max(0, bad.indexOf('\u2014') - 60), bad.indexOf('\u2014') + 20);
+  });
+  H();
+
+  /* timing-sensitive UI checks run after the synchronous ones */
+  const ASYNC = [];
+  const TA = (name, fn) => ASYNC.push([name, fn]);
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  TA('the last action\'s result stays up until it is read, then the night ends', async () => {
+    startGame('LASTACT', DIFFS[1], true);
+    G.ap = 2;
+    doSearch(G.c.mr);
+    await wait(900);
+    const stillResult = /search/i.test($('m-kick').textContent) && modalOpen();
+    if (!stillResult) return 'the search result was replaced before it was read';
+    closeModal();
+    await wait(700);
+    const forced = modalOpen() && modalLocked;
+    modalLocked = false; closeModal();
+    return forced || 'the forced accusation never came';
+  });
+  TA('a reload with no actions left goes straight to the accusation', async () => {
+    G.silent = true; startGame('NOAP', DIFFS[1], true);
+    while (G.ap > 0) spend(1);
+    save(); G.silent = false;
+    loadSaved();
+    await wait(800);
+    const forced = modalOpen() && modalLocked;
+    modalLocked = false; closeModal();
+    return forced || 'stuck on the board with nothing left to do';
+  });
+
+  (async () => {
+    lines.push('timing');
+    for (const [name, fn] of ASYNC){
+      let r; try { r = await fn(); } catch(e){ r = (e && e.message) || String(e); }
+      if (r === true || r === undefined){ pass++; lines.push('  ok    ' + name); }
+      else { fail++; lines.push('  FAIL  ' + name + '  ->  ' + r); }
+    }
+    H();
+    lines.push((fail ? 'SMOKE FAIL ' : 'SMOKE PASS ') + pass + '/' + (pass + fail));
+    document.title = (fail ? 'SMOKE FAIL ' : 'SMOKE PASS ') + pass + '/' + (pass + fail);
+    try { localStorage.removeItem(SAVE_KEY); } catch(e){}
+    const pre = document.createElement('pre');
+    pre.id = 'smokeout';
+    pre.textContent = lines.join('\n');
+    document.body.appendChild(pre);
+  })();
 }
 </script>
 <script src="glitchbox-menu.js" data-pos="bottom-left" defer></script>
