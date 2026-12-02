@@ -119,6 +119,8 @@ kbd{display:inline-block;min-width:26px;text-align:center;font:800 15px 'Barlow 
 #tag small{font-size:11px;font-weight:800;letter-spacing:1.6px;color:var(--mut);text-transform:uppercase;line-height:1}
 #tag b{font-family:'Permanent Marker';font-weight:400;font-size:24px;line-height:1.1}
 #clock.low{color:var(--red)}
+#tag b{display:inline-block}#tag b.up{animation:hudup .5s ease-out}#tag b.dn{animation:huddn .5s ease-out}
+@keyframes hudup{25%{transform:scale(1.35) rotate(-4deg);color:var(--green)}}@keyframes huddn{25%{transform:scale(1.3) rotate(4deg);color:var(--red)}}
 #pausebtn{position:absolute;top:8px;right:10px;pointer-events:auto;width:44px;height:44px;border:3px solid var(--ink);border-radius:4px;background:var(--paper);box-shadow:0 3px 0 var(--ink);font:800 18px 'Barlow Condensed';cursor:pointer}
 #toast{position:absolute;left:50%;top:76px;transform:translateX(-50%);font-family:'Permanent Marker';font-size:24px;color:var(--paper);text-shadow:0 2px 0 var(--ink),0 0 10px rgba(0,0,0,.6);white-space:nowrap;transition:opacity .3s}
 #hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);font-weight:700;font-size:16px;color:var(--paper);background:rgba(36,27,20,.78);padding:5px 12px;border-radius:4px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
@@ -568,7 +570,7 @@ function inVanZone(lv,it){if(!isFinite(it.x)||!isFinite(it.y)||!isFinite(it.a))r
       // the open back counts from the door hinges (a corner can poke out over the ramp lip)
       if(x<v.x-.12||x>v.x+v.w-m||y<v.y+m||y>v.y+v.h-m)return false}}
   return true}
-function loadItem(g,it){dropItemBody(g,it);it.state='loaded';it.pay=Math.round(it.K.val*Math.max(0,it.cond));g.cash+=it.pay;
+function loadItem(g,it){dropItemBody(g,it);it.state='loaded';it.vx0=it.x;it.vy0=it.y;it.va0=it.a;it.pay=Math.round(it.K.val*Math.max(0,it.cond));g.cash+=it.pay;
   ev(g,{k:'load',id:it.id,pay:it.pay,x:it.x,y:it.y})}
 function breakItem(g,it){dropItemBody(g,it);it.state='broken';it.cond=0;it.pay=0;ev(g,{k:'brk',id:it.id,x:it.x,y:it.y,gl:it.K.frag>=2.5?1:0})}
 
@@ -1305,7 +1307,9 @@ let hudT=0;
 function hud(g,dt){hudT-=dt;if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').style.opacity=0}
   if(hudT>0)return;hudT=.1;
   const s=Math.ceil(g.timeLeft),cl=$('clock');cl.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');cl.classList.toggle('low',s<=30);
-  const tot=g.items.length,done=g.items.filter(it=>it.state==='loaded').length;$('h-items').textContent=done+'/'+tot;$('h-cash').textContent=money(g.cash);$('h-dep').textContent=money(g.dep);
+  const tot=g.items.length,done=g.items.filter(it=>it.state==='loaded').length;
+  const put=(id,txt,n)=>{const el=$(id);if(el.textContent===txt)return;const was=el._n;el.textContent=txt;el._n=n;if(was==null)return;el.classList.remove('up','dn');void el.offsetWidth;el.classList.add(n>was?'up':'dn')};
+  put('h-items',done+'/'+tot,done);put('h-cash',money(g.cash),g.cash);put('h-dep',money(g.dep),g.dep);
   $('count').textContent=g.phase==='count'?String(Math.max(1,Math.ceil(g.countT))):'';
   // a hint for whoever is playing on this screen
   let h='';const me=g.movers.find(m=>m.local&&!m.bot);const touch=TOUCH;
@@ -1535,7 +1539,7 @@ function openBrief(id){const J=JOB(id);BRIEF=J.id;const i=JOBS.indexOf(J);$('br-
 function startLocal(id,mode){netClose();const J=JOB(id);MODE=mode;
   const seats=mode==='local'?[{seat:0,name:'Mover 1',local:true,keys:0},{seat:1,name:'Mover 2',local:true,keys:1}]:[{seat:0,name:'You',local:true},{seat:1,name:'Buddy',bot:true}];
   G=makeGame(J,{sim:true,seats,solo:mode==='solo',mode,timeMul:mode==='solo'?1.15:1});beginGame()}
-function beginGame(){DEMO=null;CAM.init=false;PART.length=0;PAUSED=false;$('tag-job').textContent=G.J.name;show(null);auInit();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();checkRotate()}
+function beginGame(){DEMO=null;CAM.init=false;PART.length=0;PAUSED=false;for(const id of['h-items','h-cash','h-dep'])$(id)._n=null;$('tag-job').textContent=G.J.name;show(null);auInit();if(AU.ctx&&AU.ctx.state==='suspended')AU.ctx.resume();checkRotate()}
 function pauseGame(){if(!G)return;PAUSED=MODE!=='host'&&MODE!=='guest';$('pa-note').textContent=PAUSED?'The clock is stopped.':'Online the clock keeps running!';
   $('pa-restart').classList.toggle('hidden',MODE==='guest');$('pa-jobs').textContent=MODE==='guest'||MODE==='host'?'Leave the job':'Quit the job';show('s-pause')}
 function resumeGame(){PAUSED=false;show(null)}
