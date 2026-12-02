@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
-<title>RHYME BOMB — Rhyme It or Blow Up</title>
+<title>Rhyme Bomb</title>
 <script src="glitchbox-config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
@@ -150,6 +150,7 @@
     .pl{ min-width:100px; padding:6px 9px; }
     #fuse{ margin:0 18px 0 40px; }
   }
+  #conn{ position:fixed; left:50%; top:8px; transform:translateX(-50%); z-index:60; background:#2a1a00; color:#ffd27a; border:1px solid #ff8a00; padding:6px 14px; font-weight:700; font-size:13px; border-radius:20px; }
   #smokeout{ position:fixed; inset:0; z-index:999; background:#000; color:#0f0; font:12px/1.5 monospace; padding:12px; overflow:auto; white-space:pre-wrap; }
 </style>
 </head>
@@ -254,6 +255,7 @@
     <div id="used"></div>
   </div>
 </div>
+<div id="conn" class="hidden"></div>
 <div id="overlay" class="hidden"><div class="box" id="ovbox"></div></div>
 
 <script>
@@ -263,7 +265,8 @@ const $ = id => document.getElementById(id);
 const SMOKE = location.hash.indexOf('smoke') !== -1;
 const DEBUG = location.hash.indexOf('debug') !== -1;
 const MAX_PLAYERS = 8;
-const BOOM_MS = 4500, LOAD_MS_MIN = 900, HOST_TIMEOUT = 12000, GUEST_TIMEOUT = 10000, MIN_FUSE = 3.5, FUSE_STEP = 0.35;
+const BOOM_MS = 4500, LOAD_MS_MIN = 900, HOST_GIVEUP = 90000, GUEST_TIMEOUT = 10000, MIN_FUSE = 3.5, FUSE_STEP = 0.35;
+const AWAY_DROP_LOBBY = 45000, AWAY_DROP_GAME = 120000;
 let SKEW = 0;                                   // the smoke test fast-forwards the clock with this
 const now = () => Date.now() + SKEW;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -344,7 +347,23 @@ async function fetchSet(word, loose){
     return { ok:true, map };
   } catch(e){ return { ok:false, map:null }; }
 }
-function commonCount(set){ let n = 0; for(const [w, e] of set.map) if(e.f >= 1.5 && w.indexOf(' ') < 0) n++; return n; }
+// "x-ray", "x ray" and "xray" are the same answer.
+const wkey = w => String(w || '').replace(/[^a-z]/g, '');
+// Finds a typed word in a rhyme set, ignoring hyphens, spaces and apostrophes.
+function lookup(set, w){
+  if(!set || !set.ok || !set.map) return null;
+  if(set.map.has(w)) return [w, set.map.get(w)];
+  if(!set.keys){ set.keys = new Map(); for(const k of set.map.keys()){ const kk = wkey(k); if(!set.keys.has(kk)) set.keys.set(kk, k); } }
+  const hit = set.keys.get(wkey(w));
+  return hit ? [hit, set.map.get(hit)] : null;
+}
+// A short list of words that never count and never show up on screen (it's a school
+// crowd). Stored rot13 so the source doesn't read like a swear jar.
+const r13 = s => s.replace(/[a-z]/g, c => String.fromCharCode((c.charCodeAt(0) - 84) % 26 + 97));
+const BAD_PART = r13('shpx fuvg phag avtt sntt ovgpu juber chffl jnax wvmm qvyqb zbgures').split(' ');
+const BAD_WORD = new Set(r13('qvpx qvpxf pbpx pbpxf nff nffrf nffubyr gvg gvgf gvggl gjng fyhg fyhgf snt sntf cevpx cevpxf cvff cvffrq phz cbea encr encrq encvfg ergneq ergneqrq fcvp puvax xvxr qlxr genaal pbba pbbaf tbbx onfgneq obare ubeal anmv anmvf arteb ubr ubrf fxnax').split(' '));
+function rude(w){ const k = wkey(w); return BAD_WORD.has(k) || String(w).split(/[\s-]+/).some(t => BAD_WORD.has(t)) || BAD_PART.some(b => k.indexOf(b) >= 0); }
+function commonCount(set){ let n = 0; for(const [w, e] of set.map) if(e.f >= 1.5 && w.indexOf(' ') < 0 && !rude(w)) n++; return n; }
 
 // ══════════════ SOUND ══════════════
 const Sound = (() => {
@@ -393,7 +412,8 @@ function myName(){ return (($('myname').value || '').trim().slice(0,14)) || 'Rhy
 // ══════════════ NET ══════════════
 const CODE_A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 function rcode(n){ let s = ''; const r = new Uint8Array(n); crypto.getRandomValues(r); for(const b of r) s += CODE_A[b % CODE_A.length]; return s; }
-const MY_CID = rcode(6);
+// Kept per browser tab, so a phone that reloads or reconnects is still the same player.
+const MY_CID = (() => { try { let c = sessionStorage.getItem('rhymebomb.cid'); if(!c || SMOKE){ c = rcode(6); sessionStorage.setItem('rhymebomb.cid', c); } return c; } catch(e){ return rcode(6); } })();
 function wsURL(room, role){
   const base = window.GLITCHBOX_WS && !/PLACEHOLDER/i.test(window.GLITCHBOX_WS)
     ? window.GLITCHBOX_WS : (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws';
@@ -401,22 +421,44 @@ function wsURL(room, role){
 }
 let MODE = 'off';   // off | host | guest | local
 const net = {
-  ws:null, code:'', online:false,
+  ws:null, code:'', role:'', online:false, want:false, tries:0, timer:0, onOpen:null, heard:0, openedAt:0,
   connect(room, role, onOpen){
-    this.close(); this.code = room; this.online = true;
-    homeStatus('Connecting…');
+    this.close(); this.code = room; this.role = role; this.onOpen = onOpen; this.want = true; this.tries = 0;
+    homeStatus('Connecting…'); this.open();
+  },
+  open(){
+    clearTimeout(this.timer);
+    if(this.ws){ this.ws.onclose = null; try { this.ws.close(); } catch(e){} this.ws = null; }
     let ws;
-    try { ws = new WebSocket(wsURL(room, role)); }
-    catch(e){ homeStatus('Couldn’t reach the game server.', true); this.online = false; return; }
-    this.ws = ws;
-    ws.onopen = () => onOpen && onOpen();
-    ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch(e){ return; } handleNet(m); };
-    ws.onerror = () => homeStatus('Couldn’t reach the game server. Check your connection.', true);
-    ws.onclose = () => { if(!this.online) return; this.online = false; dropToHome('Lost the connection to the game server.'); };
+    try { ws = new WebSocket(wsURL(this.code, this.role)); } catch(e){ this.lost(); return; }
+    this.ws = ws; this.openedAt = this.heard = Date.now();
+    ws.onopen = () => { this.online = true; this.heard = Date.now(); this.onOpen && this.onOpen(); };
+    ws.onmessage = ev => { this.heard = Date.now(); let m; try { m = JSON.parse(ev.data); } catch(e){ return; } handleNet(m); };
+    ws.onclose = () => { if(this.ws !== ws) return; this.ws = null; this.online = false; this.lost(); };
+  },
+  // Phones drop the connection whenever the screen locks or you switch apps, so once
+  // you're in a room it keeps quietly reconnecting instead of throwing you out.
+  lost(){
+    if(!this.want) return;
+    if(G.phase === 'off'){ this.want = false; MODE = 'off'; homeStatus('Couldn’t reach the game server. Check your connection.', true); return; }
+    this.tries++;
+    if(this.tries > 45){ dropToHome('Lost the connection to the game server.'); return; }
+    setConn('Reconnecting…');
+    clearTimeout(this.timer); this.timer = setTimeout(() => this.open(), Math.min(4000, 300 * this.tries));
+  },
+  retry(){ if(!this.want) return; if(this.ws){ this.ws.onclose = null; try { this.ws.close(); } catch(e){} this.ws = null; } this.online = false; this.lost(); },
+  nudge(){ if(this.want && !this.online){ clearTimeout(this.timer); this.open(); } },
+  // A socket can look open after a phone wakes up but carry nothing. Both sides speak
+  // every 2s, so a long silence means it's dead: throw it away and reconnect.
+  stale(limit){
+    if(!this.want || !this.ws) return false;
+    if(this.ws.readyState === 0) return Date.now() - this.openedAt > 8000;
+    return this.ws.readyState !== 1 || Date.now() - this.heard > limit;
   },
   send(o){ if(this.online && this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); },
-  close(){ this.online = false; if(this.ws){ this.ws.onclose = null; try { this.ws.close(); } catch(e){} this.ws = null; } },
+  close(){ this.want = false; this.online = false; clearTimeout(this.timer); if(this.ws){ this.ws.onclose = null; try { this.ws.close(); } catch(e){} this.ws = null; } },
 };
+function setConn(t){ const e = $('conn'); if(!e) return; e.textContent = t || ''; e.classList.toggle('hidden', !t); }
 
 // ══════════════ SHARED STATE ══════════════
 // G is what everyone sees (the host broadcasts it). HS is the host's private bookkeeping.
@@ -429,7 +471,7 @@ const alive = () => G.players.filter(p => p.alive);
 const isHostSide = () => MODE === 'host' || MODE === 'local';
 
 function packState(){
-  return { t:'st', ph:G.phase, pl:G.players.map(p => [p.cid, p.name, p.ci, p.hearts, p.score, p.alive ? 1 : 0, p.rh]),
+  return { t:'st', ph:G.phase, pl:G.players.map(p => [p.cid, p.name, p.ci, p.hearts, p.score, p.alive ? 1 : 0, p.rh, p.away ? 1 : 0, p.wait ? 1 : 0]),
            cur:G.cur, wd:G.word, us:G.used.map(u => [u.w, u.c, u.p]), left:Math.max(0, G.deadline - now()), tot:G.total,
            rn:G.round, tn:G.turn, set:G.settings, h:G.host, bm:G.boom, win:G.winner, off:G.offline ? 1 : 0, sp:G.started };
 }
@@ -440,17 +482,20 @@ function pushState(){ HS.lastPush = now(); hostOut(packState()); }
 function nextColor(){ for(let i=0;i<COLORS.length;i++) if(!G.players.some(p => p.ci === i)) return i; return G.players.length % COLORS.length; }
 function newPlayer(cid, name){
   const inGame = G.phase !== 'lobby' && G.phase !== 'over' && G.phase !== 'off';
-  return { cid, name:String(name || 'Rhymer').slice(0,14), ci:nextColor(), hearts:inGame ? 0 : G.settings.hearts,
-           score:0, alive:!inGame, rh:0 };
+  // `wait`: joined while a game was running, so they sit this one out and play the next.
+  return { cid, name:cleanName(name), ci:nextColor(), hearts:inGame ? 0 : G.settings.hearts,
+           score:0, alive:!inGame, rh:0, away:false, wait:inGame };
 }
+function cleanName(n){ return String(n || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0,14) || 'Rhymer'; }
 
 function hostAddPlayer(cid, name){
   HS.seen[cid] = now();
   const p = P(cid);
-  if(p){ p.name = String(name || p.name).slice(0,14); pushState(); return; }
+  // Someone coming back (reconnected or refreshed): same seat, same hearts, same score.
+  if(p){ p.name = cleanName(name || p.name); p.away = false; pushState(); return; }
   if(G.players.length >= MAX_PLAYERS){ net.send({ t:'full', to:cid }); return; }
   G.players.push(newPlayer(cid, name));
-  feedOut((String(name || 'Someone').slice(0,14)) + ' joined.' + (G.phase === 'play' || G.phase === 'boom' || G.phase === 'load' ? ' They’ll play next game.' : ''), 'sys');
+  feedOut(cleanName(name) + ' joined.' + (G.phase === 'play' || G.phase === 'boom' || G.phase === 'load' ? ' They’ll play next game.' : ''), 'sys');
   pushState();
 }
 function hostRemove(cid, why){
@@ -460,7 +505,7 @@ function hostRemove(cid, why){
   const after = wasCur ? nextAlive(cid) : '';
   G.players = G.players.filter(x => x.cid !== cid);
   delete HS.seen[cid];
-  feedOut(p.name + (why === 'kick' ? ' was kicked.' : ' left.'), 'bad');
+  feedOut(p.name + (why === 'kick' ? ' was kicked.' : why === 'gone' ? '’s phone never came back.' : ' left.'), 'bad');
   if(G.phase === 'play' || G.phase === 'load' || G.phase === 'boom'){
     if(checkOver()) return;
     if(wasCur) G.cur = after;
@@ -485,14 +530,18 @@ function readSettings(){
 
 // ── host: turn order ──
 // Seat order is G.players order.
+// Players whose phone went quiet are skipped until they're back.
 function nextAlive(cid){
   const list = G.players;
   const idx = list.findIndex(p => p.cid === cid);
   for(let k=1;k<=list.length;k++){
     const p = list[(idx + k + list.length) % list.length];
-    if(p && p.alive && p.cid !== cid) return p.cid;
+    if(p && p.alive && !p.away && p.cid !== cid) return p.cid;
   }
-  return P(cid) && P(cid).alive ? cid : '';
+  const me = P(cid);
+  if(me && me.alive && !me.away) return cid;
+  const any = list.find(p => p.alive);
+  return any ? any.cid : '';
 }
 function turnLen(){
   const s = G.settings;
@@ -521,9 +570,10 @@ async function takeWord(){
 function hostStartGame(){
   if(!isHostSide()) return false;
   if(G.players.length < (MODE === 'local' ? 1 : 2)) return false;
-  G.players.forEach(p => { p.hearts = G.settings.hearts; p.score = 0; p.alive = true; p.rh = 0; });
+  G.players.forEach(p => { p.hearts = G.settings.hearts; p.score = 0; p.alive = true; p.rh = 0; p.wait = false; });
   G.started = G.players.length; G.round = 0; G.winner = ''; G.boom = null;
-  G.cur = G.players[(Math.random() * G.players.length) | 0].cid;
+  const here = G.players.filter(p => !p.away);
+  G.cur = (here.length ? here : G.players)[(Math.random() * (here.length || G.players.length)) | 0].cid;
   HS.prompts = []; HS.next = null;
   feedOut('Game on! Don’t be holding the bomb.', 'sys');
   newRound();
@@ -541,7 +591,7 @@ async function newRound(){
   if(wait > 0 && !SMOKE) await new Promise(r => setTimeout(r, wait));
   if(gen !== HS.gen) return;
   HS.set = set; G.offline = !set.ok; G.word = w;
-  if(!P(G.cur) || !P(G.cur).alive) G.cur = nextAlive(G.cur);
+  if(!P(G.cur) || !P(G.cur).alive || P(G.cur).away) G.cur = nextAlive(G.cur);
   G.phase = 'play'; G.turn++;
   HS.turnEnd = now() + turnLen() * 1000;
   HS.potatoEnd = now() + (20 + Math.random() * 25) * 1000;
@@ -551,18 +601,22 @@ async function newRound(){
 // Returns '' when the rhyme counts, otherwise the reason it doesn't.
 function judge(w){
   if(!w || !/[a-z]/.test(w)) return 'type a word';
-  if(w === G.word) return 'that’s the word itself';
-  if(G.used.some(u => u.w === w)) return 'already said';
-  if(HS.set && HS.set.ok) return HS.set.map.has(w) ? '' : 'doesn’t rhyme';
+  if(rude(w)) return 'keep it clean';
+  const k = wkey(w), hit = lookup(HS.set, w);
+  if(k === wkey(G.word)) return 'that’s the word itself';
+  if(G.used.some(u => wkey(u.w) === k)) return 'already said';
+  if(HS.set && HS.set.ok) return hit ? '' : 'doesn’t rhyme';
   return looseRhyme(G.word, w) ? '' : 'doesn’t rhyme';
 }
 function hostRhyme(cid, raw){
   if(G.phase !== 'play' || cid !== G.cur) return;
   const p = P(cid); if(!p) return;
-  const w = norm(raw).slice(0, 30);
+  let w = norm(raw).slice(0, 30);
   const why = judge(w);
   if(why){ hostOut({ t:'bad', cid, w, why }); return; }
-  const e = HS.set && HS.set.ok ? HS.set.map.get(w) : null;
+  const hit = lookup(HS.set, w);
+  if(hit) w = hit[0];                 // the dictionary's spelling ("xray" -> "x-ray")
+  const e = hit ? hit[1] : null;
   const pts = Math.min(6, (e && e.s) || sylls(w));
   G.used.push({ w, c:cid, p:pts });
   p.score += pts; p.rh++;
@@ -576,13 +630,18 @@ function hostRhyme(cid, raw){
 }
 function hostBoom(){
   const p = P(G.cur);
-  if(!p) return;
+  if(!p){
+    // Nobody valid holds it (shouldn't happen): hand it on rather than stall the fuse.
+    if(checkOver()) return;
+    G.cur = nextAlive(G.cur); G.turn++; HS.turnEnd = now() + turnLen() * 1000; syncDeadline(); pushState();
+    return;
+  }
   p.hearts = Math.max(0, p.hearts - 1);
   if(!p.hearts) p.alive = false;
   const said = new Set(G.used.map(u => u.w));
   let missed = [];
   if(HS.set && HS.set.ok){
-    missed = [...HS.set.map].filter(([w, e]) => !said.has(w) && w.indexOf(' ') < 0 && e.f >= 1)
+    missed = [...HS.set.map].filter(([w, e]) => !said.has(w) && w.indexOf(' ') < 0 && e.f >= 1 && !rude(w))
       .sort((a, b) => b[1].f - a[1].f).slice(0, 8).map(x => x[0]);
   }
   G.boom = { c:p.cid, m:missed, out:p.alive ? 0 : 1 };
@@ -608,7 +667,18 @@ function hostTick(){
   if(G.phase === 'play' && (t >= HS.turnEnd || (G.settings.mode === 'potato' && t >= HS.potatoEnd))) hostBoom();
   else if(G.phase === 'boom' && t >= HS.nextAt){ if(!checkOver()) newRound(); }
   if(MODE === 'host'){
-    for(const p of G.players.slice()) if(p.cid !== MY_CID && t - (HS.seen[p.cid] || t) > GUEST_TIMEOUT) hostRemove(p.cid, 'timeout');
+    for(const p of G.players.slice()){
+      if(p.cid === MY_CID) continue;
+      const quiet = t - (HS.seen[p.cid] || t);
+      // A locked phone keeps its seat, hearts and score; the bomb just skips it.
+      if(quiet > GUEST_TIMEOUT && !p.away){
+        p.away = true;
+        feedOut(p.name + '’s phone went quiet.', 'bad');
+        if(p.cid === G.cur && G.phase === 'play'){ G.cur = nextAlive(p.cid); G.turn++; HS.turnEnd = t + turnLen() * 1000; syncDeadline(); }
+        pushState();
+      }
+      if(p.away && quiet > (G.phase === 'lobby' || G.phase === 'over' ? AWAY_DROP_LOBBY : AWAY_DROP_GAME)) hostRemove(p.cid, 'gone');
+    }
     if(t - HS.lastPush > 2000) pushState();
   }
 }
@@ -617,34 +687,51 @@ function hostTick(){
 function handleNet(m){
   switch(m.t){
     case 'created':
-      homeStatus('');
+      homeStatus(''); setConn(''); net.tries = 0;
+      if(MODE === 'host' && G.phase !== 'off' && G.host === MY_CID){
+        // Back after a dropped connection (or a page refresh): carry on where we were.
+        G.players.forEach(p => { HS.seen[p.cid] = now(); });
+        pushState(); saveSession();
+        return;
+      }
       G.phase = 'lobby'; G.host = MY_CID; HS.seen = {};
       G.players = []; G.players.push(newPlayer(MY_CID, myName()));
-      pushState(); loadLobbyFriends();
+      pushState(); saveSession(); loadLobbyFriends();
       return;
     case 'joined':
-      homeStatus('Joined — waiting for the host…');
-      lastHostMsg = now();
+      homeStatus('Joined. Waiting for the host…'); setConn(''); net.tries = 0;
+      lastHostMsg = now(); saveSession();
       net.send({ t:'hi', cid:MY_CID, name:myName() });
       return;
     case 'start':
       if(MODE === 'guest') net.send({ t:'hi', cid:MY_CID, name:myName() });
       return;
     case 'error':
+      // Mid-game this usually means the host is reconnecting: keep trying.
+      if(G.phase !== 'off' && net.want){ net.retry(); return; }
+      clearSession();
       homeStatus(m.msg || 'That didn’t work.', true);
       net.close(); MODE = 'off'; G.phase = 'off'; show('screen-home');
       return;
     case 'left': return;
   }
   if(MODE === 'host'){
+    const p = m.cid && P(m.cid);
+    if(p){
+      HS.seen[m.cid] = now();
+      if(p.away && m.t !== 'bye'){ p.away = false; feedOut(p.name + ' is back.', 'sys'); pushState(); }
+    }
     if(m.t === 'hi') hostAddPlayer(m.cid, m.name);
-    else if(m.t === 'hb'){ if(P(m.cid)) HS.seen[m.cid] = now(); else net.send({ t:'who', to:m.cid }); }
-    else if(m.t === 'r'){ if(P(m.cid)) HS.seen[m.cid] = now(); hostRhyme(m.cid, m.w); }
+    else if(m.t === 'hb'){ if(!p) net.send({ t:'who', to:m.cid }); }
+    else if(m.t === 'r') hostRhyme(m.cid, m.w);
     else if(m.t === 'ty') clientHandle(m);
     else if(m.t === 'bye') hostRemove(m.cid);
     return;
   }
-  if(MODE === 'guest') clientHandle(m);
+  if(MODE === 'guest'){
+    if(m.t === 'end'){ dropToHome('The host closed the room.'); return; }
+    clientHandle(m);
+  }
 }
 
 // ── every client (the host included) ──
@@ -657,7 +744,8 @@ function clientHandle(m){
       G.offline = !!m.off; G.started = m.sp; G.total = m.tot || 10; G.deadline = m.left ? now() + m.left : 0;
       if(MODE === 'guest') G.settings = m.set || G.settings;
       G.used = (m.us || []).map(r => ({ w:r[0], c:r[1], p:r[2] }));
-      G.players = m.pl.map(r => ({ cid:r[0], name:r[1], ci:r[2], hearts:r[3], score:r[4], alive:!!r[5], rh:r[6] }));
+      G.players = m.pl.map(r => ({ cid:r[0], name:r[1], ci:r[2], hearts:r[3], score:r[4], alive:!!r[5], rh:r[6], away:!!r[7], wait:!!r[8] }));
+      if(MODE === 'guest') setConn('');
       if(m.tn !== lastTurnSeen){
         lastTurnSeen = m.tn; typingText = ''; typingCid = '';
         if(G.phase === 'play' && (MODE === 'local' || G.cur === MY_CID)) Sound.turn();
@@ -675,7 +763,7 @@ function clientHandle(m){
       Sound.ok();
       const p = P(m.cid);
       flashGain(m.cid, m.p);
-      feed((p ? p.name : '?') + ' — ' + m.w + '  +' + m.p, '');
+      feed((p ? p.name : '?') + ': ' + m.w + '  +' + m.p, '');
       newChip = m.w;
       return;
     }
@@ -794,7 +882,7 @@ function renderLobby(){
   $('local-add').classList.toggle('hidden', !local || G.players.length >= MAX_PLAYERS || G.started === 1 && soloSetup);
   $('local-title').textContent = soloSetup ? 'SOLO PRACTICE' : 'PASS & PLAY';
   $('lobby-code').textContent = net.code || '····';
-  $('lobby-count').textContent = local ? (soloSetup ? 'You' : 'Players (' + G.players.length + '/' + MAX_PLAYERS + ') — pass the device around') : 'Players (' + G.players.length + '/' + MAX_PLAYERS + ')';
+  $('lobby-count').textContent = local ? (soloSetup ? 'You' : 'Players (' + G.players.length + '/' + MAX_PLAYERS + '), pass the device around') : 'Players (' + G.players.length + '/' + MAX_PLAYERS + ')';
   const list = $('lobby-list');
   if(local){
     // Don't rebuild while someone is typing a name.
@@ -860,17 +948,20 @@ $('rin').addEventListener('input', () => {
 let soloSetup = false;
 function rememberName(){ try { localStorage.setItem('rhymebomb.name', myName()); } catch(e){} }
 function loadSettings(){ try { const s = JSON.parse(localStorage.getItem('rhymebomb.set') || 'null'); if(s) G.settings = Object.assign(G.settings, s); } catch(e){} }
+// `resume` asks the relay to replace our old (possibly half-dead) host socket. The room
+// holds a few more sockets than seats, so a phone that's reconnecting isn't told it's full.
+function hostCreate(code){ net.send({ t:'create', code, max:MAX_PLAYERS + 4, resume:G.phase !== 'off' ? 1 : 0 }); }
 function hostRoom(){
-  Sound.wake(); rememberName(); loadSettings();
-  MODE = 'host';
+  Sound.wake(); rememberName(); loadSettings(); keepAwake();
+  MODE = 'host'; G.phase = 'off';
   const room = rcode(4);
-  net.connect(room, 'host', () => net.send({ t:'create', code:room, max:MAX_PLAYERS }));
+  net.connect(room, 'host', () => hostCreate(room));
 }
 function joinRoom(code){
   Sound.wake();
   const room = String(code || $('joincode').value || '').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4);
   if(room.length !== 4){ homeStatus('Room codes are four characters.', true); return; }
-  rememberName();
+  rememberName(); keepAwake();
   MODE = 'guest'; G.phase = 'off'; lastHostMsg = 0;
   net.connect(room, 'guest', () => net.send({ t:'join', code:room }));
 }
@@ -900,13 +991,58 @@ function backToLobby(){
   G.players.forEach(p => { p.alive = true; p.hearts = G.settings.hearts; });
   pushState();
 }
-function leaveRoom(){ if(MODE === 'guest') net.send({ t:'bye', cid:MY_CID }); dropToHome(''); }
+function leaveRoom(){
+  if(MODE === 'guest') net.send({ t:'bye', cid:MY_CID });
+  else if(MODE === 'host') net.send({ t:'end' });        // guests go home now instead of waiting
+  dropToHome('');
+}
 function dropToHome(msg){
+  clearSession(); setConn('');
   net.close(); MODE = 'off'; HS.gen++; G.phase = 'off'; G.players = []; lastHostMsg = 0; lastTurnSeen = -1; lastPhase = '';
   $('feed').innerHTML = ''; $('overlay').classList.add('hidden');
   show('screen-home');
   homeStatus(msg || '', !!msg);
 }
+
+// ── staying connected at a party ──
+const SKEY = 'rhymebomb.session';
+function saveSession(){
+  if(SMOKE || !net.code) return;
+  try {
+    if(MODE === 'host') sessionStorage.setItem(SKEY, JSON.stringify({ at:now(), mode:'host', code:net.code, G,
+      HS:{ prompts:HS.prompts, rhymes:HS.rhymes, turnEnd:HS.turnEnd, potatoEnd:HS.potatoEnd, nextAt:HS.nextAt } }));
+    else if(MODE === 'guest') sessionStorage.setItem(SKEY, JSON.stringify({ at:now(), mode:'guest', code:net.code }));
+  } catch(e){}
+}
+function clearSession(){ try { sessionStorage.removeItem(SKEY); } catch(e){} }
+// A refreshed tab picks the game back up: the host restores the room, a phone rejoins it.
+function resumeSession(){
+  let s = null; try { s = JSON.parse(sessionStorage.getItem(SKEY) || 'null'); } catch(e){}
+  if(!s || now() - s.at > 3 * 3600e3 || !s.code) return false;
+  const want = (new URLSearchParams(location.hash.replace(/^#/,'')).get('room') || '').toUpperCase();
+  if(want && want !== s.code){ clearSession(); return false; }    // a link to a different room wins
+  if(s.mode === 'guest'){ joinRoom(s.code); return true; }
+  if(s.mode !== 'host' || !s.G || !s.G.phase || s.G.phase === 'off') return false;
+  Object.assign(G, s.G);
+  Object.assign(HS, s.HS || {}, { seen:{}, set:null, next:null });
+  MODE = 'host'; net.code = s.code; keepAwake();
+  net.connect(s.code, 'host', () => hostCreate(s.code));
+  // The rhyme list for the word in play lived in memory, so deal a fresh word.
+  if(G.phase === 'play' || G.phase === 'load' || G.phase === 'boom') newRound();
+  render();
+  return true;
+}
+// Keep phones from going to sleep mid-game, where the browser allows it.
+let wakeLock = null;
+async function keepAwake(){
+  try { if(!wakeLock && navigator.wakeLock && document.visibilityState === 'visible'){ wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch(e){}
+}
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState !== 'visible' || MODE === 'off' || MODE === 'local') return;
+  keepAwake();
+  if(net.stale(3000)) net.retry(); else net.nudge();
+  if(MODE === 'guest' && net.online) net.send({ t:'hb', cid:MY_CID });
+});
 function copyInvite(){
   const url = location.origin + location.pathname + '#room=' + net.code;
   const b = $('copy-btn');
@@ -914,11 +1050,21 @@ function copyInvite(){
     () => { b.textContent = 'Link copied!'; }, () => { b.textContent = url; });
   setTimeout(() => { b.textContent = 'Copy invite link'; }, 2500);
 }
-// Guests: heartbeat to the host, and give up if the host goes quiet.
+// Heartbeats: the host re-sends the state; guests say they're still here, and wait a
+// while for a host whose phone dropped out before giving up on the room.
 setInterval(() => {
-  if(MODE !== 'guest' || !net.online) return;
-  net.send({ t:'hb', cid:MY_CID });
-  if(lastHostMsg && now() - lastHostMsg > HOST_TIMEOUT) dropToHome('The host left the game.');
+  if(MODE === 'host' && G.phase !== 'off'){
+    saveSession();
+    if(G.players.some(p => p.cid !== MY_CID && !p.away) && net.stale(7000)) net.retry();
+    return;
+  }
+  if(MODE !== 'guest') return;
+  if(G.phase !== 'off' && net.stale(6500)){ net.retry(); return; }
+  if(net.online) net.send({ t:'hb', cid:MY_CID });
+  if(!lastHostMsg || G.phase === 'off') return;
+  const quiet = now() - lastHostMsg;
+  if(quiet > HOST_GIVEUP) dropToHome('The host’s game has ended.');
+  else if(net.online) setConn(quiet > 7000 ? 'Waiting for the host to come back…' : '');
 }, 2000);
 // The host keeps judging the fuse even in a background tab (rAF stops there).
 setInterval(() => { if(isHostSide() && !SMOKE) hostTick(); }, 200);
@@ -940,7 +1086,7 @@ async function loadLobbyFriends(){
   try { st = await hubApi('/api/me'); } catch(e){ wrap.classList.add('hidden'); return; }
   wrap.classList.remove('hidden');
   const list = st.friends || [];
-  if(!list.length){ box.innerHTML = '<div class="note">No friends yet — add some from the GLITCHBOX menu.</div>'; return; }
+  if(!list.length){ box.innerHTML = '<div class="note">No friends yet. Add some from the GLITCHBOX menu.</div>'; return; }
   box.innerHTML = list.map(f => '<div class="wi-row"><span class="wi-dot'+(f.online ? ' on' : '')+'"></span>' +
     '<span class="wi-name">'+esc(f.name)+'</span><button class="wi-btn" data-sub="'+esc(f.sub)+'">Invite</button></div>').join('');
   box.querySelectorAll('.wi-btn').forEach(b => b.onclick = async () => {
@@ -955,8 +1101,8 @@ function autoRoom(){
   const room = (h.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4);
   if(room.length !== 4) return false;
   if(h.get('host') === '1'){
-    MODE = 'host'; rememberName(); loadSettings();
-    net.connect(room, 'host', () => net.send({ t:'create', code:room, max:MAX_PLAYERS }));
+    MODE = 'host'; G.phase = 'off'; rememberName(); loadSettings(); keepAwake();
+    net.connect(room, 'host', () => hostCreate(room));
   } else joinRoom(room);
   return true;
 }
@@ -972,7 +1118,7 @@ $('joincode').addEventListener('keydown', e => { if(e.key === 'Enter') joinRoom(
 $('myname').addEventListener('keydown', e => { if(e.key === 'Enter') hostRoom(); });
 requestAnimationFrame(frame);
 if(DEBUG) window.__RB = { G, HS, net, MY_CID, hostRhyme, hostStartGame, hostTick, RH, judge, get MODE(){ return MODE; } };
-if(!SMOKE) autoRoom();
+if(!SMOKE && !resumeSession()) autoRoom();
 
 // ══════════════ SMOKE TEST ══════════════
 if(SMOKE) setTimeout(async () => {
