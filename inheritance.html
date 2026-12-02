@@ -498,7 +498,7 @@ function sndInit(){
   if (SND.ctx || SMOKE || !SND.map) return;
   try {
     SND.ctx = new (window.AudioContext || window.webkitAudioContext)();
-    fetch('sfx/inheritance-sfx.m4a?v=202612021403').then(r => r.arrayBuffer()).then(b => SND.ctx.decodeAudioData(b)).then(b => SND.buf = b).catch(() => {});
+    fetch('sfx/inheritance-sfx.m4a?v=202612021404').then(r => r.arrayBuffer()).then(b => SND.ctx.decodeAudioData(b)).then(b => SND.buf = b).catch(() => {});
   } catch(e){}
 }
 function sfx(name, vol = 1, rate = 1){
@@ -1473,7 +1473,7 @@ function resolveNote(n){
   else if (t.isHeir) {
     // an Heir dodges it as often as you used to dodge when something was coming
     dodged = t.dashT > 0;
-    if (!dodged && t.dashCd <= 0 && rnd() < clamp(t.habits.dashReact, 0.1, 0.9)) { const [ddx, ddy] = heirDashDir(t); startDash(t, ddx, ddy); dodged = true; }
+    if (!dodged && t.dashCd <= 0 && !powerBusy(t) && rnd() < clamp(t.habits.dashReact, 0.1, 0.9)) { const [ddx, ddy] = heirDashDir(t); startDash(t, ddx, ddy); dodged = true; }
   }
   if (dodged) {
     fx.push({kind:'ring', x:t.x, y:t.y - 4, t:0, max:0.35, r:12, col:'#f2f2f2'}); sfx('stone', 0.6, 0.6);
@@ -1528,7 +1528,7 @@ function damage(t, dmg, src, o = {}){
   if (t.infT > 0) { if (!(t.infFx > 0)) { t.infFx = 0.12; fx.push({kind:'ring', x:t.x, y:t.y - 3, t:0, max:0.25, r:INF_R - 6, col:POWERS.inf.color}); } return 0; }
   if (t.isClone) { popClone(t); return dmg; }
   if (t === P) {
-    if (state !== 'play') return 0;
+    if (state !== 'play' || (RUN && RUN.won)) return 0;
     if (!o.raw && (P.dashT > 0 || P.inv > 0)) return 0;
   } else if (!o.raw && (t.dashT > 0 || t.under)) return 0;
   if (t.chiT > 0) return 0;   // Chidori: untouchable mid-dash
@@ -2002,9 +2002,10 @@ function updatePlayer(dt){
   P.aim = input.bot ? input.bot.aim : Math.atan2(wmy - P.y, wmx - P.x);
   P.aimDist = input.bot ? (input.bot.aimDist || 80) : Math.hypot(wmx - P.x, wmy - P.y);
   // frozen in an Heir's stopped time: nothing at all; mid-lunge or mid-beam: you can only aim
-  if (P.frozenT > 0) { P.vx = P.vy = 0; return; }
+  if (P.frozenT > 0) { P.vx = P.vy = 0; if (P.dashT > 0) P.dashT -= dt; return; }
   P.face = Math.cos(P.aim) < 0 ? -1 : 1;
-  if (P.rasWind > 0 || P.lungeT > 0 || P.kameCharge > 0 || P.kameT > 0 || P.mantisWind > 0 || P.mleapT > 0 || P.chiWind > 0 || P.chiT > 0) { P.vx = P.vy = 0; return; }
+  // (the dodge timer keeps running: a dodge started just before a channel used to freeze and make you untouchable for all of it)
+  if (P.rasWind > 0 || P.lungeT > 0 || P.kameCharge > 0 || P.kameT > 0 || P.mantisWind > 0 || P.mleapT > 0 || P.chiWind > 0 || P.chiT > 0) { P.vx = P.vy = 0; if (P.dashT > 0) P.dashT -= dt; return; }
   // number keys: 1-5 a themed mode, 0 (or the key left of 1) your own spells
   const modeKey = input.bot ? input.bot.mode : k.Backquote ? 0 : [0, 1, 2, 3, 4, 5].find(n => k['Digit' + n] || k['Numpad' + n]);
   if (modeKey != null) switchMode(modeKey);
@@ -2116,8 +2117,10 @@ function bossFallFx(e, cols, crown){
   fx.push({kind:'pop', x:e.x, y:e.y - 6, t:0, max:0.6, r:60, col:cols[0], real:true}, {kind:'pop', x:e.x, y:e.y - 6, t:-0.1, max:0.6, r:34, col:'#ffffff', real:true});
   if (crown) fx.push({kind:'crownfall', x:e.x - 2, y:e.y + e.r, z:-16, vz:-60, vx:(rnd() < 0.5 ? -1 : 1) * 25, t:0, max:2.5, real:true});
 }
+// a boss is down: what it left in the air (and its clones' shots, its nova, burns) can't kill you after it
+function bossDownSafe(){ P.inv = Math.max(P.inv, 2.5); P.burnT = 0; shots = shots.filter(s => s.team === 'p'); rings = rings.filter(r => r.team === 'p'); zones = zones.filter(z => z.team === 'p'); notes = notes.filter(n => n.tgt !== P); hacks = hacks.filter(h => h.tgt !== P); }
 function heirFalls(e){
-  sfx('heir_die', 0.9); shake = 5; hitstop = 0.15;
+  sfx('heir_die', 0.9); shake = 5; hitstop = 0.15; bossDownSafe();
   bossFallFx(e, [C.ghost, '#ffffff', C.ghostD], true); banner(e.heir.name, 'laid to rest', C.parch);
   const h = e.heir, f = RUN.floor;
   RUN.rested = (RUN.rested || 0) + 1;
@@ -2127,30 +2130,34 @@ function heirFalls(e){
   RUN.gold += 20 + 10 * f;
   dropOwned(e);
   shots = shots.filter(s => s.owner !== e);
-  later(1.6, () => { state = 'modal'; showReclaim(h); });
+  later(1.6, () => { if (state !== 'play') return; state = 'modal'; showReclaim(h); });
 }
 function dropOwned(e){ wisps = wisps.filter(w => w.owner !== e); marks = marks.filter(m => m.owner !== e); echoes = echoes.filter(x => x.c !== e); notes = notes.filter(n => n.by !== e); clones = clones.filter(cl => cl.owner !== e); zones = zones.filter(z => z.owner !== e); cuts = cuts.filter(k => k.owner !== e); hacks = hacks.filter(h => h.by !== e); }
 function mirrorFalls(e){
-  sfx('heir_die', 0.8, 1.3); shake = 4; hitstop = 0.12;
+  sfx('heir_die', 0.8, 1.3); shake = 4; hitstop = 0.12; bossDownSafe();
   RUN.mirrorDone = true;
   dropOwned(e);
   shots = shots.filter(s => s.owner !== e);
   for (let i = 0; i < 16; i++) fx.push({kind:'spark', x:e.x, y:e.y, vx:(rnd()-.5)*160, vy:(rnd()-.5)*160, t:0, max:0.6, col:pick(['#cfd6e0', '#ffffff', '#8a94a4'])});
-  later(0.7, () => { state = 'modal'; showMirrorReward(e.heir); });
+  later(0.7, () => { if (state !== 'play') return; state = 'modal'; showMirrorReward(e.heir); });
 }
 function founderFalls(e){
-  sfx('heir_die', 1, 0.7); shake = 7; hitstop = 0.2;
+  sfx('heir_die', 1, 0.7); shake = 7; hitstop = 0.2; bossDownSafe(); P.inv = 4; RUN.won = true;
   bossFallFx(e, [C.gold, '#fff3a0', C.crimson], false); banner('The Founder falls', 'the bells stop', C.gold);
   foes.forEach(f => f.hp = 0);
   save.wins++; save.tree.push({gen:RUN.gen, name:RUN.name + ' the Founder\'s Bane', look:RUN.look, floor:LAST_FLOOR, cause:'lived', words:'It is done. Let the next one sleep.', status:'won', spells:P.spells, runes:P.runes, kills:0});
   save.gen++; save.will = null; writeSave();
-  later(2, () => { state = 'modal'; showWin(); });
+  later(2, () => { if (state !== 'play') return; state = 'modal'; showWin(); });
 }
 
 /* ---------- main update ---------- */
 function update(dt){
   if (state === 'dying') {
-    RUN.dyingT -= dt; dt *= 0.25;
+    RUN.dyingT -= dt;
+    if (shake > 0) shake = Math.max(0, shake - dt * 8);
+    for (const f of fx) { f.t += dt * 0.5; if (f.vx !== undefined && f.kind !== 'chunk' && f.kind !== 'crownfall') { f.x += f.vx * dt * 0.5; f.y += f.vy * dt * 0.5; f.vx *= 0.96; f.vy *= 0.96; } }
+    fx = fx.filter(f => f.t < f.max);
+    dt *= 0.25;
     if (RUN.dyingT <= 0) { state = 'modal'; showWill(); return; }
   } else if (state !== 'play') return;
   if (hitstop > 0) { hitstop -= dt; return; }
@@ -2199,7 +2206,7 @@ function update(dt){
     if (e.sandWind > 0) { e.sandWind -= dt; if (e.sandWind <= 0) { e.sandT = e.sandDur; e.sandMax = e.sandDur; } else continue; }
     if (e.sandT > 0) { e.sandT -= dt; edt = dt * 2; sandeTrail(e, dt); if (e.sandT <= 0) { e.sandT = 0; sfx('sande_off', 0.5, 0.9); } }
     // committed to a power (stones lighting, hands gathering): it stands still and can be hit
-    if (e.isHeir && tickPowers(e, edt)) continue;
+    if (e.isHeir && tickPowers(e, edt)) { if (e.dashT > 0) e.dashT -= edt; continue; }
     if (e.isHeir) updateHeir(e, edt); else if (e.type === 'founder') updateFounder(e, edt); else updateFoe(e, edt);
   }
   foes = foes.filter(f => f.hp > 0 || !f.dead);
@@ -4395,6 +4402,21 @@ if (SMOKE) {
     save = freshSave(); save.sound = false; showTitle(); $('bStart').click(); ok(state === 'modal' && $('panel').textContent.includes('CHAPTER 1'), 'Descend on a new house opens chapter 1 and the run waits behind it (was playing behind the card)');
     { const y0 = P.y; input.keys = {KeyW:true}; step(30); input.keys = {}; ok(P.y === y0, 'you cannot walk around behind the chapter card'); }
     $('bGo').click(); ok(state === 'play', 'Go on starts the run');
+    // 32 fixes from a code review: deaths around a boss's fall, dodges frozen by a channel, the fall itself
+    fresh(); RUN.floor = LAST_FLOOR; room.cleared = false; const fdK = spawnFounder(); room.boss = fdK; P.hp = 3; P.inv = 0;
+    shots.push({x:P.x - 20, y:P.y, vx:200, vy:0, r:3, dmg:9, team:'e', owner:fdK, kind:'bone', life:2, pierce:0, hits:new Set()});
+    damage(fdK, 1e5, P); step(200);
+    ok(state === 'modal' && $('panel').textContent.includes('It Ends') && P.hp > 0 && save.tree.filter(t => t.status === 'heir').length === 0, 'killing the Founder at 3 health: the bones still in the air can\'t turn the win into a death');
+    ovOff(); state = 'play';
+    fresh(); RUN.floor = 2; room.cleared = false; const hK = heirFromRun(null); hK.cause = 'x'; hK.words = 'y'; save.heirs[2] = hK; const HK = spawnHeir(hK); room.heir = room.boss = HK;
+    rings.push({x:P.x, y:P.y, rad:4, max:54, dmg:999, team:'e', owner:HK, hit:new Set(), delay:0.2, col:C.ghost}); P.hp = 5; P.inv = 0;
+    damage(HK, 1e5, P); step(140);
+    ok(P.hp > 0 && state === 'modal' && $('panel').textContent.includes('laid to rest'), 'an Heir\'s nova still spreading when it dies can\'t kill you on the way to its card');
+    ovOff(); state = 'play'; delete save.heirs[2];
+    fresh(); room.cleared = false; P.spells[5] = 'kame'; unlock('kame'); P.dashCd = 0; startDash(P, 1, 0); P.cds[5] = 0; ok(cast(P, 5, 0), 'Kamehameha straight out of a dodge');
+    step(30); ok(!(P.dashT > 0) && P.kameCharge + P.kameT > 0, 'the dodge still ends on time while you channel (it used to last the whole beam)');
+    fresh(); room.cleared = false; P.inv = 0; P.hp = 1; damage(P, 5, {label:'a test'}); const shk = shake, spk = fx.find(f => f.kind === 'spark' && f.vx), spx = spk && spk.x; step(30);
+    ok(shake < shk && state === 'dying', 'the screen settles while you fall'); ok(spk && spk.x !== spx, 'and the burst keeps flying instead of hanging in the air'); step(100); ovOff(); state = 'play';
   } catch (err) { fail++; out.push('FAIL threw: ' + err.message + '\n' + err.stack); }
   const pre = document.createElement('pre'); pre.id = 'smokeout'; pre.textContent = `SMOKE ${fail ? 'FAIL' : 'PASS'} ${pass}/${pass + fail}\n` + out.join('\n'); document.body.appendChild(pre);
   document.title = `SMOKE ${fail ? 'FAIL' : 'PASS'} ${pass}/${pass + fail}`;
