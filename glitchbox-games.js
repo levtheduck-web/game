@@ -3,6 +3,7 @@
 // roster and its canvas art only ever live in one place.
 
 const GAMES=[
+  {name:"Shelby's Birthday Surprise",file:'shelby-surprise.html',emoji:'🎂',color:['#ffe1ee','#ff4f8b'],category:'multiplayer',tags:['new','hot','mp'],blurb:'A birthday party starring Shelby the real cat. Boop his nose, catch treats, find where he is hiding and grow a long cat. Every star lights a candle on the cake, then blow them out and Shelby meows Happy Birthday. Photo booth too. Play with friends online or by yourself'},
   {name:'OVERSTRIDE',         file:'overstride.html',            emoji:'👟',color:['#c8432b','#c9ff3b'],category:'multiplayer',tags:['new','hot','mp'],blurb:'A first-person foot race with gear. Sprint, jump hurdles, slide under bars, and buy upgrades like Sonic Boots, a time-slowing Chrono Spine and a grapple arm. Race friends online or work up the career.'},
   {name:'PING',               file:'ping.html',                  emoji:'🔊',color:['#000000','#7fd6c8'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Co-op horror in total darkness, in first person. You only see what your sounds bounce off, and the thing down there hears every one of them, even your real voice if you turn on your mic. Clap to light the room for your friends, or stay quiet and stay alive. 2-4 online or solo'},
   {name:'Night Market',       file:'night-market.html',          emoji:'🏮',color:['#17122b','#e2453c'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Run a food stall with your friends next door. Cook in first person, then sneak into their back yards and mess with their stuff. 2-8 online or solo'},
@@ -61,6 +62,13 @@ const _SC=(c)=>{for(let y=0;y<200;y+=4){c.fillStyle='rgba(0,0,0,0.1)';c.fillRect
 
 // ── THUMBNAIL DRAW FUNCTIONS ──
 const DRAW={
+'shelby-surprise':(c)=>{
+  // party paper, bunting, a pink and lilac cake with lit candles (the painted thumbs/ shot covers this once it loads)
+  c.fillStyle='#ffe1ee';c.fillRect(0,0,320,200);for(let x=0;x<320;x+=32){c.fillStyle='#ffd0e2';c.fillRect(x,0,15,200)}
+  const P=['#ff4f8b','#ffc23d','#2fc79b','#45b3ff','#9d7bff'];for(let i=0;i<9;i++){c.fillStyle=P[i%5];c.beginPath();c.moveTo(i*36+2,0);c.lineTo(i*36+32,0);c.lineTo(i*36+17,24);c.fill()}
+  c.fillStyle='#ff9cc2';c.fillRect(70,140,180,60);c.fillStyle='#b89cff';c.fillRect(100,100,120,42);c.fillStyle='#fff6fb';c.fillRect(100,96,120,8);c.fillRect(70,136,180,8);
+  for(let i=0;i<6;i++){const x=112+i*19;c.fillStyle=P[i%5];c.fillRect(x-3,76,6,22);c.fillStyle='#ffb12b';c.beginPath();c.ellipse(x,70,4,7,0,0,6.3);c.fill()}
+},
 'night-market':(c)=>{
   // a night street: string lights, three glowing stalls with striped awnings, a little crowd, steam off a wok
   _GV(c,0,0,320,200,'#0b0820','#1d1440','#2a1838');
@@ -1242,7 +1250,7 @@ const THUMB_IMGS = {};
 // Which games actually have a painted thumbs/<gid>.png. Asking for every game's file
 // meant ~43 failed downloads (404s) on every hub and play-page visit. Add a gid here
 // when a new shot goes into thumbs/.
-const THUMB_FILES = new Set(['overstride','five-nights-at-monkes','moving-mountains','gridlock','haymaker','tank-war-3d','frontline','rocket-roadster','mog-academy','soap-rocket']);
+const THUMB_FILES = new Set(['shelby-surprise','overstride','five-nights-at-monkes','moving-mountains','gridlock','haymaker','tank-war-3d','frontline','rocket-roadster','mog-academy','soap-rocket']);
 function drawThumb(ctx, g){
   const gid = g.file.replace('.html','');
   (DRAW[gid] || DRAW.fallback)(ctx, g);
