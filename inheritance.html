@@ -137,7 +137,7 @@ p{margin:8px 0;line-height:1.38}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:15px;margin:10px 0}
 .keys b{color:var(--gold);font-weight:600}
 #cursor{position:fixed;pointer-events:none;z-index:5}
-#tip{position:absolute;left:50%;top:34%;transform:translateX(-50%);max-width:70%;background:rgba(18,13,23,.88);border:2px solid var(--stone3);padding:6px 10px;font-size:14px;color:var(--bone);pointer-events:none;opacity:0;transition:opacity .4s;text-align:center}
+#tip{position:absolute;left:50%;top:15%;transform:translateX(-50%);max-width:70%;background:rgba(18,13,23,.88);border:2px solid var(--stone3);padding:6px 10px;font-size:14px;color:var(--bone);pointer-events:none;opacity:0;transition:opacity .4s;text-align:center}
 #tip b{color:var(--gold)}
 #toast{position:absolute;left:50%;top:22%;transform:translateX(-50%);font-family:'Jacquard 12',serif;font-size:44px;color:var(--gold);text-shadow:0 3px 0 #000;pointer-events:none;opacity:0;transition:opacity .4s;white-space:nowrap}
 #banner{position:absolute;left:0;right:0;top:58%;text-align:center;pointer-events:none;opacity:0}
@@ -495,7 +495,7 @@ function sndInit(){
   if (SND.ctx || SMOKE || !SND.map) return;
   try {
     SND.ctx = new (window.AudioContext || window.webkitAudioContext)();
-    fetch('sfx/inheritance-sfx.m4a?v=202612021350').then(r => r.arrayBuffer()).then(b => SND.ctx.decodeAudioData(b)).then(b => SND.buf = b).catch(() => {});
+    fetch('sfx/inheritance-sfx.m4a?v=202612021353').then(r => r.arrayBuffer()).then(b => SND.ctx.decodeAudioData(b)).then(b => SND.buf = b).catch(() => {});
   } catch(e){}
 }
 function sfx(name, vol = 1, rate = 1){
@@ -1929,7 +1929,6 @@ function enterRoom(){
     if (!save.story[RUN.floor]) { save.story[RUN.floor] = 1; writeSave(); state = 'modal'; showChapter(RUN.floor); }
     else toast(FLOORS[RUN.floor - 1]);
   } else if (type === 'combat') {
-    later(0.6, () => tip('hall', 'This hall is bigger than the screen. Squares on the edge point at foes you can\'t see, and the map is in the corner.'));
     const ci = RUN.plan.slice(0, RUN.ri + 1).filter(x => x === 'combat').length;
     let budget = 4 + Math.round(RUN.floor * 1.4) + ci, wave = [], waves = [];
     const pool = POOL[RUN.floor - 1];
@@ -2420,6 +2419,8 @@ function draw(){
     for (const e of ents) drawLandingCross(e);
     for (const r of rings) { if (r.delay > 0) continue; const k = r.rad / r.max, col = r.team === 'p' ? r.col : C.ghost; cx.strokeStyle = col; cx.globalAlpha = (1 - k) * 0.35; cx.lineWidth = 5; cx.beginPath(); cx.arc(Math.round(r.x), Math.round(r.y), r.rad, 0, 6.283); cx.stroke(); cx.globalAlpha = 1 - k; cx.lineWidth = 2; cx.stroke(); cx.strokeStyle = '#ffffff'; cx.lineWidth = 1; cx.globalAlpha = (1 - k) * 0.8; cx.beginPath(); cx.arc(Math.round(r.x), Math.round(r.y), Math.max(1, r.rad - 1), 0, 6.283); cx.stroke(); cx.globalAlpha = 1; }
     for (const e of ents) drawPowerFx(e);
+    // you are always drawn over the warnings, so you can see yourself inside a beam or a domain
+    if (P && P._draw && P.hp > 0 && state === 'play') { const d = P._draw; cx.globalAlpha = 0.9; cx.drawImage(d.img, d.x, d.y, d.w, d.h); cx.globalAlpha = 1; }
     for (const p of pickups) { if (p.kind === 'coin') { const f = Math.floor(p.t * 10) % 4; cx.drawImage(SPR.coin.r, 0, 0, 4, 4, Math.round(p.x - 2 + (f === 1 ? 1 : 0)), Math.round(p.y - 2 + Math.sin(p.t * 8)), f === 1 ? 2 : 4, 4); if (f === 0) { cx.fillStyle = '#fff3a0'; cx.fillRect(Math.round(p.x - 1), Math.round(p.y - 2 + Math.sin(p.t * 8)), 1, 1); } } else { const y = Math.round(p.y - 3 + Math.sin(p.t * 5)), x = Math.round(p.x - 2); cx.fillStyle = '#000'; cx.fillRect(x - 1, y - 3, 7, 9); cx.fillStyle = C.crimson; cx.fillRect(x, y, 5, 5); cx.fillStyle = '#ff6a7a'; cx.fillRect(x + 1, y + 1, 1, 2); cx.fillStyle = C.parch; cx.fillRect(x + 1, y - 2, 3, 2); } }
     for (const w of wisps) { cx.globalAlpha = 0.85; cx.drawImage(SPR.wisp.r, Math.round(w.x - 2), Math.round(w.y - 2)); cx.fillStyle = w.owner.team === 'p' ? 'rgba(255,251,232,.2)' : 'rgba(143,240,222,.3)'; cx.fillRect(Math.round(w.x - 3), Math.round(w.y - 3), 6, 6); cx.globalAlpha = 1; }
     for (const s of shots) drawShot(s);
@@ -2604,7 +2605,7 @@ function buildRoomBg(){
     const px = x * T, py = y * T, r = thash(x, y), base = (x + y) % 2 ? th.floorA : th.floorB;
     const stones = r < 0.55 ? [[0, 0, 16, 16]] : r < 0.75 ? [[0, 0, 16, 8], [0, 8, 16, 8]] : r < 0.9 ? [[0, 0, 8, 16], [8, 0, 8, 16]] : [[0, 0, 8, 8], [8, 0, 8, 8], [0, 8, 8, 8], [8, 8, 8, 8]];
     stones.forEach(([sx, sy, sw, sh], i) => {
-      const col = shadeHex(base, (thash(x, y, i + 1) - 0.5) * 0.16);
+      const col = shadeHex(base, (thash(x, y, i + 1) - 0.5) * 0.1);
       F(col, px + sx, py + sy, sw, sh);
       F(shadeHex(col, 0.07), px + sx + 1, py + sy + 1, sw - 2, 1); F(shadeHex(col, 0.04), px + sx + 1, py + sy + 1, 1, sh - 2);
       F(shadeHex(col, -0.14), px + sx + 1, py + sy + sh - 2, sw - 2, 1); F(shadeHex(col, -0.1), px + sx + sw - 2, py + sy + 1, 1, sh - 2);
@@ -2887,7 +2888,13 @@ function drawShot(s){
   }
   // hanging in an Infinity: a pale blue halo
   if (s.stall) { cx.fillStyle = POWERS.inf.color; cx.globalAlpha = 0.35; cx.fillRect(x - 3, y - 3, 7, 7); cx.globalAlpha = 1; }
-  if (s.kind === 'orb') { cx.fillStyle = col; cx.globalAlpha = 0.35; cx.fillRect(x - 6, y - 6, 12, 12); cx.globalAlpha = 1; cx.fillRect(x - 3, y - 3, 6, 6); cx.fillStyle = '#fff'; cx.fillRect(x - 1, y - 1, 2, 2); return; }
+  if (s.kind === 'orb') {
+    const t = performance.now() / 160;
+    cx.fillStyle = col; cx.globalAlpha = 0.25; cx.beginPath(); cx.arc(x, y, 8 + Math.sin(t * 2), 0, 6.283); cx.fill();
+    cx.globalAlpha = 1; cx.beginPath(); cx.arc(x, y, 4, 0, 6.283); cx.fill(); cx.fillStyle = '#ffffff'; cx.beginPath(); cx.arc(x - 1, y - 1, 2, 0, 6.283); cx.fill();
+    for (let i = 0; i < 3; i++) { const a = t + i * 2.09; cx.fillStyle = i ? col : '#ffffff'; cx.fillRect(Math.round(x + Math.cos(a) * 7), Math.round(y + Math.sin(a) * 5), 1, 1); }
+    return;
+  }
   if (s.kind === 'arrow') {
     const a = Math.atan2(s.vy, s.vx), cs = Math.cos(a), sn = Math.sin(a);
     cx.strokeStyle = '#000'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(s.x - cs * 7, s.y - sn * 7); cx.lineTo(s.x + cs, s.y + sn); cx.stroke();
