@@ -602,15 +602,23 @@ function newPlayer(cid, name){
            score:0, alive:!inGame, rh:0, away:false, wait:inGame };
 }
 function cleanName(n){ return String(n || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0,14) || 'Rhymer'; }
+// Two "Rhymer"s at one table is confusing: the second one becomes "Rhymer 2".
+function uniqueName(n, cid){
+  const base = cleanName(n), taken = nm => G.players.some(p => p.cid !== cid && p.name.toLowerCase() === nm.toLowerCase());
+  if(!taken(base)) return base;
+  for(let k = 2; k < 20; k++){ const nm = base.slice(0, 14 - String(k).length - 1) + ' ' + k; if(!taken(nm)) return nm; }
+  return base;
+}
 
 function hostAddPlayer(cid, name){
   HS.seen[cid] = now();
   const p = P(cid);
   // Someone coming back (reconnected or refreshed): same seat, same hearts, same score.
-  if(p){ p.name = cleanName(name || p.name); p.away = false; pushState(); return; }
+  if(p){ if(G.phase === 'lobby') p.name = uniqueName(name || p.name, cid); p.away = false; pushState(); return; }
   if(G.players.length >= MAX_PLAYERS){ net.send({ t:'full', to:cid }); return; }
-  G.players.push(newPlayer(cid, name));
-  feedOut(cleanName(name) + ' joined.' + (G.phase === 'play' || G.phase === 'boom' || G.phase === 'load' ? ' They’ll play next game.' : ''), 'sys');
+  const np = newPlayer(cid, name); np.name = uniqueName(name, cid);
+  G.players.push(np);
+  feedOut(np.name + ' joined.' + (G.phase === 'play' || G.phase === 'boom' || G.phase === 'load' ? ' They’ll play next game.' : ''), 'sys');
   pushState();
 }
 function hostRemove(cid, why){
@@ -988,7 +996,7 @@ function avatarCanvas(p, px, mood, crown){
   const c = document.createElement('canvas'), d = 2;
   c.width = c.height = px * d;
   const g = c.getContext('2d'); g.scale(d, d);
-  drawAvatar(g, px / 2, px * .44, px * .3, { color:COLORS[p.ci], ci:p.ci, mood:mood || 'idle', crown, t:p.ci * 0.9 });
+  drawAvatar(g, px / 2, px * .44, px * .3, { color:COLORS[p.ci], ci:p.ci, mood:mood || 'idle', crown, t:1 + p.ci * 0.9 });
   return c;
 }
 
@@ -1691,7 +1699,8 @@ function renderOverlay(){
     '<div class="acts">' + (canAgain ? '<button class="btn red" onclick="playAgain()">Play again</button><button class="btn small" onclick="backToLobby()">Change players or rules</button>'
               : '<div class="note">Waiting for the host to start another game…</div>') +
     '<button class="btn link" onclick="leaveRoom()">Leave</button></div></div>';
-  if(w){ const c = avatarCanvas(w, 120, solo ? 'idle' : 'win', !solo); c.className = 'hero'; $('res-hero').replaceWith(c); } else $('res-hero').remove();
+  const best = solo && w && bestSolo(w.score);
+  if(w){ const c = avatarCanvas(w, 120, solo && !best ? 'idle' : 'win', !solo || best); c.className = 'hero'; $('res-hero').replaceWith(c); } else $('res-hero').remove();
   box.querySelectorAll('.rank').forEach(row => {
     const p = P(row.dataset.cid); if(!p) return;
     row.querySelector('.av').replaceWith(avatarCanvas(p, 36, p.alive ? (p.cid === G.winner ? 'win' : 'idle') : 'out', p.cid === G.winner));
@@ -2244,6 +2253,10 @@ if(SMOKE) setTimeout(async () => {
   MODE = 'guest'; G.phase = 'lobby'; net.want = true;
   handleNet({ t:'end' });
   ok('when the host closes the room, guests go home at once', G.phase === 'off' && MODE === 'off' && /closed/.test($('home-status').textContent));
+  dropToHome('');
+  MODE = 'host'; handleNet({ t:'created' });
+  handleNet({ t:'hi', cid:'DUP1', name:'Rhymer' }); handleNet({ t:'hi', cid:'DUP2', name:'rhymer' }); handleNet({ t:'hi', cid:'DUP1', name:'Rhymer' });
+  ok('two players with the same name get told apart', new Set(G.players.map(p => p.name.toLowerCase())).size === G.players.length && G.players.length === 3);
   dropToHome('');
 
   const pre = document.createElement('pre');
