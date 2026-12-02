@@ -131,6 +131,8 @@ p{margin:8px 0;line-height:1.38}
 .titlebox .will{text-shadow:0 2px 0 #000}.titlebox .will b{color:var(--gold)}
 .titlebox .menu{margin-top:16px;display:flex;flex-direction:column;align-items:center;gap:2px}
 .titlebox .row2{display:flex;flex-wrap:wrap;justify-content:center}
+.winstats{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;margin:12px 0;font-size:14px;color:var(--dim)}
+.winstats b{display:block;font-size:26px;color:var(--bone);font-family:'Jacquard 12',serif;font-weight:400}
 .titlebox .foot{font-size:12px;margin-top:12px;text-shadow:0 2px 0 #000}
 .heirs-list{margin:12px auto;max-width:440px;text-align:left;font-size:15px;background:rgba(10,6,14,.55);border:1px solid rgba(143,240,222,.18);padding:6px 12px}
 .heirs-list div{padding:3px 0;border-bottom:1px dashed rgba(87,64,106,.6)}.heirs-list div:last-child{border-bottom:none}
@@ -495,7 +497,7 @@ function sndInit(){
   if (SND.ctx || SMOKE || !SND.map) return;
   try {
     SND.ctx = new (window.AudioContext || window.webkitAudioContext)();
-    fetch('sfx/inheritance-sfx.m4a?v=202612021353').then(r => r.arrayBuffer()).then(b => SND.ctx.decodeAudioData(b)).then(b => SND.buf = b).catch(() => {});
+    fetch('sfx/inheritance-sfx.m4a?v=202612021354').then(r => r.arrayBuffer()).then(b => SND.ctx.decodeAudioData(b)).then(b => SND.buf = b).catch(() => {});
   } catch(e){}
 }
 function sfx(name, vol = 1, rate = 1){
@@ -2100,15 +2102,24 @@ function finalizeDeath(will){
   writeSave();
   showDeathCard(heir, will, old);
 }
+// a boss going down: its light leaves it as motes, and (for an Heir) the crown drops and rolls
+function bossFallFx(e, cols, crown){
+  for (let i = 0; i < 40; i++) fx.push({kind:'spark', x:e.x + (rnd() - 0.5) * 14, y:e.y - rnd() * 14, vx:(rnd() - 0.5) * 20, vy:-15 - rnd() * 45, t:-rnd() * 0.4, max:1 + rnd() * 0.6, col:pick(cols), real:true});
+  fx.push({kind:'pop', x:e.x, y:e.y - 6, t:0, max:0.6, r:60, col:cols[0], real:true}, {kind:'pop', x:e.x, y:e.y - 6, t:-0.1, max:0.6, r:34, col:'#ffffff', real:true});
+  if (crown) fx.push({kind:'crownfall', x:e.x - 2, y:e.y + e.r, z:-16, vz:-60, vx:(rnd() < 0.5 ? -1 : 1) * 25, t:0, max:2.5, real:true});
+}
 function heirFalls(e){
   sfx('heir_die', 0.9); shake = 5; hitstop = 0.15;
+  bossFallFx(e, [C.ghost, '#ffffff', C.ghostD], true); banner(e.heir.name, 'laid to rest', C.parch);
   const h = e.heir, f = RUN.floor;
+  RUN.rested = (RUN.rested || 0) + 1;
   delete save.heirs[f];
   const t = save.tree.find(x => x.gen === h.gen); if (t) { t.status = 'rest'; t.restBy = RUN.name; t.kills = h.kills || 0; }
   writeSave();
   RUN.gold += 20 + 10 * f;
   dropOwned(e);
-  later(0.7, () => { state = 'modal'; showReclaim(h); });
+  shots = shots.filter(s => s.owner !== e);
+  later(1.6, () => { state = 'modal'; showReclaim(h); });
 }
 function dropOwned(e){ wisps = wisps.filter(w => w.owner !== e); marks = marks.filter(m => m.owner !== e); echoes = echoes.filter(x => x.c !== e); notes = notes.filter(n => n.by !== e); clones = clones.filter(cl => cl.owner !== e); zones = zones.filter(z => z.owner !== e); cuts = cuts.filter(k => k.owner !== e); hacks = hacks.filter(h => h.by !== e); }
 function mirrorFalls(e){
@@ -2121,10 +2132,11 @@ function mirrorFalls(e){
 }
 function founderFalls(e){
   sfx('heir_die', 1, 0.7); shake = 7; hitstop = 0.2;
+  bossFallFx(e, [C.gold, '#fff3a0', C.crimson], false); banner('The Founder falls', 'the bells stop', C.gold);
   foes.forEach(f => f.hp = 0);
   save.wins++; save.tree.push({gen:RUN.gen, name:RUN.name + ' the Founder\'s Bane', look:RUN.look, floor:LAST_FLOOR, cause:'lived', words:'It is done. Let the next one sleep.', status:'won', spells:P.spells, runes:P.runes, kills:0});
   save.gen++; save.will = null; writeSave();
-  later(1, () => { state = 'modal'; showWin(); });
+  later(2, () => { state = 'modal'; showWin(); });
 }
 
 /* ---------- main update ---------- */
@@ -2352,6 +2364,7 @@ function update(dt){
   for (const b of beams) b.t -= dt; beams = beams.filter(b => b.t > 0);
   for (const f of fx) {
     const dt = f.real ? realDt : wdt; f.t += dt;
+    if (f.kind === 'crownfall') { f.x += f.vx * dt; f.z += f.vz * dt; f.vz += 300 * dt; if (f.z > 0) { f.z = 0; f.vz *= -0.4; f.vx *= 0.6; if (Math.abs(f.vz) > 20) sfx('coin', 0.3, 0.6); } continue; }
     if (f.kind === 'chunk') { f.x += f.vx * dt; f.z += f.vy * dt; f.vy += f.g * dt; if (f.z > 0) { f.z = 0; f.vy *= -0.35; f.vx *= 0.6; } f.vx *= 0.98; continue; }
     if (f.vx !== undefined) { f.x += f.vx * dt; f.y += f.vy * dt; const dr = f.kind === 'dust' ? 0.985 : 0.9; f.vx *= dr; f.vy *= dr; }
   }
@@ -2626,7 +2639,7 @@ function buildRoomBg(){
     F(th.carpet, px, py, cw, T); F(shadeHex(th.carpet, -0.35), px, py, 1, T); F(shadeHex(th.carpet, -0.35), px + cw - 1, py, 1, T);
     F(C.gold, px + 2, py, 1, T); F(C.gold, px + cw - 3, py, 1, T); b.globalAlpha = 0.5; F(C.gold, px + cw / 2 - 2, py + 6, 4, 4); F(th.carpet, px + cw / 2 - 1, py + 7, 2, 2); b.globalAlpha = 1; }
   // the clutter that doesn't flicker
-  const prev = cx; cx = b; for (const [x, y, k] of room.deco) if (!g[y][x] && !isCandle(set, k)) drawDeco(set, k, x * T, y * T, x, y); cx = prev;
+  const prev = cx; cx = b; try { for (const [x, y, k] of room.deco) if (!g[y][x] && !isCandle(set, k)) drawDeco(set, k, x * T, y * T, x, y); } finally { cx = prev; }
   // ---- shadows where stone meets the floor (under the top wall, under and right of every pillar, inside the side walls)
   const shade = (x0, y0, w, h, dir) => { const gr = dir === 'down' ? b.createLinearGradient(0, y0, 0, y0 + h) : b.createLinearGradient(x0, 0, x0 + w, 0); gr.addColorStop(0, 'rgba(5,2,8,0.6)'); gr.addColorStop(1, 'rgba(5,2,8,0)'); b.fillStyle = gr; b.fillRect(x0, y0, w, h); };
   for (let y = 0; y < room.h; y++) for (let x = 0; x < room.w; x++) {
@@ -2925,6 +2938,7 @@ function drawFx(f){
   }
   if (f.kind === 'cast') { const r = Math.round(4 * (1 - k)) + 1, x = Math.round(f.x), y = Math.round(f.y); cx.fillStyle = f.col; cx.globalAlpha = 1 - k; cx.fillRect(x - r, y, 2 * r + 1, 1); cx.fillRect(x, y - r, 1, 2 * r + 1); cx.fillStyle = '#ffffff'; cx.fillRect(x - 1, y - 1, 3, 3); cx.globalAlpha = 1; return; }
   if (f.kind === 'pop') { cx.strokeStyle = k < 0.3 ? '#ffffff' : f.col; cx.globalAlpha = 1 - k; cx.lineWidth = 2 - k; cx.beginPath(); cx.arc(Math.round(f.x), Math.round(f.y), f.r * (0.3 + k * 0.9), 0, 6.283); cx.stroke(); cx.globalAlpha = 1; return; }
+  if (f.kind === 'crownfall') { cx.globalAlpha = Math.min(1, (f.max - f.t) * 2); cx.fillStyle = 'rgba(0,0,0,.4)'; cx.fillRect(Math.round(f.x), Math.round(f.y + 1), 5, 1); cx.drawImage(SPR.crown.r, Math.round(f.x), Math.round(f.y - 3 + f.z)); cx.globalAlpha = 1; return; }
   if (f.kind === 'chunk') { cx.fillStyle = f.col; cx.globalAlpha = Math.min(1, (1 - k) * 2.5); cx.fillRect(Math.round(f.x), Math.round(f.y + f.z), f.s, f.s); cx.globalAlpha = 1; return; }
   if (f.kind === 'spark') { cx.fillStyle = f.col; cx.globalAlpha = 1 - k; cx.fillRect(Math.round(f.x), Math.round(f.y), 2, 2); cx.globalAlpha = 1; }
   else if (f.kind === 'smoke') { cx.fillStyle = `rgba(140,120,150,${0.5 * (1 - k)})`; const s = 2 + k * 5; cx.fillRect(Math.round(f.x - s / 2), Math.round(f.y - s / 2 - k * 6), Math.round(s), Math.round(s)); }
@@ -3562,7 +3576,14 @@ function showDeathCard(h, will, old){
   bindBtn('#bTree', () => showTree(showTitle));
 }
 function showWin(){
-  ov(`<div class="titlebox"><h1 style="font-size:72px">It Ends</h1><p>${RUN.name} of House ${save.house} slew the Founder.</p><p class="words" style="max-width:520px;margin:10px auto">${EPILOGUE}</p><p class="dim">${RUN.kills} foes. ${Math.round(RUN.t / 60)} minutes.</p><button class="btn main" id="bOn">Back to the house</button></div>`);
+  const gens = save.tree.filter(t => t.status !== 'won').length;
+  ov(`<div class="titlebox"><div class="crest" style="color:var(--gold)">♛</div><h1 style="font-size:84px">It Ends</h1>
+    <div id="pp" style="margin:10px auto 6px"></div>
+    <p><b style="color:var(--gold)">${RUN.name}</b> of House ${save.house}, generation ${RUN.gen}, slew the Founder.</p>
+    <p class="words" style="max-width:520px;margin:10px auto">${EPILOGUE}</p>
+    <div class="winstats"><span><b>${RUN.kills}</b> foes</span><span><b>${RUN.rested || 0}</b> heirs laid to rest</span><span><b>${Math.max(1, Math.round(RUN.t / 60))}</b> minutes</span><span><b>${gens}</b> of the family fell first</span></div>
+    <button class="btn main" id="bOn">Back to the house</button></div>`);
+  $('pp').appendChild(portrait(RUN.look, false, 6));
   bindBtn('#bOn', showTitle);
 }
 function showPause(){
