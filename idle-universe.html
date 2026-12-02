@@ -657,13 +657,20 @@ function checkAch(){
 
 /* ═══════════════════════════ SAVE ═══════════════════════════ */
 function snapshot(){ S.last=Date.now(); return JSON.parse(JSON.stringify(S)); }
+function cleanSave(d){
+ if(!d||typeof d!=='object') throw new Error('bad save');
+ const n=Object.assign(fresh(),d), obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+ n.opts=Object.assign(fresh().opts,obj(d.opts)); n.flags=obj(d.flags); n.ups=obj(d.ups); n.tree=obj(d.tree); n.ach=obj(d.ach);
+ n.owned=(Array.isArray(d.owned)?d.owned:[]).concat(Array(NB).fill(0)).slice(0,NB).map(v=>Math.max(0,Math.floor(+v||0)));
+ n.buffs=(Array.isArray(d.buffs)?d.buffs:[]).filter(b=>b&&typeof b==='object'&&b.t>0&&b.m>0&&b.max>0);
+ n.lawsSeen=(Array.isArray(d.lawsSeen)?d.lawsSeen:[]).filter(id=>LAWS.some(l=>l.id===id)); if(!n.lawsSeen.includes('std')) n.lawsSeen.unshift('std');
+ if(!LAWS.some(l=>l.id===n.law)) n.law='std';
+ for(const k of ['e','run','all','dm','dmTotal','clicks','clicksAll','comets','cometsAll','crunches','playRun','playAll','bestEps']) n[k]=isFinite(+n[k])&&+n[k]>=0?Math.min(MAXN,+n[k]):0;
+ n.pendingLaw=!!n.pendingLaw;
+ return n;
+}
 function restore(d){
- const base=fresh();
- S=Object.assign(base,d);
- S.opts=Object.assign(fresh().opts,d.opts||{});
- S.flags=d.flags||{}; S.owned=(d.owned||[]).concat(Array(NB).fill(0)).slice(0,NB).map(n=>Math.max(0,Math.floor(+n||0)));
- S.buffs=(d.buffs||[]).filter(b=>b&&b.t>0);
- for(const k of ['e','run','all','dm','dmTotal']) if(!isFinite(+S[k])||+S[k]<0) S[k]=0;
+ S=cleanSave(d);
  recalc(); vis.reset(); dirty=true;
 }
 function save(){ if(DEMO) return; try{ localStorage.setItem(saveKey(),JSON.stringify(snapshot())); }catch(e){} }
@@ -689,12 +696,12 @@ function receiveGift(g){
  const n=Number(g&&g.amount); if(!isFinite(n)||n<=0) return false;
  earn(n); dirty=true; save();
  const note=esc((g&&g.note)||'');
- showModal('<div class="kick">A gift from the owner</div><h2>Something arrived</h2>'+(note?'<p>“'+note+'”</p>':'<p>Someone up there likes your universe.</p>')+'<div class="big">+'+fmt(n)+'<em>energy</em></div><p style="margin-top:8px">added to your bank.</p><div class="row"><button class="btn" data-act="close">Nice!</button></div>');
+ showModal('<div class="kick">A gift from the owner</div><h2>Something arrived</h2>'+(note?'<p>“'+note+'”</p>':'<p>Someone up there likes your universe.</p>')+'<div class="big">+'+fmt(n)+'<em>energy</em></div><p style="margin-top:8px">added to your bank.</p><div class="row"><button class="btn" data-act="close">Nice!</button></div>',true);
  sfx('ach');
  return true;
 }
 window.addEventListener('glitchbox-gift',e=>{ if(!DEMO) receiveGift(e.detail); });
-if(window.GBSave) GBSave.register({ save:()=>S.all>0?snapshot():null, load:d=>{ restore(d); save(); if(S.pendingLaw) lawModal(); }, autosave:60 });
+if(window.GBSave) GBSave.register({ save:()=>(!DEMO&&!SMOKE&&S.all>0)?snapshot():null, load:d=>{ if(vis.cr) return; restore(d); save(); afterRestore(); }, autosave:60 });
 
 /* ═══════════════════════════ AUDIO ═══════════════════════════ */
 // Every effect is a real CC0 recording packed into one sprite (sfx/idle-universe-sfx.m4a,
@@ -730,7 +737,7 @@ let tapNote=0;
 function sfx(k,i){
  if(!S.opts.sound||!AU.ctx) return;
  const now=performance.now(), gap={tap:45,buy:55,buymany:90,mini:60,up:80,ach:300,appear:500,era:6000,ui:60}[k]||0;
- if(gap&&now-(AU.last[k]||0)<gap) return; AU.last[k]=now;
+ if(gap&&AU.last[k]!=null&&now-AU.last[k]<gap) return; AU.last[k]=now;
  if(AU.state===2){
   switch(k){
    case 'tap': { tapNote=(tapNote+1+(Math.random()*3|0))%Math.max(1,(SFXMAP.tap||[1]).length); play('tap',{idx:tapNote,vol:.5}); break; }
@@ -1329,6 +1336,7 @@ const vis={
   const ctx=cx, w=this.w[9], hx=this.heartX, hy=this.heartY;
   ctx.globalCompositeOperation='lighter';
   for(const e of this.ents){ if(e.k!==9) continue;
+   if(e.from&&!e.to&&orb.includes(e.from)&&orb.length>=2){ do{ e.to=orb[Math.random()*orb.length|0]; }while(e.to===e.from); e.f=0; e.dur=rnd(3,6); }
    if(!e.from||!orb.includes(e.from)||!orb.includes(e.to)){ if(orb.length>=2){ e.from=orb[Math.random()*orb.length|0]; do{ e.to=orb[Math.random()*orb.length|0]; }while(e.to===e.from); } else { e.from=e.to=null; } e.f=0; e.tr=[]; }
    e.f+=dt/e.dur; let x,y;
    if(e.from){ if(e.f>=1){ e.from=e.to; e.to=null; e.f=0; continue; } const a=e.from, b=e.to, mx=(a.x+b.x)/2-(b.y-a.y)*e.bend, my=(a.y+b.y)/2+(b.x-a.x)*e.bend, f=e.f, u=1-f; x=u*u*a.x+2*u*f*mx+f*f*b.x; y=u*u*a.y+2*u*f*my+f*f*b.y; }
@@ -1442,7 +1450,16 @@ function toast(html){
 }
 const mQueue=[];
 function showModal(h,queue){ if(queue&&$('modal').classList.contains('show')){ mQueue.push(h); return; } $('mbox').innerHTML=h; $('modal').classList.add('show'); hideTip(); }
-function closeModal(){ $('modal').classList.remove('show'); if(mQueue.length) setTimeout(()=>showModal(mQueue.shift()),120); }
+function closeModal(){ $('modal').classList.remove('show');
+ if(mQueue.length) setTimeout(()=>{ const h=mQueue.shift(); if(h) showModal(h); },120);
+ else if(S.pendingLaw&&!vis.cr) setTimeout(()=>{ if(S.pendingLaw&&!$('modal').classList.contains('show')) lawModal(); },120);   // the law choice can never be lost
+}
+// after a save is swapped in (Import or the GLITCHBOX save button): drop stale screens and caches
+function afterRestore(){
+ mQueue.length=0; if($('modal').classList.contains('show')&&$('mbox').querySelector('[data-law]')&&!S.pendingLaw) $('modal').classList.remove('show');
+ cosSig=''; achN=-1; ownedN=-1; selNode=null; lastEra=-1; renderPane();
+ if(S.pendingLaw&&!($('modal').classList.contains('show')&&$('mbox').querySelector('[data-law]'))) lawModal(true);
+}
 let hinted=false; function hideHint(){ if(!hinted){ hinted=true; $('hint').style.display='none'; } }
 
 /* ── build tab: rows are built once and updated in place, so a tap is never lost to a re-render ── */
@@ -1559,7 +1576,7 @@ function renderPane(){ paneUpdate(true); }
 function lawModal(queue){
  const ch=lawChoices();
  showModal(`<div class="kick">A new universe</div><h2>Choose its law</h2><p>The singularity waits. Before it bangs, choose the law that will govern this universe.</p><div class="laws">`+
-  ch.map(l=>`<button class="lawc" data-law="${l.id}"><b>${l.n}</b>${S.lawsSeen.includes(l.id)?'':'<span class="new">NEW</span>'}<div class="g">+ ${l.g}</div>${l.id!=='std'?`<div class="bd">- ${l.bd}</div>`:''}</button>`).join('')+'</div>',queue);
+  ch.map(l=>`<button class="lawc" data-law="${l.id}"><b>${l.n}</b>${S.lawsSeen.includes(l.id)?'':'<span class="new">NEW</span>'}<div class="g">${l.id==='std'?l.g:'+ '+l.g}</div>${l.id!=='std'?`<div class="bd">- ${l.bd}</div>`:''}</button>`).join('')+'</div>',queue);
 }
 function optModal(){
  showModal(`<div class="kick">Settings</div><h2>Options</h2>
@@ -1584,8 +1601,8 @@ function tipHTML(el){
 function showTip(el,x,y){ const tp=$('tip'), h=tipHTML(el); if(!h){ hideTip(); return; } tipFor=el; tp.innerHTML=h; tp.style.display='block';
  const r=tp.getBoundingClientRect(); let tx=x-r.width-16, ty=y-10; if(tx<8) tx=Math.min(innerWidth-r.width-8,x+16); if(ty+r.height>innerHeight-8) ty=innerHeight-r.height-8; if(ty<8) ty=8; tp.style.left=tx+'px'; tp.style.top=ty+'px'; }
 function hideTip(){ $('tip').style.display='none'; tipFor=null; }
-document.addEventListener('mousemove',ev=>{
- if(ev.sourceCapabilities&&ev.sourceCapabilities.firesTouchEvents) return;
+document.addEventListener('pointermove',ev=>{
+ if(ev.pointerType!=='mouse') return;
  const el=ev.target.closest&&ev.target.closest('[data-b],[data-u],[data-a],[data-n]');
  if(!el||$('modal').classList.contains('show')){ if(tipFor&&!tipTimer) hideTip(); return; }
  showTip(el,ev.clientX,ev.clientY);
@@ -1597,11 +1614,11 @@ document.addEventListener('click',ev=>{
  const t=ev.target;
  const tb=t.closest('.tab'); if(tb){ setTab(tb.dataset.t); sfx('ui'); return; }
  const q=t.closest('[data-q]'); if(q){ S.opts.qty=q.dataset.q==='max'?'max':+q.dataset.q; buildUpdate(); sfx('ui'); return; }
- const b=t.closest('.bld[data-b]'); if(b){ if(buy(+b.dataset.b)){ b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); buildUpdate(); if(tipFor===b) showTip(b,ev.clientX,ev.clientY); } return; }
+ const b=t.closest('.bld[data-b]'); if(b){ if(buy(+b.dataset.b)){ b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); buildUpdate(); if(tipFor===b&&lastPtr==='mouse') showTip(b,ev.clientX,ev.clientY); } return; }
  const u=t.closest('.urow[data-u]'); if(u){ if(buyUp(u.dataset.u)){ hideTip(); upsUpdate(); } return; }
  const by=t.closest('[data-buy]'); if(by){ if(buyNode(by.dataset.buy)){ selNode=null; cosmosUpdate(); } return; }
  const n=t.closest('.nd[data-n]'); if(n){ selNode=n.dataset.n; cosmosUpdate(); sfx('ui'); return; }
- const lw=t.closest('[data-law]'); if(lw){ setLaw(lw.dataset.law); closeModal(); toast('This universe runs on <b>'+LAWS.find(l=>l.id===S.law).n+'</b>.'); renderPane(); return; }
+ const lw=t.closest('[data-law]'); if(lw){ if(!S.pendingLaw){ closeModal(); return; } setLaw(lw.dataset.law); closeModal(); toast('This universe runs on <b>'+LAWS.find(l=>l.id===S.law).n+'</b>.'); renderPane(); return; }
  const a=t.closest('[data-act]'); if(a){ act(a.dataset.act); return; }
  // touch: tap a trophy or owned upgrade to read it
  const info=t.closest('.ig[data-u],.ig[data-a]');
@@ -1617,7 +1634,7 @@ function act(k){
  if(k==='oracle'){ S.opts.oracle=S.opts.oracle?0:1; optModal(); return; }
  if(k==='arch'){ S.opts.arch=S.opts.arch?0:1; optModal(); return; }
  if(k==='export'){ $('saveTxt').value=btoa(unescape(encodeURIComponent(JSON.stringify(snapshot())))); $('saveTxt').select(); return; }
- if(k==='import'){ try{ const d=JSON.parse(decodeURIComponent(escape(atob($('saveTxt').value.trim())))); if(!d||!d.owned) throw 0; restore(d); save(); closeModal(); toast('Save imported.'); cosSig=''; achN=-1; ownedN=-1; renderPane(); if(S.pendingLaw) lawModal(true); }catch(e){ toast('That save code did not work.'); } return; }
+ if(k==='import'){ try{ const d=JSON.parse(decodeURIComponent(escape(atob($('saveTxt').value.trim())))); if(!d||!d.owned) throw 0; restore(d); save(); $('modal').classList.remove('show'); toast('Save imported.'); afterRestore(); }catch(e){ toast('That save code did not work.'); } return; }
  if(k==='wipe'){ showModal(`<div class="kick">Careful</div><h2>Erase everything?</h2><p>Every universe, Dark Matter and trophy will be gone. This cannot be undone.</p><div class="row"><button class="btn red" data-act="wipeGo">Erase</button><button class="btn ghost" data-act="close">Cancel</button></div>`); return; }
  if(k==='wipeGo'){ try{localStorage.removeItem(saveKey());}catch(e){} const o=S.opts; S=fresh(); S.opts=o; recalc(); vis.reset(); vis.setEra(0,true); closeModal(); cometTimer=60+Math.random()*60; cosSig=''; achN=-1; ownedN=-1; selNode=null; hinted=false; $('hint').style.display=''; lastEra=0; setEraUI(0); renderPane(); return; }
 }
@@ -1643,7 +1660,7 @@ function crunchFx(){
 }
 function crunchTick(){
  const c=vis.cr; if(!c) { return; }
- if(!c.banged&&c.t>=CR_BANG){ c.banged=true; const g=crunch(); c.g=g||0; vis.bang(); sfx('boom'); lastEra=0; setEraUI(0); if(g) floater('+'+fmt(g,0)+' Dark Matter',W/2,H*.4,'big'); checkAch(); }
+ if(!c.banged&&c.t>=CR_BANG){ c.banged=true; const g=crunch(); c.g=g||0; vis.bang(); sfx('boom'); lastEra=eraIdx(); vis.setEra(lastEra,true); setEraUI(lastEra); if(g) floater('+'+fmt(g,0)+' Dark Matter',W/2,H*.4,'big'); checkAch(); }
  const fl=$('flash'); fl.style.opacity=c.banged?Math.max(0,1-(c.t-CR_BANG)/1.4).toFixed(3):(c.t>CR_COLLAPSE-.25&&c.t<CR_COLLAPSE?.25:0);
  if(c.t>=CR_END){ vis.cr=null; fl.style.opacity=0; $('block').classList.remove('on'); if(c.g) toast('The universe collapses. <b>+'+fmt(c.g,0)+' Dark Matter</b>'); cosSig=''; setTab('cosmos'); if(S.pendingLaw) lawModal(); }
 }
@@ -1670,6 +1687,7 @@ function step(dt){
 }
 let lastT=performance.now();
 function frame(now){
+ requestAnimationFrame(frame);
  let dt=Math.min(.25,(now-lastT)/1000); lastT=now; if(!(dt>=0)) dt=0;
  step(dt);
  vis.draw(dt);
@@ -1677,7 +1695,6 @@ function frame(now){
  uiT+=dt; if(uiT>.1){ uiT=0; hud(); }
  saveT+=dt; if(saveT>10){ saveT=0; save(); }
  tickT-=dt; if(tickT<=0){ tickT=9; const el=$('tick'); el.style.opacity=0; setTimeout(()=>{ el.textContent=newsPick(); el.style.opacity=1; },600); }
- requestAnimationFrame(frame);
 }
 let buffSig='';
 function hud(){
@@ -1693,10 +1710,11 @@ function hud(){
  document.title=SMOKE?SMOKE_TITLE:(S.e>0?fmt(S.e)+' · ':'')+'Idle Universe';
 }
 // the tab was hidden (rAF stops): credit the time it spent in the background
-let hiddenAt=0;
+let hiddenAt=document.hidden?Date.now():0;
 function catchUp(sec,force){
  if(!(sec>=2)||(!force&&(DEMO||SMOKE))) return 0; sec=Math.min(sec,7*86400);
- const base=EPS/buffMul('frenzy');
+ const base=EPS/buffMul('frenzy')*Math.max(1,(tree('flow')?1:.5)*(S.law==='cold'?3:1));
+ if(sec>=3600) S.flags.longAway=1;
  for(const b of S.buffs) b.t-=sec; S.buffs=S.buffs.filter(b=>b.t>0); recalc();
  const g=base*sec; earn(g); S.playRun+=sec; S.playAll+=sec; dirty=true;
  if(sec>=30&&g>0) toast('While you were away: <b>+'+fmt(g)+'</b> energy');
@@ -1716,7 +1734,7 @@ function ending(){
 const SMOKE=location.hash.includes('smoke'); let SMOKE_TITLE='SMOKE RUNNING';
 const DEMO=location.hash.match(/demo(\d+)/);
 window.addEventListener('resize',()=>{ resize(); });
-window.addEventListener('beforeunload',save);
+window.addEventListener('beforeunload',()=>{ if(hiddenAt){ catchUp((Date.now()-hiddenAt)/1000); hiddenAt=0; } save(); });
 buildSprites();
 buildInit(); upsInit();
 if(!SMOKE&&!DEMO){ load(); }
@@ -1796,6 +1814,17 @@ if(SMOKE) setTimeout(()=>{
   S=fresh(); S.owned[5]=10; recalc(); near(offlineGain(100),EPS*100*.5,'offline 50%'); S.tree.flow=1; near(offlineGain(100),EPS*100,'dark flow 100%');
   // a hidden tab keeps producing
   S=fresh(); S.owned[5]=10; recalc(); addBuff('frenzy',7,30,'x'); const hb=EPS/7; const cg=catchUp(600,true); ok(Math.abs(cg-hb*600)<1e-6*hb*600&&S.buffs.length===0,'hidden-tab catch-up credits base rate and expires buffs');
+  S=fresh(); S.owned[5]=10; S.law='cold'; recalc(); const cb=EPS; ok(Math.abs(catchUp(4000,true)-cb*4000*1.5)<cb*1e-3&&S.flags.longAway===1,'hidden-tab catch-up honours Cold Universe and Patience');
+  // malformed saves never break the game
+  let threw=false; try{ restore({owned:[2],ups:null,tree:null,ach:null,lawsSeen:'x',law:'bogus',opts:null,buffs:[{k:'frenzy'}],e:5}); }catch(e){ threw=true; }
+  ok(!threw&&S.law==='std'&&S.lawsSeen.includes('std')&&typeof S.ups==='object'&&S.buffs.length===0&&S.owned[0]===2&&isFinite(EPS),'malformed save is repaired, not fatal');
+  threw=false; try{ restore(null); }catch(e){ threw=true; } ok(threw&&S.owned[0]===2,'a non-object save is refused and the game is untouched');
+  // a gift never knocks the law choice off screen
+  S=fresh(); S.pendingLaw=true; mQueue.length=0; lawModal(); receiveGift({amount:5}); ok($('mbox').querySelector('[data-law]')&&mQueue.length===1,'gift waits behind the law choice');
+  document.querySelector('[data-law="std"]').click(); ok(!S.pendingLaw&&mQueue.length===1&&/gift/i.test(mQueue[0]),'law picked, the gift shows next'); closeModal(); mQueue.length=0;
+  // civilisation ships fly on from the planet they reached
+  S=fresh(); for(let i=0;i<=9;i++) S.owned[i]=40; recalc(); vis.reset(); vis.setEra(9,true); for(let k=0;k<3;k++) vis.draw(.05);
+  const ship=vis.ents.find(e=>e.k===9&&e.from&&e.to); if(ship){ const dest=ship.to; ship.f=.999; ship.dur=1; vis.draw(.01); vis.draw(.01); ok(ship.from===dest&&ship.to&&ship.to!==dest,'ships continue from their arrival planet'); } else ok(false,'a ship is flying');
   // achievements
   S=fresh(); S.all=2000; S.owned[0]=1; checkAch(); ok(S.ach.t0&&S.ach.b0,'achievements unlock'); recalc(); ok(Math.abs(achBonus()-1-Object.keys(S.ach).length*.01)<1e-9,'ach bonus');
   // auto-architect & oracle
