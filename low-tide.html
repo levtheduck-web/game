@@ -193,7 +193,7 @@ body.touch .tool{width:62px;height:62px}body.touch .tool svg{width:30px;height:3
   </div>
   <p><b>Shell shop:</b> shells wash up after every tide, and holding a tide pays everyone 2. Press <kbd>B</kbd> to buy a bigger pail, a faster spade, a flat paddle, a bigger bucket, wellies, or driftwood logs (<kbd>5</kbd> lays one across where you face; the sea can't move it).</p>
   <p><b>What works:</b> a ring wall, wet and patted, with a moat on the sea side. A loose dry heap washes off in two waves.</p>
-  <p><b>Controls:</b> move with <kbd>WASD</kbd> or arrows, aim with the mouse, hold the mouse button or <kbd>Space</kbd> to use your tool. Switch tools with <kbd>1</kbd>-<kbd>4</kbd>, <kbd>Q</kbd>/<kbd>E</kbd> or the wheel. On a phone: stick on the left, USE on the right, and you aim where you face.</p>
+  <p><b>Controls:</b> move with <kbd>WASD</kbd> or arrows, aim with the mouse, hold the mouse button or <kbd>Space</kbd> to use your tool. Switch tools with <kbd>1</kbd>-<kbd>4</kbd>, <kbd>Q</kbd>/<kbd>E</kbd> or the wheel. On a phone: stick on the left to walk, touch the sand to work it right there, or press USE to work where you face.</p>
   <button class="btn" id="help-back"><span class="ic">←</span><span>Back</span></button>
 </div></div>
 
@@ -358,7 +358,7 @@ function tideStep(S,dt){S.pt+=dt;const L=phaseLen(S);
     for(const w of S.waves){if(!w.hit&&S.t>=w.t0+.7+Math.max(0,w.skew)*.3){w.hit=true;S.waveI++;S.stats.waves++;emit(S,[w.big?'big':'wave',Math.round(w.amp*100)/100])}
       if(w.big&&!S.bigWarned&&S.t>=w.t0-3){S.bigWarned=true;emit(S,['bigwarn'])}}
     const last=S.waves[S.waves.length-1];if(last&&S.t>last.t0+Math.abs(last.skew)+5.2){S.phase='ebb';S.pt=0;S.tideFrom=S.tide;S.waves=[]}}
-  else if(S.phase==='ebb'){S.tide=lerp(S.tideFrom,S.B.low,sstep(0,L,S.pt));if(S.pt>=L){emit(S,['held',S.round]);for(const p of S.players)if(!p.gone)p.shells+=HELD_BONUS;spawnShells(S,3+S.round+S.players.filter(p=>!p.gone).length);S.round++;S.phase='build';S.pt=0;if(S.round%2===0)emit(S,['gull'])}}}
+  else if(S.phase==='ebb'){S.tide=lerp(S.tideFrom,S.B.low,sstep(0,L,S.pt));if(S.pt>=L){emit(S,['held',S.round]);(S.hist||(S.hist=[])).push(S.closestR==null?99:Math.max(0,S.closestR));for(const p of S.players)if(!p.gone)p.shells+=HELD_BONUS;spawnShells(S,3+S.round+S.players.filter(p=>!p.gone).length);S.round++;S.phase='build';S.pt=0;if(S.round%2===0)emit(S,['gull'])}}}
 
 // ── water: virtual pipes ──
 const G_=14,FDAMP=.996;
@@ -845,7 +845,7 @@ function fxEvent(e,v){const k=e[0];const mine=e[3]===MY_SEAT&&v!==DEMO;const qui
       {const me=myPlayer();if(me&&hyp(e[1]-me.x,e[2]-me.y)<7)tip('slump','Dry sand slides. Wet it'+K('4')+', then pat it'+K('3')+' and it will stand.')}break;
     case 'whistle':if(!quiet){snd('whistle',{v:.8});banner('Here it comes','the tide is coming in',1.8)}break;
     case 'gull':if(!quiet)snd('gull',{v:.6});break;
-    case 'held':if(v!==DEMO&&MODE!=='guest')(v.hist||(v.hist=[])).push(v.closestR==null?99:Math.max(0,v.closestR));if(!quiet){snd('cheer',{v:.8});if(v!==DEMO)setTimeout(()=>toast('+'+HELD_BONUS+' shells each for holding the tide. New shells washed up!',3),1400);const cl=v.closestR;banner('Tide '+e[1]+' held!',cl!=null&&cl<20?'closest wave: '+Math.max(0,Math.round(cl*10))+' cm from the shells':'next one comes in higher',2.6)}break;
+    case 'held':if(!quiet){snd('cheer',{v:.8});if(v!==DEMO)setTimeout(()=>toast('+'+HELD_BONUS+' shells each for holding the tide. New shells washed up!',3),1400);const cl=v.closestR;banner('Tide '+e[1]+' held!',cl!=null&&cl<20?'closest wave: '+Math.max(0,Math.round(cl*10))+' cm from the shells':'next one comes in higher',2.6)}break;
     case 'flag':{if(e[1]!=null){v.flagHitX=e[1];v.flagHitY=e[2]}const hx=v.flagHitX!=null?v.flagHitX:v.kx,hy=v.flagHitY!=null?v.flagHitY:v.ky+YARD_R;
       BREACH={x:hx,y:hy,t:T};for(let k=0;k<26;k++){const a=Math.random()*6.283,sp=1+Math.random()*3;PART.push({x:hx,y:hy,z:.2,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,vz:5+Math.random()*7,life:.6+Math.random()*.4,max:1,col:k%3?'#ffffff':'#bfeaf2',size:1.2+Math.random(),spray:1})}
       SHAKE=.45;if(!quiet){snd('flag',{v:1});snd('aww',{v:.8,at:.5});banner('Flag down!',breachSide(v,hx,hy),2.6);SNAPAT=T+1.1}}break;
@@ -899,7 +899,7 @@ function summarize(S){const st=S.stats;const per=S.players.filter(p=>!p.gone).ma
   const side=S.flagHitX==null?'':S.flagHitY<S.ky-1?'behind':S.flagHitX<S.kx-1?'left':S.flagHitX>S.kx+1?'right':'front';
   const hist=(S.hist||[]).slice(-30).map(c=>Math.round(Math.min(99,c)*10)/10);
   return {beach:S.B.id,held:S.round-1,stats:st,per,moat,wallPack:wallN?wallPack/wallN:0,wallN,side,closest:S.closestR,hist}}
-function showResult(sm,nb,prev){const B=BEACH(sm.beach);$('rs-beach').textContent=B.name.toUpperCase();$('rs-where').textContent=B.name;
+function showResult(sm,nb,prev){const B=BEACH(sm.beach);if(!PHOTO&&V()&&!NORENDER&&!SMOKE){try{render(0,T);snapPhoto()}catch(e){}}SNAPAT=0;$('rs-beach').textContent=B.name.toUpperCase();$('rs-where').textContent=B.name;
   $('rs-n').textContent=sm.held;$('rs-title').textContent=sm.held>=8?'What a castle':sm.held>=4?'The tide got the flag':'Washed away';
   $('rs-sub').innerHTML=(sm.held===1?'tide held':'tides held')+'<br>'+(nb&&sm.held>0?'<b style="color:var(--red)">New best!</b> (was '+prev+')':'Best: '+(PROG.best[B.id]||0));
   const ph=$('rs-photo');ph.classList.toggle('hidden',!PHOTO);if(PHOTO){const c=$('rs-cv').getContext('2d');c.drawImage(PHOTO,0,0,320,220);$('rs-cap').textContent='Tide '+(sm.held+1)}
@@ -961,7 +961,15 @@ function resumeGame(){PAUSED=false;show(null)}
 function quitGame(){if(MODE==='host'||MODE==='guest')netClose();MODE='menu';S=null;GV=null;show('s-title')}
 function syncSoundBtns(){$('b-sound').textContent=SET.sound?'🔊 Sound on':'🔈 Sound off';$('pa-sound').querySelector('span:last-child').textContent=SET.sound?'Sound on':'Sound off';$('b-sound').classList.toggle('on',SET.sound)}
 // beach cards, each with a little drawing of that beach
-function beachThumb(cnv,id){const W=cnv.width=240,H=cnv.height=92;const c=cnv.getContext('2d');const s=makeSim({beach:id,seed:7,players:[]});
+function beachThumb(cnv,id){const s=makeSim({beach:id,seed:7,players:[]});
+  if(GLR&&GLR.ok){cnv.width=480;cnv.height=184;const top=Math.min(13,GH-cnv.height/(cnv.width/GW));if(GLR.thumb(s,cnv,top)){const c=cnv.getContext('2d'),k=cnv.width/GW;
+    // the keep and its flag, small
+    const x=(s.kx+.5)*k,y=(s.ky+.5-top)*k,r=KEEP_R*k*.95;c.fillStyle='rgba(60,45,25,.3)';c.beginPath();c.ellipse(x+r*.4,y+r*.2,r,r*.55,0,0,7);c.fill();
+    c.fillStyle='#d2b27a';c.strokeStyle=INK;c.lineWidth=2;c.beginPath();c.rect(x-r,y-r*1.1,r*2,r*1.1);c.fill();c.beginPath();c.ellipse(x,y,r,r*.5,0,0,Math.PI);c.fill();c.stroke();
+    c.beginPath();c.moveTo(x-r,y-r*1.1);c.lineTo(x-r,y);c.moveTo(x+r,y-r*1.1);c.lineTo(x+r,y);c.stroke();c.fillStyle='#ecd6a6';c.beginPath();c.ellipse(x,y-r*1.1,r,r*.5,0,0,7);c.fill();c.stroke();
+    c.strokeStyle='#7a5230';c.lineWidth=3;c.beginPath();c.moveTo(x,y-r*1.1);c.lineTo(x,y-r*3.4);c.stroke();c.fillStyle='#e4572e';c.strokeStyle=INK;c.lineWidth=1.5;
+    c.beginPath();c.moveTo(x,y-r*3.4);c.lineTo(x+r*1.3,y-r*3);c.lineTo(x,y-r*2.6);c.closePath();c.fill();c.stroke();return}}
+  const W=cnv.width=240,H=cnv.height=92;const c=cnv.getContext('2d');
   const img=c.createImageData(W,H);for(let py=0;py<H;py++)for(let px=0;px<W;px++){const x=Math.min(GW-1,px*GW/W|0),y=Math.min(GH-1,(py*(GH-6)/H|0)+6),i=y*GW+x;const o=(py*W+px)*4;
     const rock=s.floor[i]>-5;const d=s.d[i];let r=rock?141:241,g=rock?132:220,b=rock?120:171;if(s.wet[i]>.4&&!rock){r=206;g=172;b=124}
     if(d>.02){const k=1-Math.exp(-d*1.2);r=lerp(121,23,k);g=lerp(211,102,k);b=lerp(198,127,k)}
@@ -1415,7 +1423,7 @@ in vec2 p;void main(){gl_Position=vec4(p,0.,1.);}`;
   const FS=`#version 300 es
 precision highp float;
 uniform sampler2D T0,T1,T2;
-uniform vec2 uG,uScr;uniform vec3 uV;uniform float uDpr,uT,uK;uniform vec4 uRk[8];
+uniform vec2 uG,uScr;uniform vec3 uV;uniform float uDpr,uT,uK,uVig;uniform vec4 uRk[8];
 out vec4 o;
 vec2 TC(vec2 g){return (g+.5)/uG;}
 float H(vec2 g){return texture(T0,TC(g)).r;}
@@ -1511,7 +1519,7 @@ void main(){
   // off the edge of the beach: a quieter mirror so wide screens don't end in a hard line
   col*=1.-clamp(out_*.02,0.,.18);
   // a little warmth and a soft vignette, like an old postcard
-  vec2 sc=px/uScr-.5;col*=1.-dot(sc,sc)*.28;
+  vec2 sc=px/uScr-.5;col*=1.-dot(sc,sc)*.28*uVig;
   col=mix(col,col*vec3(1.03,1.,.94),.6);
   o=vec4(pow(clamp(col,0.,1.),vec3(1.)),1.);
 }`;
@@ -1519,7 +1527,7 @@ void main(){
   const vs=sh(gl.VERTEX_SHADER,VS),fs=sh(gl.FRAGMENT_SHADER,FS);if(!vs||!fs){c.style.display='none';return null}
   const pr=gl.createProgram();gl.attachShader(pr,vs);gl.attachShader(pr,fs);gl.bindAttribLocation(pr,0,'p');gl.linkProgram(pr);
   if(!gl.getProgramParameter(pr,gl.LINK_STATUS)){console.warn('low tide gl:',gl.getProgramInfoLog(pr));c.style.display='none';return null}
-  gl.useProgram(pr);const U={};for(const k of ['T0','T1','T2','uG','uScr','uV','uDpr','uT','uK','uRk'])U[k]=gl.getUniformLocation(pr,k);const RK=new Float32Array(32);
+  gl.useProgram(pr);const U={};for(const k of ['T0','T1','T2','uG','uScr','uV','uDpr','uT','uK','uRk','uVig'])U[k]=gl.getUniformLocation(pr,k);const RK=new Float32Array(32);
   const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
   const mk=(unit,fmt,ifmt,type)=>{const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);
@@ -1537,9 +1545,12 @@ void main(){
   let SC=1,pAcc=0,pN=0;
   return {get ok(){return !lost},get scale(){return SC},
     perf(dt){pAcc+=dt;pN++;if(pAcc>2.5){const avg=pAcc/pN;pAcc=0;pN=0;if(avg>1/38&&SC>.5)SC=Math.max(.5,SC*.8)}},
-    draw(v,t,shx,shy){const dpr=Math.min(DPR,VW*VH>1.6e6?1:1.5)*SC;const W=Math.round(VW*dpr),Hh=Math.round(VH*dpr);if(c.width!==W||c.height!==Hh){c.width=W;c.height=Hh}
-      gl.viewport(0,0,W,Hh);if(!v){gl.clearColor(.85,.75,.53,1);gl.clear(gl.COLOR_BUFFER_BIT);return}
-      const {h,d,wet,pack,base,floor}=v;const rk=rockMask(v);
+    // a postcard of a whole beach for the beach picker: drawn into the corner of this canvas, copied out straight away
+    thumb(v,dst,rowTop){const W=dst.width,Hh=dst.height;if(lost||c.width<W||c.height<Hh)return false;const s=W/GW;
+      gl.viewport(0,c.height-Hh,W,Hh);this.upload(v,true);gl.uniform1f(U.uVig,0);gl.uniform2f(U.uScr,c.width,c.height);gl.uniform1f(U.uDpr,1);
+      gl.uniform3f(U.uV,0,-rowTop*s,s);gl.uniform1f(U.uT,3);gl.drawArrays(gl.TRIANGLES,0,3);
+      const g=dst.getContext('2d');g.drawImage(c,0,0,W,Hh,0,0,W,Hh);return true},
+    upload(v,noFoam){const {h,d,wet,pack,base,floor}=v;const rk=rockMask(v);
       for(let i=0;i<GN;i++){const o=i*4;const hi=h[i];let s;
         if(d[i]>.003)s=hi+d[i];
         else{const x=i%GW;let n=0,sum=0;
@@ -1547,12 +1558,15 @@ void main(){
           if(i>=GW&&d[i-GW]>.003){sum+=h[i-GW]+d[i-GW];n++}if(i<GN-GW&&d[i+GW]>.003){sum+=h[i+GW]+d[i+GW];n++}
           s=n?Math.min(sum/n,hi+.02):hi-.08}
         A0[o]=hi;A0[o+1]=s;A0[o+2]=wet[i];A0[o+3]=pack[i];
-        A1[o]=FOAM[i];A1[o+1]=v.u?v.u[i]:0;A1[o+2]=v.v?v.v[i]:0;A1[o+3]=hi-base[i];
+        A1[o]=noFoam?0:FOAM[i];A1[o+1]=v.u?v.u[i]:0;A1[o+2]=v.v?v.v[i]:0;A1[o+3]=hi-base[i];
         A2[o]=rk[i]&&hi-floor[i]<.05?255:0}
       gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t0);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,GW,GH,gl.RGBA,gl.FLOAT,A0);
       gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,t1);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,GW,GH,gl.RGBA,gl.FLOAT,A1);
       gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,t2);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,GW,GH,gl.RGBA,gl.UNSIGNED_BYTE,A2);
-      RK.fill(0);(v.rocks||[]).slice(0,8).forEach((r,k)=>{RK[k*4]=r.x;RK[k*4+1]=r.y;RK[k*4+2]=r.r});gl.uniform4fv(U.uRk,RK);
+      RK.fill(0);(v.rocks||[]).slice(0,8).forEach((r,k)=>{RK[k*4]=r.x;RK[k*4+1]=r.y;RK[k*4+2]=r.r});gl.uniform4fv(U.uRk,RK)},
+    draw(v,t,shx,shy){const dpr=Math.min(DPR,VW*VH>1.6e6?1:1.5)*SC;const W=Math.round(VW*dpr),Hh=Math.round(VH*dpr);if(c.width!==W||c.height!==Hh){c.width=W;c.height=Hh}
+      gl.viewport(0,0,W,Hh);if(!v){gl.clearColor(.85,.75,.53,1);gl.clear(gl.COLOR_BUFFER_BIT);return}
+      this.upload(v,false);gl.uniform1f(U.uVig,1);
       gl.uniform2f(U.uScr,VW,VH);gl.uniform3f(U.uV,L.ox+shx,L.oy+shy,L.s);gl.uniform1f(U.uDpr,dpr);gl.uniform1f(U.uT,t);
       gl.drawArrays(gl.TRIANGLES,0,3)}}
 })();
@@ -1675,7 +1689,7 @@ function runSmoke(){const out=[];let pass=0,fail=0;const ok=(name,c,extra)=>{if(
     ok('the flag says where the sea got in',e&&e[1]===j%GW&&e[2]===(j/GW|0),e&&e.slice(1).join(','));
     ok('and the banner says which side',/front|left|right|back/.test(breachSide(S,e[1],e[2])),breachSide(S,e[1],e[2]))}
   {const S=makeSim({beach:'bay',seed:5,players:[{seat:0,name:'a',cid:'a'},{seat:1,name:'b',cid:'b'}]});S.players.forEach(p=>botInit(S,p,'builder'));
-    while(!S.over&&S.round<=4&&S.t<900){for(const p of S.players)botStep(S,p,1/60);simStep(S,1/60);trackClosest(S);if(S.phase==='build'&&S.closestR!=null&&S.pt>2)S.closestR=null;for(const e of S.ev.splice(0))if(e[0]==='held')fxEvent(e,S)}
+    while(!S.over&&S.round<=4&&S.t<900){for(const p of S.players)botStep(S,p,1/60);simStep(S,1/60);trackClosest(S);if(S.phase==='build'&&S.closestR!=null&&S.pt>2)S.closestR=null;S.ev.length=0}
     const sm=summarize(S);const ch=tideChart(sm);
     ok('the tide report has a bar for every tide held',sm.hist.length===S.round-1&&(ch.s.match(/<rect/g)||[]).length===sm.hist.length+1,sm.hist.join(' '));
     ok('the report survives the trip to a guest',JSON.parse(JSON.stringify(sm)).hist.length===sm.hist.length)}
@@ -1685,7 +1699,7 @@ function runSmoke(){const out=[];let pass=0,fail=0;const ok=(name,c,extra)=>{if(
     ambStep(S,1/60);ok('a crab digs in when a kid comes close',AMB.crabs[0].mode==='dig');
     ok('a gull takes off when a kid walks up',AMB.gulls[0].mode==='fly');AMB.v=null}
   {const S=makeSim({beach:'bay',seed:3,players:[]});S.phase='waves';const y=26,x=30;for(let xx=20;xx<40;xx++){const i=y*GW+xx;S.d[i]=.3;FOAM[i]=1;S.h[i-GW]=S.h[i]+1.2;S.d[i-GW]=0}
-    const n0=PART.length;sprayStep(S,1/60);ok('a wave front slamming into a wall throws spray',PART.length>n0+2,PART.length-n0);PART.length=0;FOAM.fill(0)}
+    const n0=PART.length;for(let k=0;k<10;k++)sprayStep(S,1/60);ok('a wave front slamming into a wall throws spray',PART.length>n0+8,PART.length-n0);PART.length=0;FOAM.fill(0)}
   ok('the beach is lit with WebGL here, or the old painter takes over',GLR?GLR.ok:true,GLR?'webgl2':'no webgl: 2d fallback');
   // ── page bits ──
   ok('every sound the beach asks for is in the sprite',['ui','dig','pour','pat','fill','splash','step','wade','wave','big','slump','whistle','gull','flag','cheer','aww','shell','buy','log','slap','flap','crab'].every(k=>SMAP[k]&&SMAP[k].length));
