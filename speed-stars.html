@@ -86,8 +86,8 @@
     background: rgba(13,26,58,.42); border: 2px solid rgba(255,255,255,.55); display: grid; place-items: center;
     color: #fff; overflow: hidden; transition: background .08s, transform .08s; }
   .pad svg { width: 44%; max-width: 54px; height: auto; fill: currentColor; opacity: .95; }
-  .pad.leg { bottom: max(12px, env(safe-area-inset-bottom)); width: 25vw; height: 44vh; max-width: 240px; }
-  .pad.jump { width: 25vw; height: 22vh; max-width: 240px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 44vh + 10px);
+  .pad.leg { bottom: max(12px, env(safe-area-inset-bottom)); width: 23vw; height: 44vh; max-width: 220px; }
+  .pad.jump { width: 23vw; height: 22vh; max-width: 220px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 44vh + 10px);
     background: rgba(255,210,63,.22); border-color: rgba(255,210,63,.8); }
   .pad.jump svg { width: 34%; max-width: 40px; }
   #pL, #pJL { left: max(12px, env(safe-area-inset-left)); }
@@ -116,7 +116,7 @@
   .tkeys .kc { width: clamp(46px, 9vh, 64px); height: clamp(46px, 9vh, 64px); font-size: clamp(22px, 4.4vh, 30px); }
   .tkeys .kc.wide { width: clamp(110px, 20vh, 150px); height: clamp(46px, 9vh, 64px); font-size: clamp(14px, 2.6vh, 18px); }
   .tkeys .ic { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--mute); }
-  .tkeys .ic svg { width: 18px; height: 18px; fill: currentColor; }
+  .tkeys .ic svg { width: 26px; height: 26px; fill: rgba(255,255,255,.8); }
   .tkeys .gap { width: 10px; }
   .tpads { display: flex; gap: 10px; align-items: flex-end; }
   .tpads div { border-radius: 14px; border: 2px solid rgba(255,255,255,.6); background: rgba(255,255,255,.08);
@@ -463,7 +463,7 @@ sun.shadow.mapSize.set(TOUCH ? 1024 : 2048, TOUCH ? 1024 : 2048);
 const SC = sun.shadow.camera; SC.left = -14; SC.right = 14; SC.top = 14; SC.bottom = -14; SC.near = 1; SC.far = 120;
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
 scene.add(sun); scene.add(sun.target);
-const SUN_DIR = new THREE.Vector3(-0.55, 0.62, -0.42).normalize();
+const SUN_DIR = new THREE.Vector3(-0.62, 0.6, 0.32).normalize();
 
 /* ---------- geometry helpers ---------- */
 const _c = new THREE.Color();
@@ -670,14 +670,14 @@ let adTex, clockTex, clockCtxState = { text: '0.00' };
 
   // LED ad boards facing the track
   adTex = canvasTex(2048, 64, (x, w, h) => {
-    const words = ['SPEED STARS', '100M HURDLES', 'GLITCHBOX', 'THE FINAL', 'LANE ONE'];
-    let px = 0, i = 0;
-    while (px < w) {
-      const bg = i % 2 ? '#0d1a3a' : '#e0442b', fg = i % 2 ? '#ffd23f' : '#ffffff';
-      x.font = `800 italic 44px ${FONT_C}`; const t = words[i % words.length], tw = x.measureText(t).width + 60;
-      x.fillStyle = bg; x.fillRect(px, 0, tw, h); x.fillStyle = fg; x.textBaseline = 'middle'; x.fillText(t, px + 30, h / 2 + 3);
-      px += tw; i++;
-    }
+    // equal cells so the texture tiles without cutting a word
+    const words = ['SPEED STARS', '100M HURDLES', 'GLITCHBOX', 'THE FINAL', 'LANE ONE', 'GO GO GO'];
+    const cw = w / words.length;
+    words.forEach((t, i) => {
+      x.fillStyle = i % 2 ? '#0d1a3a' : '#e0442b'; x.fillRect(i * cw, 0, cw, h);
+      x.fillStyle = i % 2 ? '#ffd23f' : '#ffffff'; x.font = `800 italic 44px ${FONT_C}`; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(t, i * cw + cw / 2, h / 2 + 3, cw - 30);
+    });
   }, true);
   adTex.repeat.set((T1 - T0) / 32, 1);
   const adMat = new THREE.MeshBasicMaterial({ map: adTex, toneMapped: false });
@@ -688,8 +688,9 @@ let adTex, clockTex, clockCtxState = { text: '0.00' };
 
   // crowd: two instanced meshes (shirts, heads) that bob in the vertex shader
   const N = crowd.length;
-  const bodyG = new THREE.CylinderGeometry(0.19, 0.15, 0.62, 7).scale(1, 1, 0.72).translate(0, 0.5, 0);
-  const headG = new THREE.SphereGeometry(0.115, 8, 6).translate(0, 0.94, 0);
+  const bodyG = new THREE.CylinderGeometry(0.19, 0.15, 0.62, 6, 1, true).scale(1, 1, 0.72).translate(0, 0.5, 0);
+  const headG = new THREE.SphereGeometry(0.115, 6, 4).translate(0, 0.94, 0);
+  window.__crowdN = N;
   const ph = new Float32Array(N); for (let i = 0; i < N; i++) ph[i] = R() * 6.283;
   const phAttr = new THREE.InstancedBufferAttribute(ph, 1);
   bodyG.setAttribute('aPh', phAttr); headG.setAttribute('aPh', phAttr);
@@ -745,11 +746,17 @@ function buildRig(kit, skin, hair) {
     const E = new THREE.Group(); E.position.y = -0.29; S.add(E);
     add(E, merge([paint(new THREE.CapsuleGeometry(0.04, 0.19, 4, 8).translate(0, -0.12, 0), () => skin), paint(new THREE.SphereGeometry(0.048, 8, 6).scale(0.8, 1.15, 1).translate(0, -0.29, 0.01), () => skin)]));
     const H = new THREE.Group(); H.position.set(s * 0.095, -0.03, 0); pelvis.add(H);
-    add(H, paint(taper(new THREE.CapsuleGeometry(0.082, LT - 0.1, 4, 10).translate(0, -LT / 2, 0), (y) => lerp(0.78, 1.05, clamp((y + LT) / LT))), (x, y) => (y > -0.17 ? kit.sh : skin)));
+    add(H, merge([
+      paint(taper(new THREE.CapsuleGeometry(0.08, LT - 0.1, 4, 10).translate(0, -LT / 2, 0), (y) => lerp(0.78, 1.05, clamp((y + LT) / LT))), () => skin),
+      paint(new THREE.CylinderGeometry(0.098, 0.09, 0.2, 12).translate(0, -0.08, 0), () => kit.sh),
+    ]));
     const K = new THREE.Group(); K.position.y = -LT; H.add(K);
-    add(K, paint(taper(new THREE.CapsuleGeometry(0.062, LS - 0.08, 4, 10).translate(0, -LS / 2, 0), (y) => 1 + 0.22 * Math.max(0, Math.sin(clamp((y + LS * 0.75) / (LS * 0.75)) * Math.PI))), (x, y) => (y < -LS + 0.09 ? 0xf2f2f2 : skin)));
+    add(K, merge([
+      paint(taper(new THREE.CapsuleGeometry(0.062, LS - 0.08, 6, 10).translate(0, -LS / 2, 0), (y) => 1 + 0.22 * Math.max(0, Math.sin(clamp((y + LS * 0.75) / (LS * 0.75)) * Math.PI))), () => skin),
+      paint(new THREE.CylinderGeometry(0.058, 0.055, 0.09, 10).translate(0, -LS + 0.05, 0), () => 0xf2f2f2),
+    ]));
     const A = new THREE.Group(); A.position.y = -LS; K.add(A);
-    add(A, paint(new THREE.BoxGeometry(0.095, 0.075, 0.25).translate(0, -0.035, 0.065), (x, y) => (y < -0.06 ? 0xf4f4f4 : kit.shoe || 0x1a1d26)));
+    add(A, merge([box(0.095, 0.055, 0.25, 0, -0.025, 0.065, kit.shoe || 0x1a1d26), box(0.1, 0.022, 0.26, 0, -0.062, 0.066, 0xf4f4f4)]));
     sh.push(S); el.push(E); hip.push(H); kn.push(K); an.push(A);
   }
   return { root, body, pelvis, torso, head, sh, el, hip, kn, an, meshes, phi: 0 };
@@ -1274,17 +1281,19 @@ function poseRunner(r, dt, now) {
   } else if (setK > 0) { poseBlocks(PB, 1); blendPose(PA, PB, setK); }
   let airK = 0;
   if (airA >= 0) { airK = Math.min(1, airA / 0.12, (1 - airA) / 0.12); poseHurdle(PB, airA, lead, lean); blendPose(PA, PB, airK); }
+  let dip = 0;
   if (stumble > 0) {
-    PA.lean += 0.45 * stumble; PA.shz[0] += 0.9 * stumble; PA.shz[1] += 0.9 * stumble;
-    PA.sh[0] += 0.6 * stumble * Math.sin(now * 23); PA.sh[1] -= 0.6 * stumble * Math.sin(now * 19);
-    PA.roll = Math.sin(now * 17) * 0.12 * stumble;
+    const k = Math.min(1, stumble);
+    PA.lean += 0.7 * k; PA.shz[0] += 1.2 * k; PA.shz[1] += 1.2 * k; PA.el[0] *= 1 - 0.6 * k; PA.el[1] *= 1 - 0.6 * k;
+    PA.sh[0] += 0.9 * k * Math.sin(now * 23); PA.sh[1] -= 0.9 * k * Math.sin(now * 19);
+    PA.roll = Math.sin(now * 15) * 0.2 * k; dip = 0.1 * k;
   }
   if (fallK > 0) {
     for (let s = 0; s < 2; s++) { PA.th[s] = lerp(PA.th[s], 0.1 - s * 0.25, fallK); PA.kn[s] = lerp(PA.kn[s], 0.3 + s * 0.6, fallK); PA.sh[s] = lerp(PA.sh[s], 2.7, fallK); PA.el[s] = lerp(PA.el[s], 0.3, fallK); }
     PA.lean = lerp(PA.lean, 0.05, fallK);
   }
   const hop = isP && P.stutter > 0 ? Math.sin((1 - P.stutter / 0.28) * Math.PI) * 0.06 : 0;
-  applyPose(rig, PA, (y || 0) + hop + (v > 1 && airK === 0 ? Math.abs(Math.sin(rig.phi * 6.283)) * 0.03 : 0), airK);
+  applyPose(rig, PA, (y || 0) + hop - dip + (v > 1 && airK === 0 ? Math.abs(Math.sin(rig.phi * 6.283)) * 0.03 : 0), airK);
   rig.body.rotation.x = fallK * 1.45;
   rig.body.position.y = fallK * 0.12;
   rig.root.position.set(laneX(r.lane), 0, pos);
@@ -1308,8 +1317,9 @@ function updateCamera(dtReal, now) {
   } else {
     const target = P.pos;
     G.camZ += (target - G.camZ) * Math.min(1, dtReal * 7);
+    const ahead = lerp(3.4, 2.5, clamp((aspect - 1.78) / 0.45));   // wide phone screens: keep the runner off the leg pad
     CAMP.set(px - 7.2, 2.0, G.camZ + 0.9);
-    LOOK.set(px + 1.6, 0.92, G.camZ + 3.4 + clamp(P.v / 11) * 0.6);
+    LOOK.set(px + 1.6, 0.92, G.camZ + ahead + clamp(P.v / 11) * 0.6);
   }
   camera.position.copy(CAMP);
   if (G.shake > 0) {
@@ -1376,7 +1386,8 @@ requestAnimationFrame((t) => { lastNow = t; loop(t); });
 /* ============================================================
    test hooks + #smoke
    ============================================================ */
-if (TEST) window.__SS = { G, P, runners, hurdles, press, jump, startRace, toTitle, showResults, frame, stepSim, MODES, ideal, simNow, setMode, HZ };
+if (TEST) window.__SS = { G, P, runners, hurdles, press, jump, startRace, toTitle, showResults, frame, stepSim, MODES, ideal, simNow, setMode, HZ,
+  sound(on) { MUTED = !on; SFX.init(); }, get sfxState() { return SFX.state; } };
 if (SMOKE) setTimeout(runSmoke, 300);
 
 // bots drive the real sim step with presses timed on the sim clock
