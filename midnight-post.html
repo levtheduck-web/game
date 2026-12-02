@@ -834,7 +834,7 @@ function clearSaved(){try{localStorage.removeItem(SAVE_KEY);}catch(e){}}
 // built by /Users/lev/midnight-post-sound/build-sfx.mjs). Event sounds only: rain on the booth roof plays only
 // while it is actually raining. The little synth further down is just a fallback if the sprite can't load.
 const SPRITE_URL='sfx/midnight-post-sfx.m4a';
-const SPRITE=/*SPRITE*/{}/*END*/;
+const SPRITE=/*SPRITE*/{"rain":[[0.1,18.55]],"step":[[18.9,0.35],[19.5,0.35],[20.1,0.35],[20.7,0.3],[21.25,0.35]],"paper":[[21.85,1]],"slide":[[23.1,0.41]],"page":[[23.76,0.55],[24.56,0.48],[25.29,0.28]],"stamp":[[25.82,0.27],[26.34,0.41]],"stampsoft":[[27,0.21]],"barrier":[[27.46,2.25]],"buzz":[[29.96,0.75]],"alarm":[[30.96,1.55]],"sting":[[32.76,2.65]],"shriek":[[35.66,2.34]],"dread":[[38.25,3.05]],"radio":[[41.55,0.31],[42.11,0.32],[42.68,0.27]],"torch":[[43.2,0.27]],"hatch":[[43.72,0.55]],"knock":[[44.52,0.28],[45.05,0.25]],"thunder":[[45.55,6.45]]}/*END*/;
 let AC=null,BUF=null,bufTry=false,MASTER=null,RAIN=null;
 function audio(){
   if(G.mute||SMOKE)return null;
@@ -876,7 +876,8 @@ function rainAudio(amt){
   const want=amt*.42;
   if(want>.01&&!RAIN){const [st,du]=SPRITE.rain[0];const s=AC.createBufferSource();s.buffer=BUF;s.loop=true;s.loopStart=st+.4;s.loopEnd=st+du-.4;
     const g=AC.createGain();g.gain.value=0;s.connect(g).connect(MASTER);s.start(0,st+.4);RAIN={s,g};}
-  if(RAIN){RAIN.g.gain.setTargetAtTime(want,AC.currentTime,.4);if(want<=.005&&amt<.02){const r=RAIN;RAIN=null;setTimeout(()=>{try{r.s.stop();}catch(e){}},1500);}}
+  if(RAIN&&Math.abs(want-(RAIN.want===undefined?-1:RAIN.want))>.008){const g=RAIN.g.gain,t=AC.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.setTargetAtTime(want,t,.5);RAIN.want=want;}
+  if(RAIN&&want<=.005&&amt<.02){const r=RAIN;RAIN=null;r.g.gain.setTargetAtTime(0,AC.currentTime,.2);setTimeout(()=>{try{r.s.stop();}catch(e){}},1500);}
 }
 
 // ══════════════════════════ FLOW ══════════════════════════
@@ -1317,7 +1318,7 @@ function fitScene(){
 }
 // weather: rain comes in showers, fog never quite leaves
 function makeWeather(n,seed){const r=rngOf((seed*31+n*977)>>>0),out=[];let t=n===1||r()<0.5?0:ri(r,15,80);
-  while(t<SHIFT){const len=ri(r,30,85);out.push([t,t+len]);t+=len+ri(r,35,110);}return out;}
+  while(t<SHIFT){const len=ri(r,25,70);out.push([t,t+len]);t+=len+ri(r,50,130);}return out;}
 const raining=()=>!!(G.day&&G.day.weather&&G.day.weather.some(w=>G.clock>=w[0]&&G.clock<w[1]));
 const drops=Array.from({length:150},(_,i)=>({x:(i*97.13)%W,y:(i*53.7)%H,l:7+(i%5)*3,s:380+(i%7)*45}));
 const beads=Array.from({length:44},(_,i)=>({x:GX0+((i*151.3)%(GX1-GX0-10))+5,y:GY0+((i*89.1)%(GY1-GY0-20))+10,r:1.2+(i%4)*.8,v:0,on:i/44}));
@@ -1629,7 +1630,7 @@ function smoke(){
   const pre=document.createElement('pre');pre.id='smokeout';pre.textContent=res+'\n'+out.join('\n');document.body.appendChild(pre);
 }
 
-if(/smoke|debug/.test(location.hash))window.__MP={G,judge,makeDay,makeVisitor,spawn,decide,afterLeave,act,setLight,renderDocs,renderBook,drawScene,startNight,endNight,finalEnding,showTitle,showBriefing,closeModal,REASONS,TELLS,SCRIPTS,TABS,persist,loadSaved,rngOf};
+if(/smoke|debug/.test(location.hash))window.__MP={audioState:()=>({t:AC&&+AC.currentTime.toFixed(2),ac:AC&&AC.state,buf:BUF&&BUF.duration,rain:!!RAIN,rainGain:RAIN?RAIN.g.gain.value:0}),sfx,play,SPRITE,fitScene,placeDocs,deskScale,drawFace,drawPhoto,drawHand,raining,makeWeather,checkRotate,G,judge,makeDay,makeVisitor,spawn,decide,afterLeave,act,setLight,renderDocs,renderBook,drawScene,startNight,endNight,finalEnding,showTitle,showBriefing,closeModal,REASONS,TELLS,SCRIPTS,TABS,persist,loadSaved,rngOf};
 if(SMOKE)document.addEventListener('DOMContentLoaded',()=>{try{smoke();}catch(e){document.title='SMOKE FAIL exception';const pre=document.createElement('pre');pre.id='smokeout';pre.textContent='SMOKE FAIL exception: '+e.message+'\n'+e.stack;document.body.appendChild(pre);}});
 else if(/demo\d/.test(location.hash)){
   // #demo<N>[light|hands|talk]: jump straight into night N with someone at the window (screenshots)
