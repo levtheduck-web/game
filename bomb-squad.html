@@ -459,23 +459,23 @@ function strike(why){
 function solve(m){if(m.solved)return;m.solved=true;sfx('solve');if(B.mods.every(x=>x.solved)){B.res='win';sfx('win');endRound()}broadcastBomb(true)}
 function boom(){if(B.res)return;B.res='boom';B.boomT=0;sfx('boom');endRound()}
 function cutWire(m,i){if(m.solved||m.ws[i].cut||B.res)return false;m.ws[i].cut=true;sfx('snip');if(i===m.ans)solve(m);else strike();return true}
-function buttonDown(m){if(m.solved||B.res)return;m.down=TIME;sfx('click')}
+function buttonDown(m){if(m.solved||B.res)return;m.down=TIME;sfx('press')}
 function buttonUp(m){
-  if(m.down==null||m.solved||B.res)return;const held=TIME-m.down;m.down=null;sfx('click');
+  if(m.down==null||m.solved||B.res)return;const held=TIME-m.down;m.down=null;sfx('release');
   if(held<.6){if(m.act==='tap')solve(m);else strike()}
   else{if(m.act==='tap'){strike();return}if(timerStr(B).includes(STRIP[m.strip]))solve(m);else strike()}
 }
-function pressKey(m,k){if(m.solved||m.pressed[k]||B.res)return;if(m.order[m.next]===k){m.pressed[k]=true;m.next++;sfx('click');if(m.next===4)solve(m)}else{m.bad=k;m.badT=.4;strike()}}
+function pressKey(m,k){if(m.solved||m.pressed[k]||B.res)return;sfx('key');if(m.order[m.next]===k){m.pressed[k]=true;m.next++;if(m.next===4)solve(m)}else{m.bad=k;m.badT=.4;strike()}}
 function pressSimon(m,c){
   if(m.solved||B.res)return;m.lit=c;m.litT=.3;sfx('simon:'+c);
   if(simonWant(m,B)===c){m.input++;m.t0=TIME+3;if(m.input>=m.stage){m.stage++;m.input=0;m.t0=TIME+1;if(m.stage>m.seq.length)solve(m)}}
   else{m.input=0;m.t0=TIME+1.5;strike()}
 }
-function morseNudge(m,d){if(m.solved||B.res)return;m.f=clamp(m.f+d,0,FREQS.length-1);sfx('click')}
-function morseTx(m){if(m.solved||B.res)return;sfx('click');if(m.f===m.word)solve(m);else strike()}
-function mazeMove(m,dx,dy){if(m.solved||B.res)return;if(mazeOpen(m.mz,m.pos[0],m.pos[1],dx,dy)){m.pos=[m.pos[0]+dx,m.pos[1]+dy];sfx('click');if(m.pos[0]===m.goal[0]&&m.pos[1]===m.goal[1])solve(m)}else strike()}
-function pwCycle(m,i,d){if(m.solved||B.res)return;m.idx[i]=(m.idx[i]+d+6)%6;sfx('click')}
-function pwSubmit(m){if(m.solved||B.res)return;const w=m.cols.map((c,i)=>c[m.idx[i]]).join('');if(w===m.word)solve(m);else strike()}
+function morseNudge(m,d){if(m.solved||B.res)return;m.f=clamp(m.f+d,0,FREQS.length-1);sfx('dial')}
+function morseTx(m){if(m.solved||B.res)return;sfx('tx');if(m.f===m.word)solve(m);else strike()}
+function mazeMove(m,dx,dy){if(m.solved||B.res)return;if(mazeOpen(m.mz,m.pos[0],m.pos[1],dx,dy)){m.pos=[m.pos[0]+dx,m.pos[1]+dy];sfx('step');if(m.pos[0]===m.goal[0]&&m.pos[1]===m.goal[1])solve(m)}else strike()}
+function pwCycle(m,i,d){if(m.solved||B.res)return;m.idx[i]=(m.idx[i]+d+6)%6;sfx('dial')}
+function pwSubmit(m){if(m.solved||B.res)return;sfx('submit');const w=m.cols.map((c,i)=>c[m.idx[i]]).join('');if(w===m.word)solve(m);else strike()}
 
 // ═══════════════════════ the manual (generated from the rules above) ═══════════════════════
 function svgMaze(i){
@@ -543,15 +543,26 @@ function manualHTML(sections){
 
 // ═══════════════════════ effects + audio ═══════════════════════
 let FX=[],AC=null,SHAKE=0;
-function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();return AC}
+// every sound is a real CC0 recording, cut into one sprite (see sfx/CREDITS-bomb-squad.txt)
+const SFXMAP={"tick":[[0.1,0.29],[0.59,0.29]],"snip":[[1.08,0.27],[1.55,0.3],[2.05,0.25]],"press":[[2.5,0.17]],"release":[[2.87,0.17]],"key":[[3.24,0.2],[3.64,0.2],[4.04,0.21]],"dial":[[4.45,0.15],[4.8,0.15]],"tx":[[5.15,0.29]],"beep":[[5.64,0.23]],"click":[[6.07,0.17]],"step":[[6.44,0.14]],"submit":[[6.78,0.35]],"strike":[[7.33,0.9]],"solve":[[8.43,0.9]],"simon:red":[[9.53,0.95]],"simon:blue":[[10.68,0.95]],"simon:green":[[11.83,0.95]],"simon:yellow":[[12.98,0.95]],"boom":[[14.13,3.25]],"win":[[17.58,2.95]]};
+let SARR=null,SBUF=null,SFAIL=false,SDEC=false;const SALT={};
+try{if(!/smoke/.test(location.hash))fetch('sfx/bomb-squad-sfx.m4a').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>{SARR=b;decodeSfx()}).catch(()=>{SFAIL=true})}catch(e){SFAIL=true}
+function decodeSfx(){if(!AC||!SARR||SDEC)return;SDEC=true;try{AC.decodeAudioData(SARR,b=>{SBUF=b},()=>{SFAIL=true})}catch(e){SFAIL=true}}
+function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)();MASTER=AC.createGain();MASTER.gain.value=.85;MASTER.connect(AC.destination)}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();decodeSfx();return AC}
+let MASTER=null;
 let SOUND=true;try{SOUND=localStorage.getItem('bombsquad.sound')!=='0'}catch(e){}
-function tone(f,d,type,v,slide){const a=AC;if(!a||!SOUND||quiet)return;const o=a.createOscillator(),g=a.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,a.currentTime);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f+slide),a.currentTime+d);g.gain.setValueAtTime(v||.12,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+d);o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+d+.02)}
-function noise(d,v,lp){const a=AC;if(!a||!SOUND||quiet)return;const len=Math.floor(a.sampleRate*d),b=a.createBuffer(1,len,a.sampleRate),c=b.getChannelData(0);for(let i=0;i<len;i++)c[i]=(Math.random()*2-1)*Math.pow(1-i/len,2);const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=b;f.type='lowpass';f.frequency.value=lp||2000;g.gain.value=v||.2;s.connect(f).connect(g).connect(a.destination);s.start()}
+function playClip(k,vol){const L=SFXMAP[k];if(!L||!SBUF)return false;const i=(SALT[k]=((SALT[k]||0)+1)%L.length);const[st,len]=L[i];
+  const src=AC.createBufferSource(),g=AC.createGain();src.buffer=SBUF;g.gain.value=vol==null?1:vol;src.connect(g).connect(MASTER);src.start(0,st,len);return true}
+// fallback only: used when the recording sprite failed to load
+function tone(f,d,type,v,slide){const a=AC;const o=a.createOscillator(),g=a.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,a.currentTime);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f+slide),a.currentTime+d);g.gain.setValueAtTime(v||.12,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+d);o.connect(g).connect(MASTER);o.start();o.stop(a.currentTime+d+.02)}
+function noise(d,v,lp){const a=AC;const len=Math.floor(a.sampleRate*d),b=a.createBuffer(1,len,a.sampleRate),c=b.getChannelData(0);for(let i=0;i<len;i++)c[i]=(Math.random()*2-1)*Math.pow(1-i/len,2);const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=b;f.type='lowpass';f.frequency.value=lp||2000;g.gain.value=v||.2;s.connect(f).connect(g).connect(MASTER);s.start()}
 const SIMON_HZ={red:330,blue:440,green:523,yellow:659};
-function sfx(k){if(k.startsWith('simon:')){tone(SIMON_HZ[k.slice(6)],.25,'triangle',.12);return}
-  ({tick:()=>tone(1800,.03,'square',.03),click:()=>tone(900,.03,'square',.05),snip:()=>{noise(.06,.25,6000);tone(2400,.03,'square',.04)},strike:()=>{tone(140,.35,'sawtooth',.18);tone(90,.4,'square',.1)},
+function synth(k){if(k.startsWith('simon:')){tone(SIMON_HZ[k.slice(6)],.25,'triangle',.12);return}
+  const c=()=>tone(900,.03,'square',.05);
+  ({tick:()=>tone(1800,.03,'square',.03),click:c,press:c,release:c,key:c,dial:c,step:c,submit:c,tx:c,snip:()=>{noise(.06,.25,6000);tone(2400,.03,'square',.04)},strike:()=>{tone(140,.35,'sawtooth',.18);tone(90,.4,'square',.1)},
     solve:()=>{tone(880,.08,'sine',.12);setTimeout(()=>tone(1320,.18,'sine',.12),90)},win:()=>{[523,659,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,.25,'triangle',.14),i*120))},
     boom:()=>{noise(2.4,.9,600);tone(55,1.6,'sawtooth',.4,-30)},beep:()=>tone(1200,.05,'sine',.06)}[k]||(()=>{}))()}
+function sfx(k,vol){if(!SOUND||quiet||!AC||AC.state!=='running')return;try{if(playClip(k,vol))return;if(SFAIL)synth(k)}catch(e){}}
 function msg(t,kind){if(quiet)return;const el=document.createElement('div');el.className='tst '+(kind||'');el.textContent=t;const box=$('toast');box.appendChild(el);while(box.children.length>3)box.firstChild.remove();setTimeout(()=>{el.style.opacity='0';setTimeout(()=>el.remove(),450)},kind==='bad'?2400:2600)}
 
 // ═══════════════════════ layout + input ═══════════════════════
@@ -1070,7 +1081,7 @@ function renderLobby(){
 function mpLeave(){if(NET.mode==='guest')netSend({t:'bye',cid:MY});else if(NET.mode==='host')netSend({t:'end'});goTitle()}
 function mpLost(t){netClose();NET.mode='off';NET.st=null;HS=null;B=null;mpHome(t)}
 document.addEventListener('click',e=>{
-  const t=e.target.closest('button');if(!t)return;ac();
+  const t=e.target.closest('button');if(!t)return;ac();if(t.closest('.ov'))sfx('click');
   if(t.dataset.q){sendChat(t.dataset.q);return}
   if(t.id==='chatGo'){sendChat($('chatIn').value);$('chatIn').value='';return}
   if(t.id==='playSolo'){if(mode==='solo'){B=null;mode='title';$('main').className='title';renderHud()}$('titleOv').classList.remove('on');showSheet(`<div class="lid">${screws}<div class="haz"></div><div class="kicker">Practice</div><h2>Pick a bomb</h2><p>You get the bomb and the manual side by side.</p><div class="diffs">${Object.keys(DIFFS).map(d=>`<button data-solo="${d}"><b>${DIFFS[d].name}</b><span>${diffInfo(d)}</span></button>`).join('')}</div><button class="btn sec" id="toTitle">Back</button></div>`);return}
@@ -1118,7 +1129,7 @@ function renderHud(){
   else if(live&&NET.bs){const b=NET.bs;left=b.res?b.left:b.left-(Date.now()-NET.bsAt)/1000*b.mult;strikes=b.strikes;max=b.max;solved=b.solved;total=b.total;res=b.res}
   $('hud').style.visibility=left==null?'hidden':'';if(left==null)return;
   const txt=clock(left),col=res==='win'?'#7dff6a':'#ff4a2a',key=txt+col+strikes+'/'+max+':'+solved+'/'+total;
-  if(key===HUDK)return;HUDK=key;
+  if(key===HUDK)return;if(ROLE!=='def'&&mode==='play'&&!res&&left<30&&HUDK&&HUDK.slice(0,4)!==key.slice(0,4))sfx('tick',.7);HUDK=key;
   $('sTime').innerHTML=lcdSVG(txt,col);$('sTime').classList.toggle('warn',!res&&left<30);
   $('sStrikes').innerHTML=Array.from({length:max},(_,i)=>'<i class="'+(i<strikes?'on':'')+'"></i>').join('');
   if(strikes>HUDS){const l=$('sStrikes');l.classList.remove('hit');void l.offsetWidth;l.classList.add('hit')}HUDS=strikes;
@@ -1176,6 +1187,7 @@ function ctlXY(k,name,i){const m=B.mods[k];let p;
   const[sx,sy]=slotXY(modSlot(k)),r=cv.getBoundingClientRect();return{x:r.left+OX+(sx+p[0])*U,y:r.top+OY+(sy+p[1])*U}}
 if(/debug/.test(location.hash))window.__BS={get B(){return B},get mode(){return mode},get ROLE(){return ROLE},get HS(){return HS},get NET(){return NET},get TIME(){return TIME},hostStart,hostNext,startSolo,solveBomb,seen,ctlXY,cv,
   edge:()=>({serial:B.serial,bats:B.bats,inds:B.inds.map(i=>({l:i.l,lit:i.lit})),ports:B.ports.slice()}),timer:()=>({text:timerStr(B),strikes:B.strikes,max:B.maxStrikes,res:B.res}),
+  audio:()=>({ready:!!SBUF,fail:SFAIL,state:AC&&AC.state,dur:SBUF?+SBUF.duration.toFixed(2):0,played:Object.keys(SFXMAP).filter(k=>{try{return playClip(k,0)}catch(e){return false}})}),
   adv(dt){TIME+=dt;step(dt)},frame:()=>{if(!W)layout();geom();render()},
   scr:(sl,x,y)=>{const[sx,sy]=slotXY(sl);const r=cv.getBoundingClientRect();return{x:r.left+OX+(sx+x)*U,y:r.top+OY+(sy+y)*U}},geom:()=>LAY};
 requestAnimationFrame(frame);
