@@ -2,597 +2,1447 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
-<title>QUORIDOR — Wall Maze Duel</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"/>
+<title>Quoridor - Wall Maze Duel</title>
 <script src="glitchbox-save.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chivo+Mono:wght@600;700&family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Work+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>
-  :root{ --blue:#3aa0ff; --red:#ff4d6d; --gold:#ffd24a; --line:#22314e; --bg:#0a1120; }
+  :root{
+    --ink:#2b1c11; --paper:#f1e4c8; --paper2:#e4d0a8; --cream:#f3e6cc; --muted:#cdb994;
+    --blue:#2d5fb4; --blue-hi:#8fb6f2; --red:#c23b2a; --red-hi:#f39a7f;
+    --me:var(--blue); --me-hi:var(--blue-hi);
+    --walnut:#5c3620; --walnut2:#3b2213;
+    --bs: min(calc(100vw - 16px), calc(100vh - 322px), 640px);
+  }
+  @supports (height:100dvh){ :root{ --bs: min(calc(100vw - 16px), calc(100dvh - 322px), 640px); } }
   *{ box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
-  html,body{ min-height:100%; background:radial-gradient(120% 90% at 50% 0%, #101b33, #060a14); color:#eaf2ff;
-    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
-  body{ display:flex; flex-direction:column; align-items:center; padding:14px 12px 40px; }
-  h1{ font-size:clamp(24px,7vw,40px); font-weight:900; letter-spacing:.02em; margin-bottom:2px;
-    background:linear-gradient(90deg,var(--blue),#8fd0ff 50%,var(--red)); -webkit-background-clip:text; background-clip:text; color:transparent; }
-  .tagline{ color:#7f93b6; font-size:13px; margin-bottom:12px; }
-  .players{ display:flex; gap:12px; width:100%; max-width:600px; margin-bottom:10px; }
-  .pcard{ flex:1; background:#0e1830; border:1px solid var(--line); border-radius:14px; padding:10px 12px; position:relative; overflow:hidden;
-    transition:box-shadow .2s, border-color .2s; }
-  .pcard.active{ border-color:currentColor; box-shadow:0 0 0 1px currentColor, 0 8px 26px rgba(0,0,0,.4); }
-  .pcard.blue{ color:var(--blue); } .pcard.red{ color:var(--red); }
-  .pname{ font-weight:800; font-size:14px; display:flex; align-items:center; gap:7px; }
-  .dot{ width:13px; height:13px; border-radius:50%; background:currentColor; box-shadow:0 0 10px currentColor; }
-  .prow{ display:flex; justify-content:space-between; align-items:baseline; margin-top:6px; color:#cfe0ff; }
-  .clock{ font-variant-numeric:tabular-nums; font-weight:900; font-size:26px; color:#eaf2ff; }
-  .clock.low{ color:var(--red); }
-  .walls{ font-size:13px; color:#9fb2d0; }
-  .walls b{ color:#eaf2ff; font-size:16px; }
-  /* fit the height too: on a laptop screen the board pushed the title off the top */
-  canvas{ display:block; width:max(260px,min(94vw,560px,calc(100vh - 300px))); height:auto; touch-action:none; border-radius:12px;
-    background:#0c1526; box-shadow:0 20px 60px rgba(0,0,0,.5); cursor:pointer; }
-  .controls{ display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; justify-content:center; }
-  button{ font:inherit; font-weight:800; font-size:15px; color:#dbe8ff; background:#15233f; border:1px solid var(--line);
-    border-radius:11px; padding:11px 16px; cursor:pointer; transition:transform .06s, background .15s, border-color .15s; display:flex; align-items:center; gap:7px; }
-  button:active{ transform:translateY(1px); }
-  button.sel{ background:linear-gradient(180deg,#2f5fb0,#244a8f); border-color:#4d84e0; color:#fff; box-shadow:0 0 18px rgba(58,160,255,.35); }
-  button.ghost{ background:transparent; }
-  .hint{ margin-top:10px; color:#7f93b6; font-size:13px; text-align:center; max-width:560px; line-height:1.5; }
-  .overlay{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column;
-    background:rgba(6,10,20,.86); backdrop-filter:blur(5px); z-index:20; padding:24px; text-align:center; }
-  .overlay.hidden{ display:none; }
+  html,body{ height:100%; overflow:hidden; }
+  body{
+    color:var(--cream); font-family:'Work Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+    background-color:#1b110a;
+    background-image:
+      radial-gradient(ellipse 65% 55% at 50% 46%, rgba(255,196,120,.20), rgba(255,170,90,.06) 55%, transparent 80%),
+      repeating-linear-gradient(91deg, rgba(0,0,0,.10) 0 2px, transparent 2px 11px, rgba(255,220,170,.025) 11px 13px, transparent 13px 23px),
+      linear-gradient(180deg, #3b2516, #24160d 70%, #170e08);
+    -webkit-user-select:none; user-select:none; touch-action:manipulation;
+  }
+  body::after{ content:''; position:fixed; inset:0; pointer-events:none;
+    background:radial-gradient(ellipse 85% 80% at 50% 45%, transparent 55%, rgba(0,0,0,.55)); }
+
+  /* ---------- layout: portrait stacks, wide puts the panel left and the board right ---------- */
+  #app{ position:fixed; inset:0; display:grid; justify-content:center; align-content:center;
+    grid-template-columns:var(--bs); row-gap:8px; padding:52px 8px 10px;
+    grid-template-areas:"clock" "rtop" "board" "rbot" "tools" "hint"; z-index:1; }
+  @media (min-aspect-ratio:5/4){
+    :root{ --bs: min(calc(100vh - 24px), calc(100vw - 330px), 800px); }
+    @supports (height:100dvh){ :root{ --bs: min(calc(100dvh - 24px), calc(100vw - 330px), 800px); } }
+    #app{ padding:12px; column-gap:22px; row-gap:10px;
+      grid-template-columns:minmax(240px,330px) var(--bs);
+      grid-template-rows:1fr auto auto auto auto auto 1fr;
+      grid-template-areas:". board" "clock board" "rtop board" "rbot board" "tools board" "hint board" ". board"; }
+  }
+  #board{ grid-area:board; width:var(--bs); height:var(--bs); display:block; touch-action:none; cursor:pointer;
+    border-radius:calc(var(--bs) * .035);
+    box-shadow:0 22px 44px rgba(0,0,0,.55), 0 6px 12px rgba(0,0,0,.45), 0 0 0 1px rgba(0,0,0,.4); }
+
+  /* ---------- chess clock ---------- */
+  .cclock{ grid-area:clock; position:relative; padding-top:9px; justify-self:center; width:min(100%,320px); }
+  .plgs{ position:absolute; top:0; left:0; right:0; display:flex; justify-content:space-around; padding:0 12%; }
+  .plg{ width:38px; height:15px; border-radius:6px 6px 2px 2px; transform:translateY(7px);
+    background:linear-gradient(180deg,#f3ead8,#b8a98c 70%,#8c7c60); box-shadow:0 2px 0 #4b3b28, inset 0 1px 0 #fff;
+    transition:transform .14s cubic-bezier(.3,1.6,.5,1); }
+  .plg.up{ transform:translateY(0); }
+  .cbody{ position:relative; display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:8px; border-radius:12px;
+    background:linear-gradient(180deg,#80502e,#5a341c 60%,#45260f);
+    box-shadow:inset 0 1px 0 rgba(255,214,170,.4), inset 0 -3px 0 rgba(0,0,0,.35), 0 10px 20px rgba(0,0,0,.5); }
+  .face{ border-radius:8px; background:#24150b; padding:5px 5px 4px; box-shadow:inset 0 2px 5px rgba(0,0,0,.7); }
+  .lcd{ position:relative; border-radius:5px; text-align:center; padding:5px 0 3px; color:#1c2414;
+    font:700 30px/1 'Chivo Mono',ui-monospace,monospace; letter-spacing:.02em;
+    background:linear-gradient(180deg,#a9b391,#97a37f); box-shadow:inset 0 2px 3px rgba(0,0,0,.4); transition:background .2s; }
+  .lcd .gh{ position:absolute; left:0; right:0; top:5px; color:rgba(28,36,20,.09); }
+  .lcd b{ position:relative; font-weight:700; }
+  .face.on .lcd{ background:linear-gradient(180deg,#d3dcae,#bcc895); box-shadow:inset 0 2px 3px rgba(0,0,0,.35), 0 0 14px rgba(210,230,150,.25); }
+  .face.low .lcd b{ color:#8e1b0e; }
+  .face.low.on .lcd b{ animation:blink 1s steps(2,start) infinite; }
+  @keyframes blink{ 50%{ opacity:.35; } }
+  .fname{ display:flex; align-items:center; justify-content:center; gap:6px; margin-top:4px;
+    font:700 12px 'Work Sans',sans-serif; color:#ead9b8; letter-spacing:.04em; }
+  .pip{ width:11px; height:11px; border-radius:50%; flex:0 0 auto; box-shadow:0 1px 2px rgba(0,0,0,.6); }
+  .pip.blue{ background:radial-gradient(circle at 35% 30%, var(--blue-hi), var(--blue) 58%, #0e2149); }
+  .pip.red{ background:radial-gradient(circle at 35% 30%, var(--red-hi), var(--red) 58%, #4a0f07); }
+
+  /* ---------- wall racks ---------- */
+  .rack{ display:flex; align-items:center; gap:8px; height:34px; padding:0 10px; border-radius:8px;
+    background:linear-gradient(180deg,#3e2414,#2f1a0d); box-shadow:inset 0 2px 5px rgba(0,0,0,.6), 0 1px 0 rgba(255,220,180,.10);
+    transition:box-shadow .2s; }
+  #rack-top{ grid-area:rtop; } #rack-bot{ grid-area:rbot; }
+  .rk-name{ display:flex; align-items:center; gap:6px; font:700 13px 'Work Sans',sans-serif; min-width:64px; color:#ead9b8; }
+  .slots{ flex:1; display:flex; gap:clamp(3px,1vw,6px); justify-content:center; }
+  .slot{ width:7px; height:22px; border-radius:2px; background:rgba(0,0,0,.4); box-shadow:inset 0 1px 2px rgba(0,0,0,.7); }
+  .slot.full{ background:linear-gradient(90deg,#4a1a08,#a5552c 40%,#d08752 55%,#6e2c12);
+    box-shadow:0 2px 1px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,210,160,.25); }
+  .slot.go{ animation:slotgo .35s ease-in forwards; }
+  @keyframes slotgo{ to{ transform:translateY(-10px); opacity:0; } }
+  .rk-n{ font:700 15px 'Chivo Mono',ui-monospace,monospace; min-width:24px; text-align:right; color:#ead9b8; }
+
+  /* ---------- tools ---------- */
+  .tools{ grid-area:tools; display:flex; gap:8px; justify-content:center; }
+  .tool{ flex:1 1 0; max-width:116px; height:48px; border:none; border-radius:10px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; gap:7px;
+    font:700 14px 'Work Sans',sans-serif; color:var(--ink);
+    background:linear-gradient(180deg,#f2dfb9,#d8bb86);
+    box-shadow:0 3px 0 #87653a, 0 7px 12px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.65);
+    transition:transform .08s, box-shadow .12s; }
+  .tool:active{ transform:translateY(2px); }
+  .tool.sel{ transform:translateY(2px); background:linear-gradient(180deg,#e6cd9c,#d2b37b);
+    box-shadow:0 1px 0 #87653a, inset 0 2px 6px rgba(0,0,0,.28), 0 0 0 2px var(--me), 0 0 14px color-mix(in srgb, var(--me) 55%, transparent); }
+  .tool:disabled{ opacity:.42; cursor:default; }
+  .tool.menu{ flex:0 0 48px; font-size:20px; }
+  .ico-h{ display:inline-block; width:24px; height:7px; border-radius:2px; background:linear-gradient(180deg,#c47a48,#6e2c12); box-shadow:0 1px 0 rgba(0,0,0,.4); }
+  .ico-v{ display:inline-block; width:7px; height:22px; border-radius:2px; background:linear-gradient(90deg,#c47a48,#6e2c12); box-shadow:1px 0 0 rgba(0,0,0,.4); }
+  .hint{ grid-area:hint; text-align:center; font:600 13px 'Work Sans',sans-serif; color:#e7d4ae; min-height:18px; letter-spacing:.01em; }
+  .hint.err{ color:#ffb199; }
+
+  /* ---------- box-lid cards (menu + results) ---------- */
+  .overlay{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; padding:14px;
+    background:rgba(18,10,5,.58); z-index:20; }
+  .overlay.soft{ background:rgba(18,10,5,.30); }
   .hidden{ display:none !important; }
-  .overlay h2{ font-size:clamp(30px,8vw,56px); font-weight:900; }
-  .overlay p{ color:#9fb2d0; margin-top:8px; font-size:15px; line-height:1.5; max-width:400px; }
-  .menu-card{ background:#0e1830; border:1px solid var(--line); border-radius:20px; padding:26px 24px; width:min(92vw,380px);
-    box-shadow:0 30px 80px rgba(0,0,0,.6); }
-  .menu-card h2{ font-size:26px; margin-bottom:4px; }
-  .menu-btns{ display:flex; flex-direction:column; gap:10px; margin-top:18px; }
-  .menu-btns button{ justify-content:center; padding:14px; font-size:16px; }
-  .primary{ background:linear-gradient(180deg,#2f5fb0,#244a8f); border-color:#4d84e0; color:#fff; }
-  .code-in{ font:inherit; font-weight:900; letter-spacing:.25em; text-align:center; text-transform:uppercase; font-size:22px;
-    padding:12px; border-radius:12px; border:1px solid var(--line); background:#0a142a; color:#fff; width:100%; }
-  .roomcode{ font-size:44px; font-weight:900; letter-spacing:.2em; color:var(--gold); margin:10px 0; text-shadow:0 0 24px rgba(255,210,74,.4); }
-  .status{ color:#9fb2d0; font-size:14px; margin-top:6px; min-height:20px; }
-  .status.err{ color:var(--red); }
-  .link{ color:var(--blue); text-decoration:underline; cursor:pointer; }
-  .back{ margin-top:14px; background:transparent; border:none; color:#7f93b6; }
-  /* in-game friend invites (waiting room) */
-  .wi-head{ font-size:11px; letter-spacing:2px; color:#7f93b6; text-align:left; margin:16px 0 8px; font-weight:800; }
-  .wi-row{ display:flex; align-items:center; gap:10px; padding:8px 10px; margin-bottom:6px;
-    background:rgba(255,255,255,.04); border-left:2px solid var(--gold); text-align:left; }
-  .wi-name{ flex:1; font-size:14px; font-weight:700; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .wi-dot{ width:7px; height:7px; border-radius:50%; background:#55627a; flex-shrink:0; }
-  .wi-dot.on{ background:#3ddc84; box-shadow:0 0 7px #3ddc84; }
-  .wi-btn{ flex-shrink:0; padding:5px 12px; font-size:12px; font-weight:800; cursor:pointer;
-    background:var(--gold); color:#1a1400; border:none; border-radius:4px; }
-  .wi-btn:disabled{ background:transparent; border:1px solid #55627a; color:#7f93b6; cursor:default; }
-  .wi-note{ font-size:12px; color:#7f93b6; text-align:left; }
+  .lid{ position:relative; width:min(92vw,392px); max-height:calc(100% - 8px); overflow:auto; text-align:center;
+    color:var(--ink); border-radius:14px; padding:22px 22px 16px;
+    background:
+      radial-gradient(ellipse at 30% 0%, rgba(255,255,255,.35), transparent 60%),
+      repeating-linear-gradient(0deg, rgba(120,90,40,.035) 0 1px, transparent 1px 3px),
+      linear-gradient(180deg,var(--paper),var(--paper2));
+    box-shadow:0 30px 70px rgba(0,0,0,.6), inset 0 0 0 2px var(--ink), inset 0 0 0 6px var(--paper), inset 0 0 0 7px rgba(43,28,17,.45);
+    animation:lidin .28s cubic-bezier(.2,1.3,.5,1); }
+  @keyframes lidin{ from{ transform:translateY(14px) scale(.97); opacity:0; } }
+  .lid h1{ font:900 clamp(34px,8.5vh,48px)/1 'Fraunces',Georgia,serif; letter-spacing:.03em; }
+  .lid h2{ font:900 clamp(28px,7vh,40px)/1.05 'Fraunces',Georgia,serif; }
+  .lid .sub{ font:800 11px 'Work Sans',sans-serif; letter-spacing:.34em; color:var(--red); margin-top:7px; text-transform:uppercase; }
+  .lid p{ font:500 14px/1.45 'Work Sans',sans-serif; color:#5a4530; margin-top:8px; }
+  .art{ display:block; margin:0 auto 10px; width:150px; height:auto; }
+  .btns{ display:flex; flex-direction:column; gap:9px; margin-top:16px; }
+  .btn{ display:flex; align-items:center; justify-content:center; gap:8px; width:100%; padding:13px 14px; border-radius:10px;
+    font:800 16px 'Work Sans',sans-serif; color:var(--ink); background:transparent; border:2px solid var(--ink); cursor:pointer;
+    transition:transform .08s, background .15s; }
+  .btn:hover{ background:rgba(43,28,17,.07); }
+  .btn:active{ transform:translateY(1px); }
+  .btn.primary{ background:var(--ink); color:var(--paper); }
+  .btn.primary:hover{ background:#3d2919; }
+  .btn small{ font-weight:600; opacity:.7; }
+  .linkbtn{ margin-top:12px; background:none; border:none; font:700 14px 'Work Sans',sans-serif; color:#6b5238; cursor:pointer; padding:6px 10px; }
+  .row{ display:flex; gap:8px; }
+  .code-in{ flex:1; min-width:0; font:700 22px 'Chivo Mono',ui-monospace,monospace; letter-spacing:.3em; text-align:center; text-transform:uppercase;
+    padding:10px; border-radius:10px; border:2px solid var(--ink); background:#fbf3e1; color:var(--ink); }
+  .row .btn{ width:auto; padding:10px 18px; }
+  .roomcode{ font:700 46px/1 'Chivo Mono',ui-monospace,monospace; letter-spacing:.18em; margin:12px 0 4px; padding-left:.18em; color:var(--ink); }
+  .status{ font:600 14px 'Work Sans',sans-serif; color:#5a4530; margin-top:10px; min-height:18px; }
+  .status.err{ color:#a3271a; }
+  .sndrow{ margin-top:10px; font:600 13px 'Work Sans',sans-serif; color:#6b5238; }
+  .sndrow button{ background:none; border:none; font:inherit; font-weight:800; color:var(--ink); text-decoration:underline; cursor:pointer; padding:4px; }
+  .stats{ display:grid; grid-template-columns:auto 1fr 1fr; gap:4px 12px; margin:14px auto 0; max-width:280px; text-align:right;
+    font:600 13px 'Work Sans',sans-serif; color:#4a3826; }
+  .stats .h{ font-weight:800; color:var(--ink); display:flex; align-items:center; justify-content:flex-end; gap:5px; }
+  .stats .l{ text-align:left; color:#7a6148; }
+  .stats b{ font-family:'Chivo Mono',ui-monospace,monospace; font-weight:700; color:var(--ink); }
+  /* friend invites in the waiting room */
+  .wi-head{ font:800 11px 'Work Sans',sans-serif; letter-spacing:.2em; color:#7a6148; text-align:left; margin:14px 0 6px; }
+  .wi-row{ display:flex; align-items:center; gap:10px; padding:7px 10px; margin-bottom:6px; border-radius:8px; background:rgba(43,28,17,.07); text-align:left; }
+  .wi-name{ flex:1; font:700 14px 'Work Sans',sans-serif; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .wi-dot{ width:8px; height:8px; border-radius:50%; background:#a8987f; flex-shrink:0; }
+  .wi-dot.on{ background:#2f9a55; }
+  .wi-btn{ flex-shrink:0; padding:5px 12px; font:800 12px 'Work Sans',sans-serif; cursor:pointer; background:var(--ink); color:var(--paper); border:none; border-radius:6px; }
+  .wi-btn:disabled{ background:transparent; border:1px solid #a8987f; color:#7a6148; cursor:default; }
+  .wi-note{ font:500 12px 'Work Sans',sans-serif; color:#7a6148; text-align:left; }
+  @media (max-height:430px){
+    .lid{ padding:14px 18px 10px; } .art{ display:none; } .btns{ margin-top:10px; gap:7px; } .btn{ padding:10px 12px; }
+    .roomcode{ font-size:36px; margin:6px 0 2px; } .lid .sub{ margin-top:4px; }
+  }
+  @media (max-height:600px) and (max-aspect-ratio:5/4){ .lcd{ font-size:24px; } .tool{ height:42px; } }
 </style>
 <!-- Must load before the game script: online play reads GLITCHBOX_WS at boot. -->
 <script src="glitchbox-config.js"></script>
 </head>
 <body>
-  <h1>QUORIDOR</h1>
-  <div class="tagline">Race to the far side — build walls to trap your rival.</div>
-
-  <div class="players">
-    <div class="pcard blue active" id="card-blue">
-      <div class="pname"><span class="dot"></span> <span id="name-blue">Blue</span></div>
-      <div class="prow"><span class="walls">Walls <b id="w-blue">10</b>/10</span><span class="clock" id="c-blue">5:00</span></div>
-    </div>
-    <div class="pcard red" id="card-red">
-      <div class="pname"><span class="dot"></span> <span id="name-red">Red</span></div>
-      <div class="prow"><span class="walls">Walls <b id="w-red">10</b>/10</span><span class="clock" id="c-red">5:00</span></div>
+<div id="app">
+  <div class="cclock" id="cclock">
+    <div class="plgs"><i class="plg" id="plg-me"></i><i class="plg" id="plg-op"></i></div>
+    <div class="cbody">
+      <div class="face" id="face-me"><div class="lcd"><span class="gh" id="gh-me">8:88</span><b id="t-me">5:00</b></div>
+        <div class="fname"><i class="pip blue" id="pip-me"></i><span id="nm-me">You</span></div></div>
+      <div class="face" id="face-op"><div class="lcd"><span class="gh" id="gh-op">8:88</span><b id="t-op">5:00</b></div>
+        <div class="fname"><i class="pip red" id="pip-op"></i><span id="nm-op">CPU</span></div></div>
     </div>
   </div>
-
-  <canvas id="board"></canvas>
-
-  <div class="controls">
-    <button id="btn-move" class="sel">♟ Move</button>
-    <button id="btn-h">▬ Wall H</button>
-    <button id="btn-v">▮ Wall V</button>
-    <button id="btn-menu" class="ghost">☰ Menu</button>
+  <div class="rack" id="rack-top"><span class="rk-name"><i class="pip red" id="rpip-op"></i><span id="rnm-op">CPU</span></span><span class="slots" id="slots-op"></span><b class="rk-n" id="wc-op">10</b></div>
+  <canvas id="board" aria-label="Quoridor board"></canvas>
+  <div class="rack" id="rack-bot"><span class="rk-name"><i class="pip blue" id="rpip-me"></i><span id="rnm-me">You</span></span><span class="slots" id="slots-me"></span><b class="rk-n" id="wc-me">10</b></div>
+  <div class="tools">
+    <button class="tool sel" id="btn-move" aria-label="Move your pawn"><svg width="18" height="22" viewBox="0 0 18 22" aria-hidden="true"><circle cx="9" cy="5" r="4" fill="currentColor"/><path d="M5.5 9.5h7l1.6 7.5h-10.2z" fill="currentColor"/><rect x="2" y="17.5" width="14" height="3.5" rx="1.5" fill="currentColor"/></svg>Move</button>
+    <button class="tool" id="btn-h" aria-label="Place a flat wall"><i class="ico-h"></i>Wall</button>
+    <button class="tool" id="btn-v" aria-label="Place an upright wall"><i class="ico-v"></i>Wall</button>
+    <button class="tool menu" id="btn-menu" aria-label="Menu">&#9776;</button>
   </div>
-  <div class="hint" id="hint">Tap a highlighted square to move. Pick a wall button then tap the board to place a wall (right-click flips).</div>
+  <div class="hint" id="hint"></div>
+</div>
 
-  <!-- MENU / LOBBY -->
-  <div class="overlay" id="menu">
-    <div class="menu-card" id="panel-home">
-      <h2>QUORIDOR</h2>
-      <p style="margin-top:2px">Choose how you want to play.</p>
-      <div class="menu-btns">
-        <button class="primary" id="m-cpu">🤖 Single Player <span style="opacity:.7">(vs CPU)</span></button>
-        <button id="m-online">🌐 Play Online <span style="opacity:.7">(with a friend)</span></button>
-      </div>
+<!-- MENU / LOBBY -->
+<div class="overlay" id="menu">
+  <div class="lid" id="panel-home">
+    <svg class="art" viewBox="0 0 150 56" aria-hidden="true">
+      <defs>
+        <radialGradient id="ab" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#8fb6f2"/><stop offset=".55" stop-color="#2d5fb4"/><stop offset="1" stop-color="#0e2149"/></radialGradient>
+        <radialGradient id="ar" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#f39a7f"/><stop offset=".55" stop-color="#c23b2a"/><stop offset="1" stop-color="#4a0f07"/></radialGradient>
+      </defs>
+      <g fill="#c99a62" stroke="#8a5f34" stroke-width="1"><rect x="4" y="16" width="24" height="24" rx="3"/><rect x="34" y="16" width="24" height="24" rx="3"/><rect x="64" y="16" width="24" height="24" rx="3"/><rect x="94" y="16" width="24" height="24" rx="3"/><rect x="124" y="16" width="24" height="24" rx="3"/></g>
+      <rect x="58.5" y="6" width="6" height="44" rx="2" fill="#4b2a15"/><rect x="58.5" y="6" width="3" height="44" rx="1.5" fill="#7a4b2a"/>
+      <circle cx="46" cy="28" r="9" fill="url(#ab)"/><circle cx="44" cy="25" r="3.4" fill="rgba(255,255,255,.55)"/>
+      <circle cx="106" cy="28" r="9" fill="url(#ar)"/><circle cx="104" cy="25" r="3.4" fill="rgba(255,255,255,.5)"/>
+    </svg>
+    <h1>QUORIDOR</h1>
+    <div class="sub">Wall Maze Duel</div>
+    <div class="btns">
+      <button class="btn primary hidden" id="m-resume">Back to the game</button>
+      <button class="btn" id="m-online">Play a friend online</button>
+      <button class="btn" id="m-cpu">Play the CPU</button>
     </div>
-
-    <div class="menu-card hidden" id="panel-online">
-      <h2>Play Online</h2>
-      <p>Create a game and share the code, or join a friend's.</p>
-      <div class="menu-btns">
-        <button class="primary" id="m-create">➕ Create Game</button>
-        <div style="display:flex; gap:8px;">
-          <input class="code-in" id="join-code" maxlength="4" placeholder="CODE" style="flex:1"/>
-          <button id="m-join">Join</button>
-        </div>
-      </div>
-      <div class="status" id="online-status"></div>
-      <button class="back" id="m-back1">← Back</button>
-    </div>
-
-    <div class="menu-card hidden" id="panel-wait">
-      <h2>Your code</h2>
-      <div class="roomcode" id="wait-code">----</div>
-      <p>Share this code with your friend. The game starts when they join.</p>
-      <!-- Invite straight from the waiting room, so you never have to go back to the hub. -->
-      <div id="wait-invite" class="hidden">
-        <div class="wi-head">// INVITE A FRIEND</div>
-        <div id="wait-friends"></div>
-      </div>
-      <div class="status" id="wait-status">Waiting for opponent…</div>
-      <button class="back" id="m-cancel">← Cancel</button>
-    </div>
+    <div class="sndrow">Sound: <button id="m-snd">on</button></div>
+    <div class="status" id="home-status"></div>
   </div>
 
-  <!-- GAME OVER -->
-  <div class="overlay hidden" id="overlay">
-    <h2 id="ov-title">Blue wins!</h2>
+  <div class="lid hidden" id="panel-online">
+    <h2>Play a friend</h2>
+    <p>Start a game and send your friend the code, or type theirs.</p>
+    <div class="btns">
+      <button class="btn primary" id="m-create">Start a game</button>
+      <div class="row"><input class="code-in" id="join-code" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"/><button class="btn" id="m-join">Join</button></div>
+    </div>
+    <div class="status" id="online-status"></div>
+    <button class="linkbtn" id="m-back1">&#8592; Back</button>
+  </div>
+
+  <div class="lid hidden" id="panel-wait">
+    <h2>Your code</h2>
+    <div class="roomcode" id="wait-code">----</div>
+    <p>Send it to your friend. The game starts when they join.</p>
+    <div id="wait-invite" class="hidden">
+      <div class="wi-head">INVITE A FRIEND</div>
+      <div id="wait-friends"></div>
+    </div>
+    <div class="status" id="wait-status">Waiting for your friend...</div>
+    <button class="linkbtn" id="m-cancel">&#8592; Cancel</button>
+  </div>
+</div>
+
+<!-- GAME OVER -->
+<div class="overlay soft hidden" id="overlay">
+  <div class="lid">
+    <h2 id="ov-title">You win!</h2>
     <p id="ov-sub"></p>
-    <button id="ov-btn" class="primary" style="margin-top:22px;font-size:18px;padding:14px 28px;">Play again</button>
-    <button class="back" id="ov-menu">← Main menu</button>
+    <div class="stats" id="ov-stats"></div>
+    <div class="btns">
+      <button class="btn primary" id="ov-btn">Play again</button>
+      <button class="btn" id="ov-menu">Main menu</button>
+    </div>
+    <div class="status" id="ov-status"></div>
   </div>
+</div>
+
+<pre id="smokeout" class="hidden" style="position:fixed;inset:0;z-index:99;overflow:auto;background:#fff;color:#000;font:12px monospace;padding:10px;white-space:pre-wrap"></pre>
 
 <script>
 (()=>{
-const N=9;
-const CELL=52, GAP=12, MARGIN=16;
-const SIZE = MARGIN*2 + N*CELL + (N-1)*GAP;
-const cv=document.getElementById('board'), ctx=cv.getContext('2d');
-let DPR=Math.min(window.devicePixelRatio||1,2);
-cv.width=SIZE*DPR; cv.height=SIZE*DPR; cv.style.aspectRatio='1/1';
-ctx.scale(DPR,DPR);
-
-const $=id=>document.getElementById(id);
-const cellX=c=> MARGIN + c*(CELL+GAP);
-const cellY=r=> MARGIN + r*(CELL+GAP);
-const key=(r,c)=> r+','+c;
-const onBoard=(r,c)=> r>=0&&r<N&&c>=0&&c<N;
-
-// ---------- pure rules ----------
-function openBetween(H,V,a,b){
-  const dr=b.r-a.r, dc=b.c-a.c;
-  if(dr===1&&dc===0){ const r=a.r,c=a.c; return !(H.has(key(r,c))||H.has(key(r,c-1))); }
-  if(dr===-1&&dc===0){ const r=b.r,c=a.c; return !(H.has(key(r,c))||H.has(key(r,c-1))); }
-  if(dc===1&&dr===0){ const r=a.r,c=a.c; return !(V.has(key(r,c))||V.has(key(r-1,c))); }
-  if(dc===-1&&dr===0){ const r=a.r,c=b.c; return !(V.has(key(r,c))||V.has(key(r-1,c))); }
-  return false;
+'use strict';
+/*ENGINE-START*/
+// ---------- pure rules (no DOM): also loaded by the balance harness ----------
+// Cells are (r,c) in 0..8, row 0 at the top. Walls sit on the 8x8 grid of groove
+// crossings: H[r*8+c] is a flat wall under cells (r,c),(r,c+1); V[r*8+c] is an
+// upright wall right of cells (r,c),(r+1,c).
+const N=9, W=8;
+const GOAL={blue:0, red:8};
+const other=s=> s==='blue'?'red':'blue';
+const DIRS=[[-1,0],[1,0],[0,-1],[0,1]];
+function canStep(H,V,r,c,dr,dc){
+  const nr=r+dr, nc=c+dc;
+  if(nr<0||nr>=N||nc<0||nc>=N) return false;
+  if(dr){ const wr=dr>0?r:nr; return !((c<W&&H[wr*W+c])||(c>0&&H[wr*W+c-1])); }
+  const wc=dc>0?c:nc; return !((r<W&&V[r*W+wc])||(r>0&&V[(r-1)*W+wc]));
 }
 function legalMoves(H,V,me,opp){
-  const dirs=[[1,0],[-1,0],[0,1],[0,-1]]; const out=[];
-  for(const [dr,dc] of dirs){
-    const n={r:me.r+dr,c:me.c+dc};
-    if(!onBoard(n.r,n.c)||!openBetween(H,V,me,n)) continue;
-    if(!(n.r===opp.r&&n.c===opp.c)){ out.push(n); continue; }
-    const beyond={r:n.r+dr,c:n.c+dc};
-    if(onBoard(beyond.r,beyond.c)&&openBetween(H,V,n,beyond)){ out.push(beyond); }
-    else for(const [pr,pc] of [[dc,dr],[-dc,-dr]]){
-      const side={r:n.r+pr,c:n.c+pc};
-      if(onBoard(side.r,side.c)&&openBetween(H,V,n,side)) out.push(side);
-    }
+  const out=[];
+  for(const [dr,dc] of DIRS){
+    if(!canStep(H,V,me.r,me.c,dr,dc)) continue;
+    const nr=me.r+dr, nc=me.c+dc;
+    if(nr!==opp.r||nc!==opp.c){ out.push({r:nr,c:nc}); continue; }
+    // the rival is right there: hop straight over, or sideways if a wall or the edge is behind them
+    if(canStep(H,V,nr,nc,dr,dc)){ out.push({r:nr+dr,c:nc+dc,jump:1}); continue; }
+    for(const [pr,pc] of [[dc,dr],[-dc,-dr]]) if(canStep(H,V,nr,nc,pr,pc)) out.push({r:nr+pr,c:nc+pc,jump:2});
   }
   return out;
 }
-function bfsDist(H,V,start,goalRow){
-  const seen=new Uint8Array(N*N); const q=[[start.r,start.c,0]]; seen[start.r*N+start.c]=1;
-  const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
-  for(let i=0;i<q.length;i++){ const [r,c,d]=q[i];
-    if(r===goalRow) return d;
-    for(const [dr,dc] of dirs){ const nr=r+dr,nc=c+dc;
-      if(!onBoard(nr,nc)||seen[nr*N+nc]||!openBetween(H,V,{r,c},{r:nr,c:nc})) continue;
-      seen[nr*N+nc]=1; q.push([nr,nc,d+1]); } }
+const QB=new Int16Array(81), DD=new Int8Array(81), SEEN=new Int32Array(81); let stamp=0;
+function dist(H,V,r0,c0,goal){
+  if(r0===goal) return 0;
+  if(++stamp>2e9){ SEEN.fill(0); stamp=1; }
+  const st=stamp; let h=0,t=0, s0=r0*N+c0; QB[t++]=s0; SEEN[s0]=st; DD[s0]=0;
+  while(h<t){
+    const i=QB[h++], r=(i/N)|0, c=i-r*N, d=DD[i]+1;
+    for(let k=0;k<4;k++){
+      const dr=DIRS[k][0], dc=DIRS[k][1];
+      if(!canStep(H,V,r,c,dr,dc)) continue;
+      const j=i+dr*N+dc; if(SEEN[j]===st) continue;
+      if(r+dr===goal) return d;
+      SEEN[j]=st; DD[j]=d; QB[t++]=j;
+    }
+  }
   return -1;
 }
-function wallConflicts(H,V,orient,r,c){
-  if(r<0||r>N-2||c<0||c>N-2) return true;
-  if(orient==='H'){ if(H.has(key(r,c))||H.has(key(r,c-1))||H.has(key(r,c+1))||V.has(key(r,c))) return true; }
-  else { if(V.has(key(r,c))||V.has(key(r-1,c))||V.has(key(r+1,c))||H.has(key(r,c))) return true; }
-  return false;
+// distance-to-goal for every cell (multi-source from the goal row)
+function distField(H,V,goal){
+  const F=new Int8Array(81).fill(-1), q=new Int16Array(81); let h=0,t=0;
+  for(let c=0;c<N;c++){ const i=goal*N+c; F[i]=0; q[t++]=i; }
+  while(h<t){ const i=q[h++], r=(i/N)|0, c=i-r*N;
+    for(let k=0;k<4;k++){ const dr=DIRS[k][0], dc=DIRS[k][1];
+      if(!canStep(H,V,r,c,dr,dc)) continue;
+      const j=i+dr*N+dc; if(F[j]>=0) continue; F[j]=F[i]+1; q[t++]=j; } }
+  return F;
 }
-function wallLegal(H,V,orient,r,c){
-  if(wallConflicts(H,V,orient,r,c)) return false;
-  const H2=new Set(H), V2=new Set(V); (orient==='H'?H2:V2).add(key(r,c));
-  return bfsDist(H2,V2,S.blue,S.blue.goal)>=0 && bfsDist(H2,V2,S.red,S.red.goal)>=0;
+// Why a wall can't go here (null = it can). Same crossing taken = overlap or cross.
+function wallProblem(H,V,o,r,c,pb,pr){
+  if(r<0||r>=W||c<0||c>=W) return 'edge';
+  const i=r*W+c;
+  if(o==='H'?H[i]:V[i]) return 'overlap';
+  if(o==='H'?V[i]:H[i]) return 'cross';
+  if(o==='H'){ if((c>0&&H[i-1])||(c<W-1&&H[i+1])) return 'overlap'; }
+  else if((r>0&&V[i-W])||(r<W-1&&V[i+W])) return 'overlap';
+  if(pb){
+    const A=o==='H'?H:V; A[i]=1;
+    const ok=dist(H,V,pb.r,pb.c,GOAL.blue)>=0 && dist(H,V,pr.r,pr.c,GOAL.red)>=0;
+    A[i]=0; if(!ok) return 'block';
+  }
+  return null;
 }
+const wallFits=(H,V,o,r,c)=>!wallProblem(H,V,o,r,c);
+const wallLegal=(H,V,o,r,c,pb,pr)=>!wallProblem(H,V,o,r,c,pb,pr);
+
+// ---------- CPU: negamax with alpha-beta over pawn moves + walls that cut the rival's shortest paths ----------
+const CPU=(()=>{
+  const G2=[0,8], WALLV=0.6;
+  let H,V; const pr=[0,0], pc=[0,0], wl=[0,0];
+  const MARK=new Uint8Array(128);
+  let deadline=0, aborted=false, nodes=0;
+  const d=s=>dist(H,V,pr[s],pc[s],G2[s]);
+  function evalSide(s){
+    const o=1-s, ds=d(s), dO=d(o);
+    if(!wl[0]&&!wl[1]) return ds<=dO ? 200-ds : -200+dO;      // pure race, s moves first
+    let v=(dO-ds)+0.5+WALLV*(wl[s]-wl[o]);
+    if(!wl[o]&&ds<=dO) v+=60;                                 // nobody can stop s
+    if(!wl[s]&&dO<ds) v-=60;                                  // s can't stop o
+    return v;
+  }
+  // walls that block a step on one of side t's shortest paths (first `steps` steps)
+  function wallCands(t,steps){
+    const F=distField(H,V,G2[t]); MARK.fill(0); const out=[];
+    const add=(o,r,c)=>{ const k=o*64+r*W+c; if(!MARK[k]){ MARK[k]=1; out.push(k); } };
+    let fr=[pr[t]*N+pc[t]]; const seen=new Uint8Array(81); seen[fr[0]]=1;
+    for(let s=0;s<steps&&fr.length;s++){
+      const nf=[];
+      for(const i of fr){ const r=(i/N)|0, c=i-r*N, fd=F[i]; if(fd<=0) continue;
+        for(const [dr,dc] of DIRS){
+          if(!canStep(H,V,r,c,dr,dc)) continue;
+          const j=i+dr*N+dc; if(F[j]!==fd-1) continue;
+          if(dr){ const wr=dr>0?r:r-1; if(c<W) add(0,wr,c); if(c>0) add(0,wr,c-1); }
+          else { const wc=dc>0?c:c-1; if(r<W) add(1,r,wc); if(r>0) add(1,r-1,wc); }
+          if(!seen[j]){ seen[j]=1; nf.push(j); }
+        } }
+      fr=nf;
+    }
+    return out;
+  }
+  function gen(s,steps){
+    const o=1-s, acts=[];
+    const ms=legalMoves(H,V,{r:pr[s],c:pc[s]},{r:pr[o],c:pc[o]});
+    // pawn moves first, best (shortest remaining path) first
+    const sc=ms.map(m=>{ const a=1000+m.r*N+m.c; const r0=pr[s],c0=pc[s]; pr[s]=m.r; pc[s]=m.c; const dd=d(s); pr[s]=r0; pc[s]=c0; return [dd<0?99:dd,a]; });
+    sc.sort((x,y)=>x[0]-y[0]); for(const x of sc) acts.push(x[1]);
+    if(wl[s]>0){
+      for(const k of wallCands(o,steps)){
+        const A=k<64?H:V, i=k&63, r=i>>3, c=i&7;
+        if(wallProblem(H,V,k<64?'H':'V',r,c)) continue;
+        A[i]=1; const ok=d(0)>=0&&d(1)>=0; A[i]=0;
+        if(ok) acts.push(k);
+      }
+    }
+    return acts;
+  }
+  function apply(s,a){
+    if(a>=1000){ const u=pr[s]*N+pc[s], i=a-1000; pr[s]=(i/N)|0; pc[s]=i%N; return u; }
+    (a<64?H:V)[a&63]=1; wl[s]--; return -1;
+  }
+  function undo(s,a,u){ if(a>=1000){ pr[s]=(u/N)|0; pc[s]=u%N; } else { (a<64?H:V)[a&63]=0; wl[s]++; } }
+  function nm(s,depth,alpha,beta){
+    if((++nodes&127)===0 && performance.now()>deadline) aborted=true;
+    if(aborted) return 0;
+    if(depth===0) return evalSide(s);
+    const acts=gen(s, depth>=2?6:4);
+    if(!acts.length) return evalSide(s);
+    let best=-1e9;
+    for(const a of acts){
+      const u=apply(s,a); let v;
+      if(a>=1000&&pr[s]===G2[s]) v=1000+depth;
+      else v=-nm(1-s,depth-1,-beta,-alpha);
+      undo(s,a,u);
+      if(v>best) best=v; if(best>alpha) alpha=best; if(alpha>=beta) break;
+    }
+    return best;
+  }
+  function rootScores(s,acts,depth){
+    const out=[];
+    for(const a of acts){
+      const u=apply(s,a); let v;
+      if(a>=1000&&pr[s]===G2[s]) v=5000;
+      else v=-nm(1-s,depth-1,-1e9,1e9);
+      undo(s,a,u);
+      if(aborted) return null;
+      out.push(v);
+    }
+    return out;
+  }
+  // st = {p:{blue,red}, H, V, walls:{blue,red}}; returns {kind:'move',r,c} | {kind:'wall',o,r,c}
+  function pick(st, who, opt){
+    opt=opt||{};
+    H=Uint8Array.from(st.H); V=Uint8Array.from(st.V);
+    pr[0]=st.p.blue.r; pc[0]=st.p.blue.c; pr[1]=st.p.red.r; pc[1]=st.p.red.c;
+    wl[0]=st.walls.blue; wl[1]=st.walls.red;
+    const s=who==='blue'?0:1;
+    const rnd=opt.rand||Math.random;
+    const t0=performance.now(); deadline=t0+(opt.budget||600); aborted=false; nodes=0;
+    const acts=gen(s,9);
+    if(!acts.length) return {kind:'pass'};
+    let scores=rootScores(s,acts,2), depth=2;
+    const maxD=opt.depth||3;
+    for(let dd=3; dd<=maxD && scores && performance.now()-t0 < (opt.budget||600)*0.25; dd++){
+      const sc=rootScores(s,acts,dd); if(!sc) break; scores=sc; depth=dd;
+    }
+    if(!scores){ // out of time even at depth 2: fall back to one ply
+      aborted=false; deadline=Infinity; scores=rootScores(s,acts,1); depth=1;
+    }
+    let best=-1e9; for(const v of scores) if(v>best) best=v;
+    // among equal-best actions prefer a pawn move (keeps walls), pick randomly for variety
+    let pool=acts.filter((a,i)=>scores[i]>=best-1e-6);
+    const moves=pool.filter(a=>a>=1000); if(moves.length) pool=moves;
+    const a=pool[Math.floor(rnd()*pool.length)];
+    const res= a>=1000 ? {kind:'move', r:((a-1000)/N)|0, c:(a-1000)%N}
+                       : {kind:'wall', o:a<64?'H':'V', r:(a&63)>>3, c:a&7};
+    res.depth=depth; res.score=best; res.ms=performance.now()-t0; res.nodes=nodes;
+    return res;
+  }
+  return { pick };
+})();
+/*ENGINE-END*/
+
+// ================================================================== game ==
+const $=id=>document.getElementById(id);
+const HASH=location.hash||'';
+const TEST=/smoke|check|debug/.test(HASH), SMOKE=/smoke/.test(HASH);
+const CLOCK=300;
+const isTouchDev=()=>matchMedia('(hover:none)').matches;
+
+// ---------- sound (real recordings in one sprite; silent if it fails to load) ----------
+const Sfx=(()=>{
+  const MAP={};   // filled in when the sprite ships
+  let ctx=null, buf=null, loading=false, on=true;
+  try{ on=localStorage.getItem('quoridor.sound')!=='off'; }catch(e){}
+  if(SMOKE) on=false;
+  function unlock(){
+    if(!on) return;
+    if(!ctx){ const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return; try{ ctx=new AC(); }catch(e){ return; } }
+    if(ctx.state==='suspended') ctx.resume().catch(()=>{});
+    if(!buf&&!loading&&Object.keys(MAP).length){ loading=true;
+      fetch('sfx/quoridor-sfx.m4a').then(r=>{ if(!r.ok) throw 0; return r.arrayBuffer(); })
+        .then(a=>new Promise((ok,no)=>ctx.decodeAudioData(a,ok,no))).then(b=>{ buf=b; }).catch(()=>{ loading=false; }); }
+  }
+  function play(name,o){
+    if(!on||!ctx||!buf) return;
+    const list=MAP[name]; if(!list) return; o=o||{};
+    const [st,len]=list[Math.floor(Math.random()*list.length)];
+    const src=ctx.createBufferSource(); src.buffer=buf;
+    src.playbackRate.value=(o.rate||1)*(1+(Math.random()-.5)*(o.vary||0));
+    const g=ctx.createGain(); g.gain.value=o.vol==null?1:o.vol;
+    src.connect(g); g.connect(ctx.destination);
+    src.start(ctx.currentTime+(o.delay||0), st, len);
+  }
+  return { unlock, play, MAP,
+    get on(){ return on; },
+    set on(v){ on=!!v; try{ localStorage.setItem('quoridor.sound', on?'on':'off'); }catch(e){} if(on) unlock(); } };
+})();
+
+// ---------- board geometry (board units: a cell is 1) ----------
+const FR=0.5, C=1, G=0.28, STEP=C+G, T=2*FR+N*C+(N-1)*G;
+const cv=$('board'), ctx=cv.getContext('2d');
+const scv=document.createElement('canvas'), sctx=scv.getContext('2d');
+const wcv=document.createElement('canvas'), wctx=wcv.getContext('2d'); let wallKey='';
+let DPR=1, SC=1, CSS=0;
 
 // ---------- state ----------
-let S, net={ws:null, connected:false, myColor:'blue', code:null};
-function reset(){
-  S={
-    blue:{r:8,c:4, goal:0}, red:{r:0,c:4, goal:8},
-    H:new Set(), V:new Set(),
-    turn:'blue', mode:'move', orient:'H',
-    clock:{blue:300, red:300}, over:false, winner:null,
-    hoverCell:null, hoverWall:null, legal:[],
-    walls:{blue:10, red:10},
-    vs:'cpu', myColor:'blue', flip:false
-  };
+let S=null, gameSeq=0, cpuTimer=0, resultTimer=0;
+function newState(vs, me){
+  return { id:++gameSeq, vs, me, flip:me==='red',
+    p:{blue:{r:8,c:4}, red:{r:0,c:4}}, H:new Uint8Array(64), V:new Uint8Array(64),
+    wl:[], walls:{blue:10, red:10}, turn:'blue', clock:{blue:CLOCK, red:CLOCK},
+    over:false, winner:null, reason:'', n:0,
+    stats:{blue:{moves:0, walls:0}, red:{moves:0, walls:0}},
+    last:null, mode:'move', orient:'H', hoverCell:null, hoverWall:null, pending:null,
+    anim:{blue:null, red:null}, legal:[], winAt:0 };
 }
-function myColor(){ return S.vs==='cpu' ? 'blue' : S.myColor; }
-function isMyTurn(){ return !S.over && S.turn===myColor() && (S.vs!=='online' || net.connected); }
+const me=()=> S.me;
+const opp=()=> other(S.me);
+const isMyTurn=()=> !!S && !S.over && S.turn===S.me && (S.vs!=='online' || net.live) && !menuOpen();
+const menuOpen=()=> !$('menu').classList.contains('hidden');
 
-// ---------- display flip (each online player sees themselves at bottom) ----------
-function dCell(r,c){ return S.flip? {r:N-1-r,c:N-1-c}:{r,c}; }   // logical<->display (involution)
-function dCross(r,c){ return S.flip? {r:N-2-r,c:N-2-c}:{r,c}; }
+// ---------- display flip: each online player sees their own pawn at the bottom ----------
+const dCell=(r,c)=> S&&S.flip ? {r:N-1-r, c:N-1-c} : {r,c};
+const dCross=(r,c)=> S&&S.flip ? {r:W-1-r, c:W-1-c} : {r,c};
 
 // ---------- turn flow ----------
 function computeLegal(){
-  const me=S[myColor()], opp=S[myColor()==='blue'?'red':'blue'];
-  S.legal = (isMyTurn()&&S.mode==='move')? legalMoves(S.H,S.V,me,opp) : [];
+  S.legal = isMyTurn() ? legalMoves(S.H,S.V,S.p[S.me],S.p[opp()]) : [];
+  // boxed in by the rival with no walls to play: the turn passes (vanishingly rare)
+  if(isMyTurn() && !S.legal.length && S.walls[S.me]<=0){
+    const id=S.id, n=S.n;
+    setTimeout(()=>{ if(S&&S.id===id&&S.n===n&&isMyTurn()){ S.n++; if(S.vs==='online') net.send({t:'action',kind:'pass',n,clock:S.clock[S.me]}); nextTurn(); } }, 900);
+  }
 }
-function endTurnCheck(){
-  if(S.blue.r===S.blue.goal) return win('blue');
-  if(S.red.r===S.red.goal) return win('red');
+function applyMove(who,r,c){
+  const from={...S.p[who]};
+  const jump = Math.abs(from.r-r)+Math.abs(from.c-c) > 1;
+  S.p[who]={r,c}; S.n++; S.stats[who].moves++;
+  S.last={who, kind:'move', from, to:{r,c}, t:now()};
+  S.anim[who]={from, to:{r,c}, t0:now(), dur:jump?340:250, jump};
+  if(r===GOAL[who]){ finish(who, who===S.me ? 'You reached the far side.' : (S.vs==='cpu'?'The CPU':'Your rival')+' reached the far side.', 'goal'); return; }
+  nextTurn();
+}
+function applyWall(who,o,r,c){
+  (o==='H'?S.H:S.V)[r*W+c]=1; S.walls[who]--; S.n++; S.stats[who].walls++;
+  S.wl.push({o,r,c,who,t0:now()});
+  S.last={who, kind:'wall', o, r, c, t:now()};
+  Sfx.play('slide',{vary:.08});
+  const id=S.id; setTimeout(()=>{ if(S&&S.id===id){ Sfx.play('thunk',{vary:.1}); dust(o,r,c); kick(.05); } }, 190);
+  slotGone(who);
+  nextTurn();
+}
+function nextTurn(){
+  S.turn=other(S.turn);
+  S.mode='move'; S.pending=null; S.hoverWall=null; S.hoverCell=null;
+  computeLegal(); syncUI();
+  Sfx.play('press',{delay:.05, vol:.7});
+  if(S.vs==='cpu' && S.turn!==S.me) scheduleCPU();
+}
+function finish(winner, reason, how){
+  if(S.over) return;
+  S.over=true; S.winner=winner; S.reason=reason; S.how=how; S.winAt=now();
+  clearTimeout(cpuTimer); S.legal=[]; S.pending=null; S.hoverWall=null; S.hoverCell=null;
+  syncUI();
+  const id=S.id;
+  if(how==='goal') setTimeout(()=>{ if(S&&S.id===id) burst(winner); }, 260);
+  clearTimeout(resultTimer);
+  resultTimer=setTimeout(()=>{ if(S&&S.id===id) showResult(); }, how==='goal'?1100:500);
+  setTimeout(()=>{ if(S&&S.id===id) Sfx.play(winner===S.me?'win':'lose'); }, how==='goal'?380:80);
+}
+
+// ---------- local actions ----------
+function tryMove(r,c){
+  if(!isMyTurn()) return false;
+  if(!S.legal.some(m=>m.r===r&&m.c===c)) return false;
+  const who=S.turn, n=S.n;
+  applyMove(who,r,c);
+  if(S.vs==='online') net.send({t:'action', kind:'move', r, c, clock:S.clock[who], n});
+  return true;
+}
+const PROBLEM={ out:'You are out of walls.', overlap:"Walls can't overlap.", cross:"Walls can't cross.",
+  block:'That would wall someone in. Leave a way through.', edge:"A wall can't go there." };
+function tryWall(o,r,c){
+  if(!isMyTurn()) return false;
+  const pb=S.walls[S.me]<=0 ? 'out' : wallProblem(S.H,S.V,o,r,c,S.p.blue,S.p.red);
+  if(pb){ refuse(PROBLEM[pb]); return false; }
+  const who=S.turn, n=S.n;
+  applyWall(who,o,r,c);
+  if(S.vs==='online') net.send({t:'action', kind:'wall', orient:o, r, c, clock:S.clock[who], n});
+  return true;
+}
+let refuseT=0;
+function refuse(msg){
+  const h=$('hint'); h.textContent=msg; h.classList.add('err');
+  Sfx.play('nope',{vol:.8}); refuseT=now(); S.shakeGhost=now();
+  clearTimeout(refuse.t); refuse.t=setTimeout(()=>{ h.classList.remove('err'); syncHint(); }, 1800);
+}
+
+// ---------- remote actions (online) ----------
+function remoteAction(m){
+  if(!S||S.over||S.vs!=='online') return false;
+  const who=opp();
+  if(S.turn!==who) return false;                       // not their turn here: ignore
+  if(typeof m.n==='number' && m.n!==S.n) return false;   // stale (from a previous game)
+  if(m.kind==='move'){
+    const r=m.r|0, c=m.c|0;
+    if(!legalMoves(S.H,S.V,S.p[who],S.p[me()]).some(x=>x.r===r&&x.c===c)){ console.warn('quoridor: illegal remote move', m); return false; }
+    if(isFinite(m.clock)) S.clock[who]=Math.max(0,+m.clock);
+    applyMove(who,r,c); return true;
+  }
+  if(m.kind==='wall'){
+    const o=m.orient==='V'?'V':'H', r=m.r|0, c=m.c|0;
+    if(S.walls[who]<=0 || wallProblem(S.H,S.V,o,r,c,S.p.blue,S.p.red)){ console.warn('quoridor: illegal remote wall', m); return false; }
+    if(isFinite(m.clock)) S.clock[who]=Math.max(0,+m.clock);
+    applyWall(who,o,r,c); return true;
+  }
+  if(m.kind==='pass'){
+    if(S.walls[who]>0 || legalMoves(S.H,S.V,S.p[who],S.p[me()]).length) return false;
+    S.n++; nextTurn(); return true;
+  }
+  if(m.kind==='timeout'){ S.clock[who]=0; finish(me(),'Your rival ran out of time.','time'); return true; }
   return false;
 }
-function win(who,reasonSub){
-  if(S.over) return true;
-  S.over=true; S.winner=who;
-  const ov=$('overlay'), youWon = who===myColor();
-  $('ov-title').textContent = S.vs==='cpu' ? (who==='blue'?'You win! 🏆':'CPU wins')
-                                           : (youWon?'You win! 🏆':'You lose');
-  $('ov-title').style.color = who==='blue'?'var(--blue)':'var(--red)';
-  $('ov-sub').textContent = reasonSub || (who==='blue'?'Blue reached the top row.':'Red reached the bottom row.');
-  ov.classList.remove('hidden');
-  draw(); return true;
-}
-function switchTurn(){
-  S.turn = S.turn==='blue'?'red':'blue';
-  computeLegal(); syncUI();
-  if(S.vs==='cpu' && S.turn==='red' && !S.over) setTimeout(aiMove, 480);
-}
 
-// ---------- actions ----------
-function applyMove(who,r,c){ S[who].r=r; S[who].c=c; }
-function applyWall(who,orient,r,c){ (orient==='H'?S.H:S.V).add(key(r,c)); S.walls[who]--; }
-
-function localMove(r,c){
-  const who=S.turn;
-  applyMove(who,r,c);
-  if(S.vs==='online') netSend({t:'action', kind:'move', r, c, clock:S.clock[who]});
-  if(endTurnCheck()){ draw(); return; }
-  switchTurn(); draw();
-}
-function localWall(orient,r,c){
-  if(!wallLegal(S.H,S.V,orient,r,c)) return false;
-  const who=S.turn;
-  applyWall(who,orient,r,c); setMode('move');
-  if(S.vs==='online') netSend({t:'action', kind:'wall', orient, r, c, clock:S.clock[who]});
-  if(endTurnCheck()){ draw(); return true; }
-  switchTurn(); draw(); return true;
-}
-// remote opponent action
-function remoteAction(m){
-  const who=S.turn; // opponent's turn
-  if(typeof m.clock==='number') S.clock[who]=m.clock;
-  if(m.kind==='move'){ applyMove(who,m.r,m.c); }
-  else if(m.kind==='wall'){ applyWall(who,m.orient,m.r,m.c); }
-  else if(m.kind==='timeout'){ return win(who==='blue'?'red':'blue', 'Opponent ran out of time.'); }
-  if(endTurnCheck()){ draw(); return; }
-  switchTurn(); draw();
-}
-
-// ---------- AI (red) ----------
-function aiMove(){
-  if(S.over) return;
-  const H=S.H,V=S.V;
-  const myDist=bfsDist(H,V,S.red,S.red.goal), oppDist=bfsDist(H,V,S.blue,S.blue.goal);
-  const moves=legalMoves(H,V,S.red,S.blue);
-  let bestMove=null,bestMD=Infinity;
-  for(const m of moves){ const d=bfsDist(H,V,{r:m.r,c:m.c},S.red.goal);
-    const dd=(d<0?99:d)-(m.r>S.red.r?0.01:0); if(dd<bestMD){bestMD=dd;bestMove=m;} }
-  let bestWall=null,bestScore=0;
-  if(S.walls.red>0 && (oppDist-myDist)<3){
-    for(let r=0;r<N-1;r++) for(let c=0;c<N-1;c++) for(const orient of ['H','V']){
-      if(!wallLegal(H,V,orient,r,c)) continue;
-      const H2=new Set(H),V2=new Set(V); (orient==='H'?H2:V2).add(key(r,c));
-      const no=bfsDist(H2,V2,S.blue,S.blue.goal), nm=bfsDist(H2,V2,S.red,S.red.goal);
-      if(no<0||nm<0) continue;
-      const sc=(no-oppDist)-(nm-myDist)*1.15;
-      if(sc>bestScore){bestScore=sc;bestWall={orient,r,c};}
-    }
-  }
-  const wallWorth=bestWall && bestScore>=1 && (oppDist<=myDist+1||bestScore>=2);
-  if(wallWorth){ applyWall('red',bestWall.orient,bestWall.r,bestWall.c);
-    if(endTurnCheck()){draw();return;} switchTurn(); draw(); }
-  else if(bestMove){ applyMove('red',bestMove.r,bestMove.c);
-    if(endTurnCheck()){draw();return;} switchTurn(); draw(); }
-  else { switchTurn(); draw(); }
-}
-
-// ---------- input ----------
-function toLocal(e){ const rect=cv.getBoundingClientRect();
-  return { x:(e.clientX-rect.left)*(SIZE/rect.width), y:(e.clientY-rect.top)*(SIZE/rect.height) }; }
-function cellAt(x,y){
-  const c=Math.floor((x-MARGIN)/(CELL+GAP)), r=Math.floor((y-MARGIN)/(CELL+GAP));
-  if(!onBoard(r,c)||x>cellX(c)+CELL||y>cellY(r)+CELL) return null;
-  const L=dCell(r,c); return L;  // display->logical
-}
-function wallAt(x,y,orient){
-  const fr=(y-MARGIN)/(CELL+GAP), fc=(x-MARGIN)/(CELL+GAP);
-  let r,c;
-  if(orient==='H'){ r=Math.round(fr)-1; c=Math.floor(fc); } else { c=Math.round(fc)-1; r=Math.floor(fr); }
-  r=Math.max(0,Math.min(N-2,r)); c=Math.max(0,Math.min(N-2,c));
-  const L=dCross(r,c); return {orient, r:L.r, c:L.c};  // display->logical
-}
-cv.addEventListener('pointermove',e=>{
-  if(!isMyTurn()) return;
-  const {x,y}=toLocal(e);
-  if(S.mode==='move'){ S.hoverCell=cellAt(x,y); S.hoverWall=null; }
-  else { S.hoverWall=wallAt(x,y,S.orient); S.hoverCell=null; }
-  draw();
-});
-cv.addEventListener('pointerleave',()=>{ S.hoverCell=null; S.hoverWall=null; draw(); });
-cv.addEventListener('pointerdown',e=>{
-  if(!isMyTurn()) return;
-  const {x,y}=toLocal(e);
-  if(S.mode==='move'){ const cell=cellAt(x,y);
-    if(cell && S.legal.some(m=>m.r===cell.r&&m.c===cell.c)) localMove(cell.r,cell.c);
-  } else {
-    if(S.walls[myColor()]<=0) return;
-    const w=wallAt(x,y,S.orient); localWall(w.orient,w.r,w.c);
-  }
-});
-cv.addEventListener('contextmenu',e=>{ e.preventDefault();
-  if(S.mode!=='move'){ setMode(S.orient==='H'?'wallV':'wallH');
-    const {x,y}=toLocal(e); S.hoverWall=wallAt(x,y,S.orient); draw(); } });
-
-// ---------- controls ----------
-function setMode(m){
-  if(m==='move') S.mode='move';
-  else if(m==='wallH'){ S.mode='wall'; S.orient='H'; }
-  else if(m==='wallV'){ S.mode='wall'; S.orient='V'; }
-  $('btn-move').classList.toggle('sel', S.mode==='move');
-  $('btn-h').classList.toggle('sel', S.mode==='wall'&&S.orient==='H');
-  $('btn-v').classList.toggle('sel', S.mode==='wall'&&S.orient==='V');
-  S.hoverCell=null; S.hoverWall=null; computeLegal(); draw();
-}
-$('btn-move').onclick=()=>setMode('move');
-$('btn-h').onclick=()=>{ if(S.walls[myColor()]>0) setMode('wallH'); };
-$('btn-v').onclick=()=>{ if(S.walls[myColor()]>0) setMode('wallV'); };
-$('btn-menu').onclick=openMenu;
-
-// ---------- UI ----------
-function fmt(t){ t=Math.max(0,t); const s=Math.floor(t); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
-function syncUI(){
-  $('w-blue').textContent=S.walls.blue; $('w-red').textContent=S.walls.red;
-  $('card-blue').classList.toggle('active', S.turn==='blue'&&!S.over);
-  $('card-red').classList.toggle('active', S.turn==='red'&&!S.over);
-  // labels
-  if(S.vs==='cpu'){ $('name-blue').textContent='You (Blue)'; $('name-red').textContent='CPU (Red)'; }
-  else { $('name-blue').textContent=(myColor()==='blue'?'You (Blue)':'Opp (Blue)');
-         $('name-red').textContent=(myColor()==='red'?'You (Red)':'Opp (Red)'); }
-  const hint=$('hint');
-  if(S.over) hint.textContent='Game over. Press Menu to play again.';
-  else if(!isMyTurn()) hint.textContent = S.vs==='cpu'?'CPU is thinking…':"Opponent's turn…";
-  else if(S.mode==='move') hint.textContent='Your turn — tap a highlighted square to move.';
-  else hint.textContent='Placing '+(S.orient==='H'?'horizontal':'vertical')+' wall — tap the board (right-click flips).';
-  $('btn-h').style.opacity=S.walls[myColor()]>0?1:.4;
-  $('btn-v').style.opacity=S.walls[myColor()]>0?1:.4;
+// ---------- CPU turn ----------
+function scheduleCPU(){
+  clearTimeout(cpuTimer);
+  const id=S.id;
+  cpuTimer=setTimeout(function run(){
+    if(!S||S.id!==id||S.over||S.vs!=='cpu'||S.turn===S.me) return;
+    if(menuOpen()||document.hidden){ cpuTimer=setTimeout(run,300); return; }
+    const who=S.turn;
+    const a=CPU.pick(S, who, {budget:SMOKE?400:650});
+    if(!S||S.id!==id||S.over||S.turn!==who) return;
+    if(a.kind==='move') applyMove(who,a.r,a.c);
+    else if(a.kind==='wall') applyWall(who,a.o,a.r,a.c);
+    else { S.n++; nextTurn(); }
+  }, SMOKE?10:420+Math.random()*380);
 }
 
 // ---------- clock ----------
-let lastTick=performance.now();
-function tick(now){
-  const dt=(now-lastTick)/1000; lastTick=now;
-  if(S && !S.over && (S.vs!=='online' || net.connected)){
-    S.clock[S.turn]-=dt;
-    if(S.clock[S.turn]<=0){ S.clock[S.turn]=0;
-      const loser=S.turn;
-      if(S.vs==='online'){ if(loser===myColor()){ netSend({t:'action',kind:'timeout'}); win(myColor()==='blue'?'red':'blue','You ran out of time.'); } }
-      else win(loser==='blue'?'red':'blue', (loser==='blue'?'You':'CPU')+' ran out of time.');
-    }
-    $('c-blue').textContent=fmt(S.clock.blue); $('c-red').textContent=fmt(S.clock.red);
-    $('c-blue').classList.toggle('low',S.clock.blue<10); $('c-red').classList.toggle('low',S.clock.red<10);
+let lastFrame=0;
+function tickClock(dtReal){
+  if(!S||S.over) return;
+  let dt=dtReal;
+  if(S.vs==='cpu'){ if(menuOpen()||document.hidden) return; dt=Math.min(dt,.25); }
+  else if(!net.live) return;
+  const t=S.turn, before=S.clock[t];
+  S.clock[t]-=dt;
+  // the tick only plays for your own clock, and only in the last ten seconds
+  if(t===S.me && before<10.5 && S.clock[t]>0 && Math.ceil(before)!==Math.ceil(S.clock[t])) Sfx.play('tick',{vol:.8});
+  if(S.vs==='cpu'){
+    if(S.clock[t]<=0){ S.clock[t]=0; finish(other(t), t===S.me?'You ran out of time.':'The CPU ran out of time.', 'time'); }
+  } else if(t===S.me && S.clock[t]<=0){
+    S.clock[t]=0; net.send({t:'timeout', n:S.n}); finish(other(t),'You ran out of time.','time');
+  } else if(t!==S.me && S.clock[t]<=-3){
+    // their tab went quiet with their clock at zero: claim it so nobody waits forever
+    net.send({t:'flag', n:S.n}); S.clock[t]=0; finish(S.me,'Your rival ran out of time.','time');
   }
-  requestAnimationFrame(tick);
 }
-requestAnimationFrame(tick);
-
-// ---------- render ----------
-function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y);
-  ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
-function draw(){
-  ctx.clearRect(0,0,SIZE,SIZE);
-  // goal tints (map logical goal rows to display)
-  const blueGoalDisp=dCell(0,0).r, redGoalDisp=dCell(8,0).r;
-  ctx.fillStyle='rgba(58,160,255,.10)'; ctx.fillRect(MARGIN,cellY(blueGoalDisp),N*CELL+(N-1)*GAP,CELL);
-  ctx.fillStyle='rgba(255,77,109,.10)'; ctx.fillRect(MARGIN,cellY(redGoalDisp),N*CELL+(N-1)*GAP,CELL);
-  for(let r=0;r<N;r++) for(let c=0;c<N;c++){
-    roundRect(cellX(c),cellY(r),CELL,CELL,8); ctx.fillStyle='#14213c'; ctx.fill();
-    ctx.strokeStyle='rgba(120,150,200,.08)'; ctx.lineWidth=1; ctx.stroke();
-  }
-  if(isMyTurn()&&S.mode==='move'){
-    for(const m of S.legal){ const d=dCell(m.r,m.c);
-      ctx.beginPath(); ctx.arc(cellX(d.c)+CELL/2,cellY(d.r)+CELL/2,10,0,7);
-      ctx.fillStyle=(S.hoverCell&&S.hoverCell.r===m.r&&S.hoverCell.c===m.c)?'rgba(58,160,255,.85)':'rgba(58,160,255,.35)'; ctx.fill();
-    }
-  }
-  for(const kk of S.H){ const [r,c]=kk.split(',').map(Number); const d=dCross(r,c); drawWall('H',d.r,d.c,'#e7c46b',1); }
-  for(const kk of S.V){ const [r,c]=kk.split(',').map(Number); const d=dCross(r,c); drawWall('V',d.r,d.c,'#e7c46b',1); }
-  if(S.hoverWall&&S.mode==='wall'&&isMyTurn()&&S.walls[myColor()]>0){
-    const w=S.hoverWall, ok=wallLegal(S.H,S.V,w.orient,w.r,w.c), d=dCross(w.r,w.c);
-    drawWall(w.orient,d.r,d.c, ok?'#59e6a0':'#ff5a76', .55);
-  }
-  const rd=dCell(S.red.r,S.red.c), bd=dCell(S.blue.r,S.blue.c);
-  drawPawn(rd,'#ff4d6d','#ff98ac'); drawPawn(bd,'#3aa0ff','#9fd0ff');
+function fmt(t){
+  t=Math.max(0,t);
+  if(t<10) return '0:0'+(Math.floor(t*10)/10).toFixed(1);
+  const s=Math.ceil(t-1e-9); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 }
-function drawWall(orient,r,c,col,alpha){
-  ctx.save(); ctx.globalAlpha=alpha; let x,y,w,h;
-  if(orient==='H'){ x=cellX(c); y=cellY(r)+CELL+(GAP-8)/2; w=CELL*2+GAP; h=8; }
-  else { x=cellX(c)+CELL+(GAP-8)/2; y=cellY(r); w=8; h=CELL*2+GAP; }
-  roundRect(x,y,w,h,4); ctx.fillStyle=col; ctx.shadowColor=col; ctx.shadowBlur=12; ctx.fill(); ctx.restore();
-}
-function drawPawn(d,col,hi){
-  const x=cellX(d.c)+CELL/2, y=cellY(d.r)+CELL/2;
-  ctx.beginPath(); ctx.arc(x,y,CELL*0.34,0,7);
-  const g=ctx.createRadialGradient(x-5,y-6,3,x,y,CELL*0.4); g.addColorStop(0,hi); g.addColorStop(1,col);
-  ctx.fillStyle=g; ctx.shadowColor=col; ctx.shadowBlur=18; ctx.fill(); ctx.shadowBlur=0;
-  ctx.lineWidth=2; ctx.strokeStyle='rgba(255,255,255,.5)'; ctx.stroke();
+const clockText={me:'',op:''};
+function drawClocks(){
+  if(!S) return;
+  for(const [k,col] of [['me',S.me],['op',other(S.me)]]){
+    const v=S.clock[col], txt=fmt(v);
+    if(clockText[k]!==txt){ clockText[k]=txt; $('t-'+k).textContent=txt; $('gh-'+k).textContent=txt.replace(/\d/g,'8'); }
+    const f=$('face-'+k);
+    f.classList.toggle('on', !S.over && S.turn===col);
+    f.classList.toggle('low', v<10);
+    $('plg-'+k).classList.toggle('up', !S.over && S.turn===col);
+  }
 }
 
-// ---------- menu / networking ----------
-function showPanel(id){ ['panel-home','panel-online','panel-wait'].forEach(p=>$(p).classList.toggle('hidden',p!==id)); }
-function openMenu(){ $('menu').classList.remove('hidden'); $('overlay').classList.add('hidden'); showPanel('panel-home'); }
-function closeMenu(){ $('menu').classList.add('hidden'); }
-
-function startCPU(){
-  reset(); S.vs='cpu'; S.myColor='blue'; S.flip=false;
-  closeMenu(); setMode('move'); computeLegal(); syncUI(); draw(); lastTick=performance.now();
+// ---------- UI sync ----------
+function buildSlots(id){ const el=$(id); if(el.children.length) return; for(let i=0;i<10;i++){ const s=document.createElement('i'); s.className='slot'; el.appendChild(s); } }
+function syncRack(k,col){
+  const n=S.walls[col], el=$('slots-'+k);
+  [...el.children].forEach((s,i)=>{ if(!s.classList.contains('go')) s.classList.toggle('full', i<n); });
+  $('wc-'+k).textContent=n;
 }
-function startOnline(color){
-  reset(); S.vs='online'; S.myColor=color; S.flip=(color==='red');
-  net.connected=true; closeMenu(); setMode('move'); computeLegal(); syncUI(); draw(); lastTick=performance.now();
+function slotGone(who){
+  const k= who===S.me?'me':'op', el=$('slots-'+k), s=el.children[S.walls[who]];
+  if(s){ s.classList.add('go'); setTimeout(()=>{ s.classList.remove('go'); syncRack(k,who); }, 360); }
+  $('wc-'+k).textContent=S.walls[who];
 }
+function syncUI(){
+  if(!S) return;
+  const mc=S.me, oc=other(S.me);
+  document.documentElement.style.setProperty('--me', `var(--${mc})`);
+  $('pip-me').className='pip '+mc; $('rpip-me').className='pip '+mc;
+  $('pip-op').className='pip '+oc; $('rpip-op').className='pip '+oc;
+  const oname= S.vs==='cpu'?'CPU':'Rival';
+  $('nm-op').textContent=oname; $('rnm-op').textContent=oname;
+  syncRack('me',mc); syncRack('op',oc);
+  const noWalls=S.walls[mc]<=0;
+  $('btn-h').disabled=noWalls; $('btn-v').disabled=noWalls;
+  if(noWalls && S.mode==='wall') S.mode='move';
+  $('btn-move').classList.toggle('sel', S.mode==='move');
+  $('btn-h').classList.toggle('sel', S.mode==='wall'&&S.orient==='H');
+  $('btn-v').classList.toggle('sel', S.mode==='wall'&&S.orient==='V');
+  syncHint(); drawClocks();
+}
+function syncHint(){
+  const h=$('hint'); if(!S){ h.textContent=''; return; }
+  if(now()-refuseT<1800 && h.classList.contains('err')) return;
+  h.classList.remove('err');
+  let t='';
+  if(S.over) t= S.winner===S.me ? 'You win!' : (S.vs==='cpu'?'The CPU wins.':'Your rival wins.');
+  else if(S.vs==='online' && !net.live) t='Connecting...';
+  else if(S.turn!==S.me) t= S.vs==='cpu' ? 'CPU is thinking...' : "Your rival's turn...";
+  else if(S.mode==='move') t= S.n<2 ? 'Your move. Race to the far side.' : 'Your move.';
+  else if(S.pending && isTouchDev()) t='Tap it again to drop the wall.';
+  else t= isTouchDev() ? 'Tap a groove to place the wall.' : 'Click a groove to place the wall.';
+  h.textContent=t;
+}
+function setMode(m, o){
+  if(!S) return;
+  if(m==='wall' && S.walls[S.me]<=0) return;
+  S.mode=m; if(o) S.orient=o;
+  S.pending=null; S.hoverCell=null;
+  if(m==='wall' && lastPointer && !isTouchDev()) S.hoverWall=wallAt(lastPointer.x,lastPointer.y);
+  else S.hoverWall=null;
+  computeLegal(); syncUI();
+}
+$('btn-move').onclick=()=>{ Sfx.unlock(); Sfx.play('click',{vol:.6}); setMode('move'); };
+$('btn-h').onclick=()=>{ Sfx.unlock(); Sfx.play('click',{vol:.6}); setMode('wall','H'); };
+$('btn-v').onclick=()=>{ Sfx.unlock(); Sfx.play('click',{vol:.6}); setMode('wall','V'); };
+$('btn-menu').onclick=()=>{ Sfx.unlock(); Sfx.play('click',{vol:.6}); openMenu(); };
 
-// ---------- account-backed save (GLITCHBOX) ----------
-// Only vs-CPU games: an online match can't be resumed later because the other
-// player's room is long gone. H/V are Sets of wall keys, so they go as arrays.
-if(window.GBSave) GBSave.register({
-  save:()=> (S && S.vs==='cpu' && !S.over) ? {
-    blue:{...S.blue}, red:{...S.red},
-    H:[...S.H], V:[...S.V],
-    turn:S.turn, clock:{...S.clock}, walls:{...S.walls}
-  } : null,
-  load:d=>{
-    reset(); S.vs='cpu'; S.myColor='blue'; S.flip=false;
-    S.blue={...S.blue, ...d.blue}; S.red={...S.red, ...d.red};
-    S.H=new Set(d.H||[]); S.V=new Set(d.V||[]);
-    S.turn=d.turn||'blue';
-    if(d.clock) S.clock={...S.clock, ...d.clock};
-    if(d.walls) S.walls={...S.walls, ...d.walls};
-    closeMenu(); setMode('move'); computeLegal(); syncUI(); draw();
-    lastTick=performance.now();
+// ---------- input ----------
+let lastPointer=null, dragging=false;
+function toUnits(e){ const R=cv.getBoundingClientRect(); return { x:(e.clientX-R.left)/R.width*T, y:(e.clientY-R.top)/R.height*T }; }
+function cellAt(x,y){
+  const fc=(x-FR)/STEP, fr=(y-FR)/STEP, c=Math.floor(fc), r=Math.floor(fr);
+  if(r<0||r>=N||c<0||c>=N) return null;
+  return dCell(r,c);
+}
+function wallAt(x,y){
+  // the wall centres on the groove crossing nearest the pointer
+  let c=Math.round((x-FR+G/2)/STEP-1), r=Math.round((y-FR+G/2)/STEP-1);
+  r=Math.max(0,Math.min(W-1,r)); c=Math.max(0,Math.min(W-1,c));
+  const L=dCross(r,c); return {o:S.orient, r:L.r, c:L.c};
+}
+const sameWall=(a,b)=> a&&b&&a.o===b.o&&a.r===b.r&&a.c===b.c;
+cv.addEventListener('pointermove',e=>{
+  lastPointer=toUnits(e);
+  if(!S||!isMyTurn()) return;
+  const {x,y}=lastPointer;
+  if(e.pointerType==='mouse'){
+    if(S.mode==='move'){ S.hoverCell=cellAt(x,y); S.hoverWall=null; }
+    else { S.hoverWall=wallAt(x,y); S.hoverCell=null; }
+  } else if(dragging && S.mode==='wall'){ S.pending=wallAt(x,y); syncHint(); }
+});
+cv.addEventListener('pointerleave',()=>{ if(S){ S.hoverCell=null; S.hoverWall=null; } lastPointer=null; });
+cv.addEventListener('pointerdown',e=>{
+  Sfx.unlock();
+  if(!S||!isMyTurn()||e.button===2) return;
+  const {x,y}=lastPointer=toUnits(e);
+  if(S.mode==='move'){
+    const cell=cellAt(x,y);
+    if(cell && !tryMove(cell.r,cell.c) && !(cell.r===S.p[S.me].r&&cell.c===S.p[S.me].c)) Sfx.play('nope',{vol:.35});
+    return;
   }
+  const w=wallAt(x,y);
+  if(e.pointerType==='mouse'){ tryWall(w.o,w.r,w.c); return; }
+  // touch: first tap shows where the wall will go, a second tap on it drops it
+  if(sameWall(S.pending,w)){ S.pending=null; dragging=false; tryWall(w.o,w.r,w.c); }
+  else { S.pending=w; dragging=true; Sfx.play('click',{vol:.4}); syncHint(); }
+});
+addEventListener('pointerup',()=>{ dragging=false; });
+addEventListener('pointercancel',()=>{ dragging=false; });
+cv.addEventListener('contextmenu',e=>{
+  e.preventDefault();
+  if(!S||S.mode!=='wall') return;
+  setMode('wall', S.orient==='H'?'V':'H');
+});
+addEventListener('keydown',e=>{
+  if(!S||menuOpen()||e.target.tagName==='INPUT') return;
+  if(e.key==='r'||e.key==='R'){ if(S.mode==='wall') setMode('wall', S.orient==='H'?'V':'H'); }
+  else if(e.key==='Escape'){ if(S.mode==='wall') setMode('move'); }
 });
 
-$('m-cpu').onclick=startCPU;
-$('m-online').onclick=()=>{ showPanel('panel-online'); $('online-status').textContent=''; };
-$('m-back1').onclick=()=>showPanel('panel-home');
-$('m-cancel').onclick=()=>{ netClose(); showPanel('panel-online'); };
-$('m-create').onclick=()=>hostRoom(code4());
-$('m-join').onclick=()=>{ const code=$('join-code').value.trim().toUpperCase();
-  if(code.length<4){ setStatus('Enter a 4-letter code.',true); return; }
-  joinRoom(code); };
+// ---------- rendering ----------
+function now(){ return performance.now(); }
+const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+const easeOut=t=>1-Math.pow(1-t,3);
+function rr(g,x,y,w,h,r){ g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); }
+function mulberry(a){ return ()=>{ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+const cellX=c=>FR+c*STEP, cellY=r=>FR+r*STEP;
+const crossX=c=>FR+(c+1)*STEP-G/2, crossY=r=>FR+(r+1)*STEP-G/2;
 
-function hostRoom(code){ net.code=code; netConnect(code,'host',()=>netSend({t:'create',code})); }
-function joinRoom(code){ net.code=code; netConnect(code,'guest',()=>netSend({t:'join',code})); }
-$('ov-btn').onclick=()=>{ if(S.vs==='online'){ netSend({t:'rematch'}); doRematch(); } else startCPU(); };
-$('ov-menu').onclick=()=>{ netClose(); openMenu(); };
+function resize(){
+  const w=Math.round(cv.clientWidth)||300;
+  DPR=Math.min(window.devicePixelRatio||1, 2.5);
+  if(w===CSS && cv.width===Math.round(w*DPR)) return;
+  CSS=w; cv.width=scv.width=Math.round(w*DPR); cv.height=scv.height=Math.round(w*DPR);
+  SC=cv.width/T; paintStatic();
+}
+function grain(g,x,y,w,h,rng,n,col,lw){
+  g.strokeStyle=col;
+  for(let i=0;i<n;i++){
+    const y0=y+rng()*h, amp=h*(.008+rng()*.018), ph=rng()*6, fq=1.5+rng()*2.5;
+    g.lineWidth=lw*(.5+rng());
+    g.beginPath();
+    for(let k=0;k<=16;k++){ const t=k/16; const yy=y0+Math.sin(t*fq+ph)*amp+(t-.5)*h*.04; k?g.lineTo(x+w*t,yy):g.moveTo(x+w*t,yy); }
+    g.stroke();
+  }
+}
+let paintedFlip=null;
+function paintStatic(){
+  const g=sctx; paintedFlip=S?S.flip:false;
+  g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,scv.width,scv.height);
+  g.setTransform(SC,0,0,SC,0,0);
+  const rng=mulberry(1337);
+  // frame: dark walnut
+  rr(g,0,0,T,T,.42);
+  let gr=g.createLinearGradient(0,0,T,T); gr.addColorStop(0,'#6f4326'); gr.addColorStop(.5,'#5a341c'); gr.addColorStop(1,'#43250f');
+  g.fillStyle=gr; g.fill();
+  g.save(); rr(g,0,0,T,T,.42); g.clip();
+  grain(g,0,0,T,T,rng,26,'rgba(30,14,4,.10)',.09);
+  grain(g,0,0,T,T,rng,60,'rgba(30,14,4,.16)',.018);
+  grain(g,0,0,T,T,rng,24,'rgba(255,200,140,.05)',.02);
+  g.restore();
+  // bevel on the frame
+  rr(g,.03,.03,T-.06,T-.06,.4); g.lineWidth=.05; g.strokeStyle='rgba(255,214,170,.22)'; g.stroke();
+  // goal inlays: lacquer strip on the side each pawn is racing to
+  const topCol = paintedFlip ? 'red' : 'blue', botCol = paintedFlip ? 'blue' : 'red';
+  const inlay=(y,col)=>{ const x0=FR+.1, w=T-2*FR-.2;
+    rr(g,x0,y,w,.13,.06); const lg=g.createLinearGradient(0,y,0,y+.13);
+    lg.addColorStop(0, col==='blue'?'#8fb6f2':'#f39a7f'); lg.addColorStop(.5, col==='blue'?'#2d5fb4':'#c23b2a'); lg.addColorStop(1, col==='blue'?'#173a78':'#7a1b10');
+    g.fillStyle=lg; g.fill(); g.lineWidth=.02; g.strokeStyle='rgba(0,0,0,.45)'; g.stroke(); };
+  inlay(FR*.36, topCol); inlay(T-FR*.36-.13, botCol);
+  // the well the tiles sit in (the grooves)
+  const wx=FR-.1, ww=T-2*FR+.2;
+  rr(g,wx,wx,ww,ww,.16); gr=g.createLinearGradient(0,wx,0,wx+ww); gr.addColorStop(0,'#1d0f06'); gr.addColorStop(1,'#2c180b'); g.fillStyle=gr; g.fill();
+  rr(g,wx,wx,ww,ww,.16); g.lineWidth=.04; g.strokeStyle='rgba(0,0,0,.6)'; g.stroke();
+  // tiles: oak, each with its own grain
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++){
+    const x=cellX(c), y=cellY(r), tr=mulberry(r*31+c*7+5);
+    g.fillStyle='rgba(0,0,0,.45)'; rr(g,x+.02,y+.06,C,C,.1); g.fill();
+    const j=tr()*14-7;
+    gr=g.createLinearGradient(x,y,x+C,y+C);
+    gr.addColorStop(0,`hsl(${31+j*.2},${52}%,${66+j*.3}%)`); gr.addColorStop(1,`hsl(${28+j*.2},${50}%,${52+j*.3}%)`);
+    rr(g,x,y,C,C,.1); g.fillStyle=gr; g.fill();
+    g.save(); rr(g,x,y,C,C,.1); g.clip();
+    if((r+c)%2){ g.translate(x+C/2,y+C/2); g.rotate(Math.PI/2); g.translate(-x-C/2,-y-C/2); }
+    grain(g,x-.1,y,C+.2,C,tr,3,'rgba(140,76,30,.08)',.12);
+    grain(g,x-.1,y,C+.2,C,tr,5,'rgba(120,64,24,.13)',.014);
+    grain(g,x-.1,y,C+.2,C,tr,3,'rgba(255,236,200,.14)',.012);
+    g.restore();
+    // bevel
+    g.lineWidth=.035;
+    g.strokeStyle='rgba(255,240,210,.45)'; g.beginPath(); g.moveTo(x+.1,y+C-.04); g.lineTo(x+.03,y+.1); g.quadraticCurveTo(x+.03,y+.03,x+.1,y+.03); g.lineTo(x+C-.1,y+.03); g.stroke();
+    g.strokeStyle='rgba(70,32,8,.45)'; g.beginPath(); g.moveTo(x+C-.03,y+.1); g.lineTo(x+C-.03,y+C-.1); g.quadraticCurveTo(x+C-.03,y+C-.03,x+C-.1,y+C-.03); g.lineTo(x+.1,y+C-.03); g.stroke();
+  }
+  // faint tint on the two goal rows
+  for(const [row,col] of [[0,topCol],[N-1,botCol]]){
+    g.fillStyle= col==='blue'?'rgba(60,110,200,.08)':'rgba(200,60,40,.07)';
+    for(let c=0;c<N;c++){ rr(g,cellX(c),cellY(row),C,C,.1); g.fill(); }
+  }
+}
+
+const PAL={ blue:{base:'#2d5fb4', hi:'#a9c8f6', dark:'#0f2552', ring:'#4d7fd0'}, red:{base:'#c23b2a', hi:'#f8b09a', dark:'#4f1209', ring:'#de5a45'} };
+function disk(g,cx,cy,r,fill){ g.beginPath(); g.arc(cx,cy,r,0,7); g.fillStyle=fill; g.fill(); }
+function drawPawn(g,x,y,col,lift,alpha,squash){
+  const P=PAL[col], s=1+lift*.16+(squash||0);
+  g.save(); g.globalAlpha=alpha==null?1:alpha;
+  if(alpha==null||alpha>=1){
+    // cast shadow (moves away and softens as the pawn lifts)
+    g.save(); g.filter='blur('+Math.max(1,(.05+lift*.08)*SC).toFixed(1)+'px)';
+    g.fillStyle=`rgba(20,8,0,${.55-lift*.22})`;
+    g.beginPath(); g.ellipse(x+.08+lift*.16, y+.1+lift*.22, .42*s, .36*s, .3, 0, 7); g.fill(); g.restore();
+  }
+  g.translate(x,y+.04-lift*.08); g.scale(s,s);
+  // base: its rim shows below the top face
+  disk(g,0,.06,.4,P.dark);
+  let gr=g.createRadialGradient(-.15,-.14,.02,0,0,.44);
+  gr.addColorStop(0,P.hi); gr.addColorStop(.42,P.base); gr.addColorStop(1,P.dark);
+  disk(g,0,0,.4,gr); g.lineWidth=.02; g.strokeStyle='rgba(0,0,0,.35)'; g.stroke();
+  g.beginPath(); g.arc(0,0,.34,Math.PI*1.05,Math.PI*1.6); g.lineWidth=.025; g.strokeStyle='rgba(255,255,255,.28)'; g.stroke();
+  // collar
+  disk(g,0,-.03,.27,P.dark);
+  gr=g.createRadialGradient(-.1,-.16,.01,0,-.08,.3); gr.addColorStop(0,P.hi); gr.addColorStop(.5,P.ring); gr.addColorStop(1,P.dark);
+  disk(g,0,-.09,.26,gr);
+  // neck
+  gr=g.createLinearGradient(-.14,0,.14,0); gr.addColorStop(0,P.hi); gr.addColorStop(.45,P.base); gr.addColorStop(1,P.dark);
+  g.beginPath(); g.moveTo(-.14,-.1); g.lineTo(.14,-.1); g.lineTo(.09,-.22); g.lineTo(-.09,-.22); g.closePath(); g.fillStyle=gr; g.fill();
+  // head
+  gr=g.createRadialGradient(-.08,-.3,.01,-.01,-.22,.22); gr.addColorStop(0,'#fff'); gr.addColorStop(.22,P.hi); gr.addColorStop(.7,P.base); gr.addColorStop(1,P.dark);
+  disk(g,0,-.23,.19,gr);
+  g.beginPath(); g.ellipse(-.07,-.3,.055,.034,-.6,0,7); g.fillStyle='rgba(255,255,255,.8)'; g.fill();
+  g.restore();
+}
+function wallRect(o,dr,dc){
+  const len=2*C+G-.04, th=G*.92, cx=crossX(dc), cy=crossY(dr)-.03;
+  return o==='H' ? {x:cx-len/2, y:cy-th/2, w:len, h:th} : {x:cx-th/2, y:cy-len/2, w:th, h:len};
+}
+function drawWall(g,o,dr,dc,opt){
+  opt=opt||{}; const R=wallRect(o,dr,dc);
+  let {x,y,w,h}=R;
+  if(opt.off){ if(o==='H') x+=opt.off; else y+=opt.off; }
+  g.save(); g.globalAlpha=opt.alpha==null?1:opt.alpha;
+  if(!opt.ghost){
+    g.save(); g.filter='blur('+Math.max(1,.06*SC).toFixed(1)+'px)'; g.fillStyle='rgba(10,4,0,.55)';
+    rr(g,x+.07,y+.16,w,h,.05); g.fill(); g.restore();
+  }
+  // side face (it stands up out of the groove)
+  rr(g,x,y+.09,w,h,.05); g.fillStyle=opt.ghost?opt.ghost:'#3a1508'; g.fill();
+  // top face
+  const gr= o==='H' ? g.createLinearGradient(0,y,0,y+h) : g.createLinearGradient(x,0,x+w,0);
+  if(opt.ghost){ gr.addColorStop(0,'rgba(255,255,255,.55)'); gr.addColorStop(1,opt.ghost); }
+  else { gr.addColorStop(0,'#d08752'); gr.addColorStop(.35,'#a5552c'); gr.addColorStop(1,'#6e2c12'); }
+  rr(g,x,y,w,h,.05); g.fillStyle=gr; g.fill();
+  if(!opt.ghost){
+    g.save(); rr(g,x,y,w,h,.05); g.clip(); g.strokeStyle='rgba(30,12,2,.35)'; g.lineWidth=.012;
+    for(let i=1;i<4;i++){ g.beginPath(); if(o==='H'){ g.moveTo(x,y+h*i/4); g.bezierCurveTo(x+w*.3,y+h*i/4+.02,x+w*.7,y+h*i/4-.02,x+w,y+h*i/4); } else { g.moveTo(x+w*i/4,y); g.bezierCurveTo(x+w*i/4+.02,y+h*.3,x+w*i/4-.02,y+h*.7,x+w*i/4,y+h); } g.stroke(); }
+    g.restore();
+    g.lineWidth=.025; g.strokeStyle='rgba(255,226,190,.55)'; g.beginPath();
+    if(o==='H'){ g.moveTo(x+.05,y+.012); g.lineTo(x+w-.05,y+.012); } else { g.moveTo(x+.012,y+.05); g.lineTo(x+.012,y+h-.05); } g.stroke();
+  }
+  if(opt.ring){ rr(g,x-.03,y-.03,w+.06,h+.11,.07); g.lineWidth=.04; g.strokeStyle=opt.ring; g.stroke(); }
+  g.restore();
+}
+
+// particles + camera kick
+const parts=[]; let kickT=0, kickA=0;
+function kick(a){ kickT=now(); kickA=a; }
+function dust(o,r,c){
+  const d=dCross(r,c), cx=crossX(d.c), cy=crossY(d.r), len=C+G/2;
+  for(let i=0;i<14;i++){
+    const end=i%2?1:-1, along=end*len*(.7+Math.random()*.35);
+    parts.push({x:cx+(o==='H'?along:0), y:cy+(o==='H'?0:along), vx:(Math.random()-.5)*1.4+(o==='H'?end*.8:0), vy:(Math.random()-.5)*1.4+(o==='H'?0:end*.8)-.3,
+      life:.5+Math.random()*.3, t:0, sz:.03+Math.random()*.04, col:`rgba(${200+Math.random()*40|0},${160+Math.random()*30|0},${110|0},`});
+  }
+}
+function burst(col){
+  const p=S.p[col], d=dCell(p.r,p.c), x=cellX(d.c)+C/2, y=cellY(d.r)+C/2;
+  const cols= col==='blue' ? ['#2d5fb4','#a9c8f6','#e9c46a','#fff3d6'] : ['#c23b2a','#f8b09a','#e9c46a','#fff3d6'];
+  for(let i=0;i<70;i++){ const a=Math.random()*Math.PI*2, v=2+Math.random()*4.5;
+    parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.9+Math.random()*.7,t:0,sz:.05+Math.random()*.07,flake:1,rot:Math.random()*6,col:cols[i%4]}); }
+  kick(.08);
+}
+function stepParts(g,dt){
+  for(let i=parts.length-1;i>=0;i--){
+    const p=parts[i]; p.t+=dt; if(p.t>=p.life){ parts.splice(i,1); continue; }
+    const k=Math.pow(.04,dt); p.vx*=k; p.vy*=k; p.x+=p.vx*dt; p.y+=p.vy*dt; const a=1-p.t/p.life;
+    if(p.flake){ p.rot+=dt*8; g.save(); g.translate(p.x,p.y); g.rotate(p.rot); g.globalAlpha=a; g.fillStyle=p.col; g.fillRect(-p.sz,-p.sz*.45,p.sz*2,p.sz*.9); g.restore(); }
+    else { g.fillStyle=p.col+(a*.8).toFixed(2)+')'; g.beginPath(); g.arc(p.x,p.y,p.sz*(1+p.t),0,7); g.fill(); }
+  }
+}
+function pawnPos(col,t){
+  const p=S.p[col], A=S.anim[col];
+  const d=dCell(p.r,p.c); let x=cellX(d.c)+C/2, y=cellY(d.r)+C/2, lift=0, squash=0;
+  if(A){
+    const k=(t-A.t0)/A.dur;
+    if(k<1){
+      const f=dCell(A.from.r,A.from.c), fx=cellX(f.c)+C/2, fy=cellY(f.r)+C/2, e=ease(Math.max(0,k));
+      x=fx+(x-fx)*e; y=fy+(y-fy)*e; lift=Math.sin(Math.PI*Math.max(0,k))*(A.jump?1.25:.75);
+    } else {
+      if(!A.landed){ A.landed=1; Sfx.play(A.jump?'jump':'move',{vary:.12}); ripples.push({x,y,t0:t,col}); }
+      const q=(t-A.t0-A.dur)/140; if(q<1) squash=Math.sin(q*Math.PI)*.07; else S.anim[col]=null;
+    }
+  }
+  return {x,y,lift,squash};
+}
+const ripples=[];
+function render(t,dt){
+  if(!S) return;
+  if(paintedFlip!==S.flip) paintStatic();
+  const g=ctx;
+  g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,cv.width,cv.height);
+  let kx=0, ky=0; const kk=(t-kickT)/220;
+  if(kk<1){ const a=kickA*(1-kk)*SC; kx=Math.sin(t*.09)*a; ky=Math.cos(t*.11)*a; }
+  g.drawImage(scv,kx,ky);
+  g.setTransform(SC,0,0,SC,kx,ky);
+  const myTurn=isMyTurn();
+  // last move: a faint ring where they came from
+  if(S.last&&S.last.kind==='move'&&!S.over){
+    const f=dCell(S.last.from.r,S.last.from.c), a=Math.max(0,1-(t-S.last.t)/2500)*.5+.18;
+    g.beginPath(); g.arc(cellX(f.c)+C/2,cellY(f.r)+C/2,.3,0,7); g.lineWidth=.04; g.setLineDash([.07,.07]);
+    g.strokeStyle=`rgba(60,30,10,${a})`; g.stroke(); g.setLineDash([]);
+  }
+  // goal row glow for the winner
+  if(S.over&&S.how==='goal'){
+    const k=Math.min(1,(t-S.winAt)/600), row=dCell(GOAL[S.winner],0).r;
+    g.fillStyle= S.winner==='blue'?`rgba(120,170,255,${.35*k})`:`rgba(255,140,110,${.35*k})`;
+    for(let c=0;c<N;c++){ const cc=Math.abs(c-4)/4; if(cc<=k*1.2){ rr(g,cellX(c),cellY(row),C,C,.1); g.fill(); } }
+  }
+  // legal moves
+  if(myTurn&&S.mode==='move'){
+    const pulse=.5+.5*Math.sin(t/260), P=PAL[S.me];
+    for(const m of S.legal){
+      const d=dCell(m.r,m.c), x=cellX(d.c)+C/2, y=cellY(d.r)+C/2;
+      const hov=S.hoverCell&&S.hoverCell.r===m.r&&S.hoverCell.c===m.c;
+      if(hov){ drawPawn(g,x,y,S.me,0,.42); continue; }
+      g.beginPath(); g.arc(x,y,.2,0,7); g.fillStyle='rgba(60,28,8,.25)'; g.fill();
+      g.beginPath(); g.arc(x,y,.15+pulse*.025,0,7); g.fillStyle=P.base; g.globalAlpha=.55+.3*pulse; g.fill(); g.globalAlpha=1;
+      g.beginPath(); g.arc(x-.03,y-.04,.045,0,7); g.fillStyle='rgba(255,255,255,.5)'; g.fill();
+    }
+  }
+  // walls: settled ones come from a cached layer, new ones slide into their groove
+  let settled=0; while(settled<S.wl.length && t-S.wl[settled].t0>=200) settled++;
+  const key=S.id+':'+settled+':'+S.flip+':'+cv.width;
+  if(key!==wallKey){
+    wallKey=key; wcv.width=cv.width; wcv.height=cv.height; wctx.setTransform(SC,0,0,SC,0,0);
+    for(let i=0;i<settled;i++){ const w=S.wl[i], d=dCross(w.r,w.c); drawWall(wctx,w.o,d.r,d.c); }
+  }
+  g.setTransform(1,0,0,1,kx,ky); g.drawImage(wcv,0,0); g.setTransform(SC,0,0,SC,kx,ky);
+  for(let i=settled;i<S.wl.length;i++){
+    const w=S.wl[i], d=dCross(w.r,w.c), k=Math.max(0,Math.min(1,(t-w.t0)/200));
+    drawWall(g,w.o,d.r,d.c,{off:-(1-easeOut(k))*(C*1.1), alpha:Math.min(1,k*3)});
+  }
+  if(S.last&&S.last.kind==='wall'&&!S.over&&t-S.last.t<1600){
+    const d=dCross(S.last.r,S.last.c), a=(1-(t-S.last.t)/1600)*.8;
+    drawWall(g,S.last.o,d.r,d.c,{alpha:a,ghost:'rgba(255,236,190,.0)',ring:`rgba(255,226,160,${a})`});
+  }
+  // wall preview (mouse hover or touch pending)
+  const gw= S.pending || (S.mode==='wall' ? S.hoverWall : null);
+  if(myTurn&&S.mode==='wall'&&gw&&S.walls[S.me]>0){
+    const ok=!wallProblem(S.H,S.V,gw.o,gw.r,gw.c,S.p.blue,S.p.red);
+    const d=dCross(gw.r,gw.c), sh=(t-(S.shakeGhost||0))<260 ? Math.sin(t*.12)*.06 : 0;
+    const bob=S.pending? Math.sin(t/180)*.015 : 0;
+    g.save(); g.translate(sh, bob);
+    drawWall(g,gw.o,d.r,d.c,{alpha: ok?.78:.7, ghost: ok? (S.me==='blue'?'rgba(70,120,210,.85)':'rgba(205,80,60,.85)') : 'rgba(150,20,10,.75)', ring: ok?'rgba(255,245,220,.85)':'rgba(255,90,70,.9)'});
+    if(!ok){ const R=wallRect(gw.o,d.r,d.c), cx=R.x+R.w/2, cy=R.y+R.h/2; g.strokeStyle='rgba(255,235,225,.95)'; g.lineWidth=.06; g.lineCap='round';
+      g.beginPath(); g.moveTo(cx-.12,cy-.12); g.lineTo(cx+.12,cy+.12); g.moveTo(cx+.12,cy-.12); g.lineTo(cx-.12,cy+.12); g.stroke(); }
+    g.restore();
+  }
+  // landing ripples
+  for(let i=ripples.length-1;i>=0;i--){ const R=ripples[i], k=(t-R.t0)/420; if(k>=1){ ripples.splice(i,1); continue; }
+    g.beginPath(); g.arc(R.x,R.y,.36+k*.25,0,7); g.lineWidth=.03*(1-k); g.strokeStyle=`rgba(255,240,210,${.6*(1-k)})`; g.stroke(); }
+  // pawns: whoever is in the air draws on top
+  const pa=pawnPos('blue',t), pb=pawnPos('red',t);
+  const order= pa.lift>pb.lift ? [['red',pb],['blue',pa]] : [['blue',pa],['red',pb]];
+  for(const [col,P] of order){
+    // the pawn whose turn it is breathes a soft halo
+    if(!S.over && S.turn===col && !P.lift){ const a=.18+.12*Math.sin(t/400);
+      g.beginPath(); g.arc(P.x,P.y,.44,0,7); g.fillStyle= col==='blue'?`rgba(150,190,255,${a})`:`rgba(255,160,130,${a})`; g.fill(); }
+    if(S.over && S.winner===col){ const a=.25+.2*Math.sin(t/160);
+      g.beginPath(); g.arc(P.x,P.y,.5,0,7); g.fillStyle=`rgba(255,226,150,${a})`; g.fill(); }
+    drawPawn(g,P.x,P.y,col,P.lift,1,P.squash);
+  }
+  stepParts(g,dt);
+}
+function frame(t){
+  const dt=lastFrame?(t-lastFrame)/1000:0; lastFrame=t;
+  try{ tickClock(dt); drawClocks(); render(t,Math.min(dt,.05)); }catch(e){ console.error(e); }
+  requestAnimationFrame(frame);
+}
+document.addEventListener('visibilitychange',()=>{ lastFrame=0; });
+
+// ---------- results ----------
+function showResult(){
+  const youWon=S.winner===S.me;
+  const t=$('ov-title');
+  t.textContent= youWon ? 'You win!' : (S.vs==='cpu'?'The CPU wins':'Your rival wins');
+  t.style.color= S.winner==='blue' ? 'var(--blue)' : 'var(--red)';
+  $('ov-sub').textContent=S.reason;
+  const oname=S.vs==='cpu'?'CPU':'Rival', mc=S.me, oc=other(S.me);
+  $('ov-stats').innerHTML=
+    `<span></span><span class="h"><i class="pip ${mc}"></i>You</span><span class="h"><i class="pip ${oc}"></i>${oname}</span>`+
+    `<span class="l">Steps</span><b>${S.stats[mc].moves}</b><b>${S.stats[oc].moves}</b>`+
+    `<span class="l">Walls</span><b>${S.stats[mc].walls}</b><b>${S.stats[oc].walls}</b>`+
+    `<span class="l">Clock</span><b>${fmt(S.clock[mc])}</b><b>${fmt(S.clock[oc])}</b>`;
+  $('ov-btn').textContent= S.vs==='online' ? 'Rematch' : 'Play again';
+  $('ov-btn').disabled= S.vs==='online' && !net.live;
+  $('ov-status').textContent= S.vs==='online' && !net.live ? (net.leftMsg||'Your rival left.') : (net.rmThem&&S.vs==='online' ? 'Your rival wants a rematch.' : '');
+  $('ov-status').classList.remove('err');
+  $('overlay').classList.remove('hidden');
+}
+
+// ---------- menu ----------
+function showPanel(id){ ['panel-home','panel-online','panel-wait'].forEach(p=>$(p).classList.toggle('hidden',p!==id)); }
+function openMenu(){
+  $('menu').classList.remove('hidden'); $('overlay').classList.add('hidden'); showPanel('panel-home');
+  const resumable= S && !S.over && !S.idle && (S.vs==='cpu' || net.live);
+  $('m-resume').classList.toggle('hidden', !resumable);
+  $('m-resume').textContent= S&&S.vs==='online' ? 'Back to the game' : 'Back to the game';
+  $('m-snd').textContent=Sfx.on?'on':'off';
+  if(S){ S.hoverCell=null; S.hoverWall=null; S.pending=null; }
+}
+function closeMenu(){ $('menu').classList.add('hidden'); lastFrame=0; if(S){ computeLegal(); syncUI(); } }
+function startCPU(){
+  net.close();
+  clearTimeout(cpuTimer); clearTimeout(resultTimer); parts.length=0; ripples.length=0;
+  S=newState('cpu','blue');
+  $('overlay').classList.add('hidden'); closeMenu(); computeLegal(); syncUI();
+}
+function startOnline(color){
+  clearTimeout(cpuTimer); clearTimeout(resultTimer); parts.length=0; ripples.length=0;
+  S=newState('online',color);
+  net.rmMe=net.rmThem=false;
+  $('overlay').classList.add('hidden'); closeMenu(); computeLegal(); syncUI();
+  Sfx.play('press',{vol:.7});
+}
+$('m-resume').onclick=()=>{ Sfx.unlock(); Sfx.play('click',{vol:.6}); closeMenu(); };
+$('m-cpu').onclick=()=>{ Sfx.unlock(); Sfx.play('click',{vol:.6}); startCPU(); };
+$('m-online').onclick=()=>{ Sfx.unlock(); Sfx.play('click',{vol:.6}); showPanel('panel-online'); setStatus(''); };
+$('m-back1').onclick=()=>{ net.close(); showPanel('panel-home'); };
+$('m-cancel').onclick=()=>{ net.close(); showPanel('panel-online'); setStatus(''); };
+$('m-snd').onclick=()=>{ Sfx.on=!Sfx.on; $('m-snd').textContent=Sfx.on?'on':'off'; Sfx.play('click',{vol:.6}); };
+$('m-create').onclick=()=>{ Sfx.unlock(); const c=code4(); net.connect(c,'host',()=>net.send({t:'create',code:c})); };
+$('m-join').onclick=()=>{ Sfx.unlock();
+  const c=($('join-code').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(c.length<4){ setStatus('Type the 4-letter code your friend sent you.',true); return; }
+  net.connect(c,'guest',()=>net.send({t:'join',code:c})); };
 $('join-code').addEventListener('input',e=>{ e.target.value=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,''); });
-
+$('join-code').addEventListener('keydown',e=>{ if(e.key==='Enter') $('m-join').click(); });
+$('ov-btn').onclick=()=>{
+  Sfx.unlock(); Sfx.play('click',{vol:.6});
+  if(S.vs!=='online'){ startCPU(); return; }
+  if(!net.live) return;
+  net.rmMe=true; net.send({t:'rematch'});
+  $('ov-status').textContent= net.rmThem ? 'Starting...' : 'Waiting for your rival...';
+  tryRematch();
+};
+$('ov-menu').onclick=()=>{ Sfx.unlock(); Sfx.play('click',{vol:.6}); net.close(); S.over=true; openMenu(); };
 function setStatus(t,err){ const s=$('online-status'); s.textContent=t; s.classList.toggle('err',!!err); }
 
-// Room codes are generated here now: the relay is one Durable Object *per room*, so
-// the code has to be known before we connect rather than handed back by the server.
+// ---------- online: the GLITCHBOX room relay ----------
+// Room codes are made here: the relay is one Durable Object per room, so the code
+// has to be known before we connect. create/join set the room up; everything else
+// is forwarded verbatim to the other player.
 const CODE_A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-function code4(){ let s=''; const r=new Uint8Array(4); (crypto.getRandomValues?crypto.getRandomValues(r):r.fill(0));
+function code4(){ let s=''; const r=new Uint8Array(4); (crypto.getRandomValues?crypto.getRandomValues(r):r.fill(7));
   for(const b of r) s+=CODE_A[b%CODE_A.length]; return s; }
-
-// Prefer the GLITCHBOX Worker relay (works anywhere, nothing to run). Fall back to
-// the page's own host so a local `node quoridor-server.js` still works for dev.
 function wsURL(room, role){
   const base = window.GLITCHBOX_WS && !/PLACEHOLDER/i.test(window.GLITCHBOX_WS)
     ? window.GLITCHBOX_WS
     : (location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/ws';
   return base+'?room='+encodeURIComponent(room)+'&role='+role;
 }
-
-function netConnect(room, role, onOpen){
-  if(net.ws && net.ws.readyState===1){ onOpen(); return; }
-  setStatus('Connecting…');
-  let ws;
-  try { ws=new WebSocket(wsURL(room, role)); } catch(e){ setStatus('Couldn’t reach the game server.',true); return; }
-  net.ws=ws;
-  ws.onopen=()=>{ net.connected=false; onOpen(); };
-  ws.onmessage=ev=>{ let m; try{m=JSON.parse(ev.data);}catch{return;} handleNet(m); };
-  ws.onerror=()=>setStatus('Couldn’t reach the game server. Check your connection and try again.',true);
-  ws.onclose=()=>{ if(S && S.vs==='online' && !S.over){ /* opponent/server gone */ } };
+const net={
+  ws:null, role:null, code:'', live:false, rmMe:false, rmThem:false, games:0, leftMsg:'',
+  connect(room, role, onOpen){
+    this.close(); this.code=room; this.role=role; this.games=0; this.leftMsg='';
+    setStatus('Connecting...');
+    let ws;
+    try{ ws=new WebSocket(wsURL(room, role)); }catch(e){ setStatus("Couldn't reach the game server.",true); return; }
+    this.ws=ws;
+    ws.onopen=()=>onOpen&&onOpen();
+    ws.onmessage=ev=>{ let m; try{ m=JSON.parse(ev.data); }catch(e){ return; } handleNet(m); };
+    ws.onerror=()=>setStatus("Couldn't reach the game server. Check your connection.",true);
+    ws.onclose=()=>{
+      // deliberate closes clear this handler, so getting here means the line dropped
+      this.ws=null; const wasLive=this.live; this.live=false;
+      if(S&&S.vs==='online'&&wasLive){ lostRival('Lost the connection.'); return; }
+      if(!$('menu').classList.contains('hidden')){ showPanel('panel-online'); setStatus('Lost the connection to the game server. Try again.',true); }
+    };
+  },
+  send(o){ if(this.ws&&this.ws.readyState===1) this.ws.send(JSON.stringify(o)); },
+  close(){ if(this.ws){ this.ws.onclose=null; try{ this.ws.close(); }catch(e){} this.ws=null; } this.live=false; this.rmMe=this.rmThem=false; },
+};
+function lostRival(msg){
+  net.live=false; net.leftMsg=msg;
+  if(S&&S.vs==='online'&&!S.over){ finish(S.me, msg, 'left'); return; }
+  if(!$('overlay').classList.contains('hidden')){ $('ov-btn').disabled=true; $('ov-status').textContent=msg; }
 }
-function netSend(obj){ if(net.ws && net.ws.readyState===1) net.ws.send(JSON.stringify(obj)); }
-function netClose(){ if(net.ws){ try{net.ws.close();}catch{} net.ws=null; } net.connected=false; }
+function tryRematch(){
+  if(!(net.rmMe&&net.rmThem)) return;
+  if(net.role==='host'){
+    net.games++;
+    const hostColor= net.games%2 ? 'red' : 'blue';   // take turns going first
+    net.send({t:'newgame', hostColor});
+    startOnline(hostColor);
+  }
+}
+function handleNet(m){
+  switch(m.t){
+    case 'created':
+      $('wait-code').textContent=net.code; $('wait-status').textContent='Waiting for your friend...';
+      showPanel('panel-wait'); loadWaitFriends(); break;
+    case 'joined': setStatus('Joined! Setting up the board...'); break;
+    case 'error': setStatus(m.msg||"That didn't work.",true); showPanel('panel-online'); net.close(); break;
+    case 'start':
+      net.live=true;
+      if(net.role==='host'){ net.send({t:'newgame', hostColor:'blue'}); startOnline('blue'); }
+      break;
+    case 'newgame':
+      if(net.role!=='host'){ net.live=true; startOnline(m.hostColor==='red'?'blue':'red'); }
+      break;
+    case 'action': remoteAction(m); break;
+    case 'timeout': if(S&&S.vs==='online'&&!S.over){ S.clock[opp()]=0; finish(me(),'Your rival ran out of time.','time'); } break;
+    case 'flag': if(S&&S.vs==='online'&&!S.over){ S.clock[me()]=0; finish(opp(),'You ran out of time.','time'); } break;
+    case 'rematch':
+      net.rmThem=true;
+      if(S&&S.over&&!net.rmMe) $('ov-status').textContent='Your rival wants a rematch.';
+      tryRematch(); break;
+    case 'left': lostRival('Your rival left.'); break;
+  }
+}
 
 // ---------- invite friends from the waiting room ----------
-// Reuses the GLITCHBOX session token in localStorage; silently stays hidden for
-// guests or when the backend isn't deployed.
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-
 async function hubApi(path, body){
-  const token = localStorage.getItem('glitchbox_session')||'';
-  if(!token || !window.GLITCHBOX_BACKEND_READY) throw new Error('signed out');
-  const r = await fetch(window.GLITCHBOX_API+path, {
-    method: body?'POST':'GET',
-    headers: Object.assign({Authorization:'Bearer '+token}, body?{'Content-Type':'application/json'}:{}),
-    body: body?JSON.stringify(body):undefined });
-  const data = await r.json().catch(()=>({}));
+  const token=localStorage.getItem('glitchbox_session')||'';
+  if(!token||!window.GLITCHBOX_BACKEND_READY) throw new Error('signed out');
+  const r=await fetch(window.GLITCHBOX_API+path,{ method:body?'POST':'GET',
+    headers:Object.assign({Authorization:'Bearer '+token}, body?{'Content-Type':'application/json'}:{}),
+    body:body?JSON.stringify(body):undefined });
+  const data=await r.json().catch(()=>({}));
   if(!r.ok) throw new Error(data.error||('HTTP '+r.status));
   return data;
 }
-
 async function loadWaitFriends(){
   const wrap=$('wait-invite'), box=$('wait-friends');
-  let state;
-  try { state = await hubApi('/api/me'); }
-  catch(e){ wrap.classList.add('hidden'); return; }
+  let st; try{ st=await hubApi('/api/me'); }catch(e){ wrap.classList.add('hidden'); return; }
   wrap.classList.remove('hidden');
-  const list = state.friends||[];
-  if(!list.length){ box.innerHTML='<div class="wi-note">No friends yet — add some from the GLITCHBOX menu.</div>'; return; }
-  box.innerHTML = list.map(f =>
-    '<div class="wi-row"><span class="wi-dot'+(f.online?' on':'')+'"></span>'+
-    '<span class="wi-name">'+esc(f.name)+'</span>'+
-    '<button class="wi-btn" data-sub="'+esc(f.sub)+'">Invite</button></div>').join('');
-  box.querySelectorAll('.wi-btn').forEach(b => b.onclick = () => inviteFriend(b));
+  const list=st.friends||[];
+  if(!list.length){ box.innerHTML='<div class="wi-note">No friends yet. Add some from the GLITCHBOX menu.</div>'; return; }
+  box.innerHTML=list.map(f=>'<div class="wi-row"><span class="wi-dot'+(f.online?' on':'')+'"></span><span class="wi-name">'+esc(f.name)+
+    '</span><button class="wi-btn" data-sub="'+esc(f.sub)+'">Invite</button></div>').join('');
+  box.querySelectorAll('.wi-btn').forEach(b=>b.onclick=async()=>{
+    b.disabled=true; b.textContent='Sending...';
+    try{ await hubApi('/api/invite',{sub:b.dataset.sub, game:'quoridor.html', room:net.code}); b.textContent='Invited'; }
+    catch(e){ b.disabled=false; b.textContent='Retry'; $('wait-status').textContent=e.message||'Could not send the invite.'; }
+  });
 }
 
-async function inviteFriend(btn){
-  btn.disabled=true; btn.textContent='Sending…';
-  try {
-    // Point the invite at the room we're already sitting in, rather than minting a new
-    // one — otherwise the friend would join an empty room while we wait in this one.
-    await hubApi('/api/invite', { sub: btn.dataset.sub, game: 'quoridor.html', room: net.code });
-    btn.textContent='Invited ✓';
-  } catch(e){ btn.disabled=false; btn.textContent='Retry'; setStatus(e.message||'Could not send invite.', true); }
-}
-
-function handleNet(m){
-  if(m.t==='created'){ net.code=m.code||net.code; net.myColor='blue';
-    $('wait-code').textContent=net.code; showPanel('panel-wait'); $('wait-status').textContent='Waiting for opponent…';
-    loadWaitFriends(); }
-  else if(m.t==='joined'){ net.myColor='red'; setStatus('Joined! Starting…'); }
-  else if(m.t==='start'){ startOnline(net.myColor); }
-  else if(m.t==='action'){ remoteAction(m); }
-  else if(m.t==='rematch'){ doRematch(); }
-  else if(m.t==='left'){ if(S && !S.over){ win(myColor(), 'Opponent left the game.'); } }
-  else if(m.t==='error'){ setStatus(m.msg||'Error.', true); }
-}
-function doRematch(){
-  const color=net.myColor;
-  reset(); S.vs='online'; S.myColor=color; S.flip=(color==='red'); net.connected=true;
-  $('overlay').classList.add('hidden'); closeMenu(); setMode('move'); computeLegal(); syncUI(); draw(); lastTick=performance.now();
+// ---------- account-backed save (GLITCHBOX), CPU games only ----------
+if(window.GBSave) GBSave.register({
+  save:()=> (S && S.vs==='cpu' && !S.over) ? {
+    blue:{...S.p.blue}, red:{...S.p.red},
+    H:[...S.H].map((v,i)=>v?((i>>3)+','+(i&7)):null).filter(Boolean),
+    V:[...S.V].map((v,i)=>v?((i>>3)+','+(i&7)):null).filter(Boolean),
+    turn:S.turn, clock:{...S.clock}, walls:{...S.walls}, stats:S.stats
+  } : null,
+  load:d=>{ loadSnapshot(d); }
+});
+function loadSnapshot(d){
+  net.close(); clearTimeout(cpuTimer); clearTimeout(resultTimer);
+  S=newState('cpu','blue');
+  const cell=(p,def)=> p && p.r>=0&&p.r<N&&p.c>=0&&p.c<N ? {r:p.r|0,c:p.c|0} : def;
+  S.p.blue=cell(d.blue,S.p.blue); S.p.red=cell(d.red,S.p.red);
+  for(const [k,A,o] of [['H',S.H,'H'],['V',S.V,'V']]) for(const s of (d[k]||[])){
+    const [r,c]=String(s).split(',').map(Number);
+    if(r>=0&&r<W&&c>=0&&c<W&&!wallProblem(S.H,S.V,o,r,c)){ A[r*W+c]=1; S.wl.push({o,r,c,who:null,t0:-1e9}); }
+  }
+  S.turn= d.turn==='red'?'red':'blue';
+  if(d.clock) for(const k of ['blue','red']) if(isFinite(d.clock[k])) S.clock[k]=Math.max(1,+d.clock[k]);
+  if(d.walls) for(const k of ['blue','red']) if(isFinite(d.walls[k])) S.walls[k]=Math.max(0,Math.min(10,d.walls[k]|0));
+  if(d.stats) S.stats={blue:{...S.stats.blue,...d.stats.blue}, red:{...S.stats.red,...d.stats.red}};
+  $('overlay').classList.add('hidden'); closeMenu(); computeLegal(); syncUI();
+  if(S.turn!==S.me) scheduleCPU();          // saved mid-CPU-turn: let it move
 }
 
 // ---------- boot ----------
-reset(); syncUI(); draw(); openMenu();
+buildSlots('slots-me'); buildSlots('slots-op');
+S=newState('cpu','blue'); S.idle=true;      // a dressed board behind the menu
+const roIt=()=>{ resize(); };
+if(window.ResizeObserver) new ResizeObserver(roIt).observe(cv); addEventListener('resize',roIt);
+resize(); syncUI(); openMenu();
+requestAnimationFrame(frame);
+$('menu').addEventListener('pointerdown',()=>Sfx.unlock(),{passive:true});
 
-// Arrived from a GLITCHBOX invite? The hash carries the room and which side we are,
-// so both players land in the same game without anyone typing a code.
+// Arrived from a GLITCHBOX invite? The hash carries the room and which side we are.
 (function autoRoom(){
-  const h = new URLSearchParams(location.hash.replace(/^#/,''));
-  const room = (h.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const h=new URLSearchParams(HASH.replace(/^#/,''));
+  const room=(h.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
   if(!room) return;
-  const host = h.get('host')==='1';
   showPanel('panel-online');
-  if(host) hostRoom(room); else joinRoom(room);
+  if(h.get('host')==='1') net.connect(room,'host',()=>net.send({t:'create',code:room}));
+  else net.connect(room,'guest',()=>net.send({t:'join',code:room}));
 })();
+
+if(TEST) window.__Q={ get S(){return S}, set S(v){S=v}, legalMoves, wallProblem, dist, CPU, startCPU, startOnline, tryMove, tryWall,
+  remoteAction, handleNet, net, setMode, finish, tickClock, loadSnapshot, openMenu, closeMenu, scheduleCPU, Sfx,
+  geom:{FR,C,G,STEP,T,cellX,cellY,crossX,crossY,dCell,dCross}, render };
+
+// ================================================================ #smoke ==
+if(SMOKE) setTimeout(runSmoke, 50);
+async function runSmoke(){
+  const out=[], fail=[];
+  const ok=(name,cond,extra)=>{ (cond?out:fail).push((cond?'PASS  ':'FAIL  ')+name+(extra!=null?'  ('+extra+')':'')); };
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  const mk=()=>({H:new Uint8Array(64),V:new Uint8Array(64)});
+  const has=(ms,r,c)=>ms.some(m=>m.r===r&&m.c===c);
+  const errs=[]; addEventListener('error',e=>errs.push(String(e.message)));
+  try{
+    // --- rules: moves and jumps ---
+    let {H,V}=mk();
+    let ms=legalMoves(H,V,{r:8,c:4},{r:0,c:4});
+    ok('opening: three steps (up, left, right)', ms.length===3&&has(ms,7,4)&&has(ms,8,3)&&has(ms,8,5), JSON.stringify(ms));
+    ms=legalMoves(H,V,{r:4,c:4},{r:3,c:4});
+    ok('straight jump over an adjacent pawn', has(ms,2,4)&&!has(ms,3,4)&&ms.length===4, JSON.stringify(ms));
+    H[2*W+4]=1;   // wall right behind the rival
+    ms=legalMoves(H,V,{r:4,c:4},{r:3,c:4});
+    ok('wall behind the rival gives both diagonal jumps', has(ms,3,3)&&has(ms,3,5)&&!has(ms,2,4), JSON.stringify(ms));
+    V[2*W+4]=1;   // ...and a wall on its right side (rows 2-3, between cols 4 and 5)
+    ms=legalMoves(H,V,{r:4,c:4},{r:3,c:4});
+    ok('a side wall removes that diagonal', has(ms,3,3)&&!has(ms,3,5), JSON.stringify(ms));
+    ({H,V}=mk());
+    ms=legalMoves(H,V,{r:1,c:4},{r:0,c:4});
+    ok('rival on the edge row: diagonal jumps along the edge', has(ms,0,3)&&has(ms,0,5)&&!ms.some(m=>m.r<0), JSON.stringify(ms));
+    ms=legalMoves(H,V,{r:0,c:1},{r:0,c:0});
+    ok('rival in the corner: only the diagonal that stays on the board', has(ms,1,0)&&!ms.some(m=>m.c<0), JSON.stringify(ms));
+    H[3*W+3]=1;   // flat wall under (3,3),(3,4)
+    ok('walls stop steps both ways', !canStep(H,V,3,3,1,0)&&!canStep(H,V,4,4,-1,0)&&canStep(H,V,3,5,1,0)&&canStep(H,V,3,2,1,0));
+    V[5*W+5]=1;   // upright wall right of (5,5),(6,5)
+    ok('upright walls stop sideways steps', !canStep(H,V,5,5,0,1)&&!canStep(H,V,6,6,0,-1)&&canStep(H,V,4,5,0,1)&&canStep(H,V,7,5,0,1));
+
+    // --- rules: wall placement ---
+    ({H,V}=mk()); H[3*W+3]=1;
+    const pb={r:8,c:4}, prr={r:0,c:4};
+    ok('same spot is an overlap', wallProblem(H,V,'H',3,3,pb,prr)==='overlap');
+    ok('half overlap to the left/right refused', wallProblem(H,V,'H',3,2,pb,prr)==='overlap'&&wallProblem(H,V,'H',3,4,pb,prr)==='overlap');
+    ok('crossing walls refused', wallProblem(H,V,'V',3,3,pb,prr)==='cross');
+    ok('end-to-end walls allowed', wallProblem(H,V,'H',3,5,pb,prr)===null&&wallProblem(H,V,'H',3,1,pb,prr)===null);
+    ok('upright wall next to a flat one allowed', wallProblem(H,V,'V',3,4,pb,prr)===null&&wallProblem(H,V,'V',2,3,pb,prr)===null);
+    ok('off-board crossings refused', wallProblem(H,V,'H',8,0,pb,prr)==='edge'&&wallProblem(H,V,'V',-1,2,pb,prr)==='edge');
+    ({H,V}=mk()); H[0*W+0]=H[0*W+2]=H[0*W+4]=H[0*W+6]=1;  // row 0 sealed except col 8
+    ok('sealing the last gap is refused', wallProblem(H,V,'V',0,7,{r:8,c:4},{r:0,c:4})==='block', wallProblem(H,V,'V',0,7,{r:8,c:4},{r:0,c:4}));
+    ok('a wall that only lengthens the path is fine', wallProblem(H,V,'V',1,7,{r:8,c:4},{r:0,c:4})===null);
+    ok('shortest path goes round the walls', dist(H,V,8,4,0)===12, dist(H,V,8,4,0));
+
+    // --- a real game through the real input path ---
+    startCPU(); await wait(30);
+    const st=__Q.S;
+    ok('new game: pawns home, 10 walls, 5:00 clocks', st.p.blue.r===8&&st.p.red.r===0&&st.walls.blue===10&&st.clock.red===300&&st.turn==='blue');
+    const R=cv.getBoundingClientRect();
+    const clickU=(ux,uy,type)=>{ const x=R.left+ux/T*R.width, y=R.top+uy/T*R.height;
+      cv.dispatchEvent(new PointerEvent('pointermove',{clientX:x,clientY:y,pointerType:type||'mouse',bubbles:true}));
+      cv.dispatchEvent(new PointerEvent('pointerdown',{clientX:x,clientY:y,pointerType:type||'mouse',button:0,bubbles:true}));
+      dispatchEvent(new PointerEvent('pointerup',{clientX:x,clientY:y,pointerType:type||'mouse',bubbles:true})); };
+    const cellU=(r,c)=>{ const d=dCell(r,c); return [cellX(d.c)+C/2, cellY(d.r)+C/2]; };
+    const crossU=(r,c)=>{ const d=dCross(r,c); return [crossX(d.c), crossY(d.r)]; };
+    clickU(...cellU(5,4));
+    ok('clicking a far cell does nothing', S.p.blue.r===8&&S.turn==='blue');
+    clickU(...cellU(7,4));
+    ok('clicking a lit cell moves the pawn', S.p.blue.r===7&&S.turn==='red'&&S.stats.blue.moves===1);
+    for(let i=0;i<60&&S.turn!=='blue';i++) await wait(20);
+    ok('the CPU answers', S.turn==='blue'&&S.n===2, 'n='+S.n);
+    const before=S.walls.blue;
+    $('btn-h').click(); clickU(...crossU(1,0));
+    ok('placing a flat wall by click', S.H[1*W+0]===1&&S.walls.blue===before-1&&S.turn==='red');
+    for(let i=0;i<60&&S.turn!=='blue';i++) await wait(20);
+    $('btn-h').click(); clickU(...crossU(1,1));
+    ok('an overlapping wall is refused and the turn stays', S.turn==='blue'&&S.walls.blue===before-1&&$('hint').classList.contains('err'));
+    $('btn-v').click(); clickU(...crossU(1,0));
+    ok('a crossing wall is refused', S.turn==='blue'&&S.V[1*W+0]===0);
+    // touch: first tap previews, second tap drops
+    const wv=S.walls.blue;
+    clickU(...crossU(5,6),'touch');
+    ok('touch: first tap only previews', S.turn==='blue'&&S.pending&&S.pending.r===5&&S.pending.c===6&&S.walls.blue===wv);
+    clickU(...crossU(5,6),'touch');
+    ok('touch: second tap drops the wall', S.V[5*W+6]===1&&S.walls.blue===wv-1);
+    for(let i=0;i<60&&S.turn!=='blue';i++) await wait(20);
+
+    // out of walls
+    S.walls.blue=0; syncUI();
+    ok('no walls left: wall buttons disabled', $('btn-h').disabled&&$('btn-v').disabled);
+    ok('no walls left: tryWall refused', !tryWall('H',6,6));
+
+    // --- win detection + results ---
+    startCPU(); S.p.blue={r:1,c:0}; S.p.red={r:7,c:8}; computeLegal();
+    ok('reaching the far row wins', tryMove(0,0) && S.over && S.winner==='blue');
+    await wait(1300);
+    ok('results card shows the winner', !$('overlay').classList.contains('hidden') && /You win/.test($('ov-title').textContent), $('ov-title').textContent);
+    ok('results card shows stats', /Steps/.test($('ov-stats').textContent));
+    // play again resets everything
+    $('ov-btn').click();
+    ok('play again: fresh board', !S.over&&S.p.blue.r===8&&S.walls.blue===10&&S.clock.blue===300&&$('overlay').classList.contains('hidden')&&!S.H.some(v=>v));
+
+    // --- clock ---
+    startCPU(); S.clock.blue=0.3; tickClock(.2);
+    ok('clock counts down', Math.abs(S.clock.blue-0.1)<1e-6);
+    tickClock(.2);
+    ok('timeout loses the game', S.over&&S.winner==='red'&&/time/.test(S.reason));
+    startCPU(); openMenu(); const c0=S.clock.blue; tickClock(.2); tickClock(.2);
+    ok('clock is paused while the menu is open (vs CPU)', S.clock.blue===c0);
+    $('m-resume').click(); tickClock(.1);
+    ok('resume continues the clock', S.clock.blue<c0 && $('menu').classList.contains('hidden'));
+    ok('fmt shows tenths in the last ten seconds', fmt(9.43)==='0:09.4'&&fmt(299.2)==='5:00'&&fmt(61)==='1:01', fmt(9.43)+' '+fmt(299.2));
+
+    // --- stale CPU timer can't move twice after a restart ---
+    startCPU(); tryMove(7,4); const oldId=S.id;
+    startCPU(); await wait(250);
+    ok('restart during the CPU turn: no ghost move', S.id!==oldId&&S.turn==='blue'&&S.n===0&&S.p.red.r===0);
+
+    // --- CPU sense ---
+    let st2={p:{blue:{r:1,c:4},red:{r:3,c:0}},H:new Uint8Array(64),V:new Uint8Array(64),walls:{blue:5,red:5}};
+    let a=CPU.pick(st2,'red',{budget:300});
+    ok('CPU blocks a rival one step from home', a.kind==='wall', JSON.stringify(a));
+    st2={p:{blue:{r:6,c:4},red:{r:7,c:0}},H:new Uint8Array(64),V:new Uint8Array(64),walls:{blue:5,red:5}};
+    a=CPU.pick(st2,'red',{budget:300});
+    ok('CPU takes a winning step', a.kind==='move'&&a.r===8, JSON.stringify(a));
+    // CPU never plays an illegal action over a self-play game
+    let illegal=0, plies=0; const sim={p:{blue:{r:8,c:4},red:{r:0,c:4}},H:new Uint8Array(64),V:new Uint8Array(64),walls:{blue:10,red:10}};
+    let turn='blue', winner=null;
+    for(;plies<160&&!winner;plies++){
+      const b=CPU.pick(sim,turn,{budget:60,depth:2});
+      if(b.kind==='move'){ if(!legalMoves(sim.H,sim.V,sim.p[turn],sim.p[other(turn)]).some(m=>m.r===b.r&&m.c===b.c)) illegal++; sim.p[turn]={r:b.r,c:b.c}; if(b.r===GOAL[turn]) winner=turn; }
+      else { if(sim.walls[turn]<=0||wallProblem(sim.H,sim.V,b.o,b.r,b.c,sim.p.blue,sim.p.red)) illegal++; (b.o==='H'?sim.H:sim.V)[b.r*W+b.c]=1; sim.walls[turn]--; }
+      turn=other(turn);
+    }
+    ok('CPU self-play: legal all game and someone wins', illegal===0&&!!winner, 'plies '+plies+' winner '+winner);
+    // CPU beats a pure runner
+    const run={p:{blue:{r:8,c:4},red:{r:0,c:4}},H:new Uint8Array(64),V:new Uint8Array(64),walls:{blue:10,red:10}};
+    turn='blue'; winner=null;
+    for(let k=0;k<200&&!winner;k++){
+      if(turn==='blue'){ const mv=legalMoves(run.H,run.V,run.p.blue,run.p.red); let bm=mv[0],bd=99; for(const m of mv){ const dd=dist(run.H,run.V,m.r,m.c,0); if(dd>=0&&dd<bd){bd=dd;bm=m;} } run.p.blue={r:bm.r,c:bm.c}; if(bm.r===0) winner='blue'; }
+      else { const b=CPU.pick(run,'red',{budget:80,depth:2}); if(b.kind==='move'){ run.p.red={r:b.r,c:b.c}; if(b.r===8) winner='red'; } else { (b.o==='H'?run.H:run.V)[b.r*W+b.c]=1; run.walls.red--; } }
+      turn=other(turn);
+    }
+    ok('CPU beats a player who only runs', winner==='red', winner);
+
+    // --- display flip (online red sees itself at the bottom) ---
+    startOnline('red'); net.live=true;
+    ok('red player: board flipped', S.flip===true && dCell(0,4).r===8 && dCross(0,0).r===7&&dCross(0,0).c===7);
+    ok('flip mapping is its own inverse', dCell(dCell(2,7).r,dCell(2,7).c).r===2 && dCross(dCross(3,5).r,dCross(3,5).c).c===5);
+    // remote actions
+    const sent=[]; const realSend=net.send; net.send=o=>sent.push(o);
+    ok('remote move applies', remoteAction({t:'action',kind:'move',r:7,c:4,clock:290,n:0}) && S.p.blue.r===7 && S.turn==='red' && S.clock.blue===290);
+    ok('remote action out of turn is ignored', !remoteAction({t:'action',kind:'move',r:6,c:4,n:1}) && S.p.blue.r===7);
+    const [ux,uy]=cellU(1,4); clickU(ux,uy);
+    ok('local move (flipped click) goes to the right cell and is sent', S.p.red.r===1&&S.p.red.c===4&&sent.some(o=>o.t==='action'&&o.kind==='move'&&o.r===1&&o.n===1), JSON.stringify(sent));
+    ok('stale move number is ignored', !remoteAction({t:'action',kind:'move',r:6,c:4,n:0}) && S.p.blue.r===7);
+    ok('illegal remote wall is ignored', !remoteAction({t:'action',kind:'wall',orient:'H',r:8,c:0,n:2}) && S.turn==='blue');
+    ok('legal remote wall applies', remoteAction({t:'action',kind:'wall',orient:'H',r:4,c:4,n:2}) && S.H[4*W+4]===1 && S.walls.blue===9);
+    // rival goes quiet with no time: claim it
+    tickClock(0); S.turn='blue'; S.clock.blue=0; tickClock(1); tickClock(1); tickClock(1.1);
+    ok('rival out of time and silent: you win on the flag', S.over&&S.winner==='red'&&sent.some(o=>o.t==='flag'));
+    await wait(600);
+    // rematch needs both, host swaps colours
+    net.role='host'; net.rmMe=false; net.rmThem=false; net.games=0;
+    handleNet({t:'rematch'});
+    ok('rival asks for a rematch: we wait for our click', S.over && /rematch/.test($('ov-status').textContent));
+    $('ov-btn').click();
+    ok('both agreed: host starts the next game with colours swapped', !S.over && S.me==='red' && sent.some(o=>o.t==='newgame'&&o.hostColor==='red'));
+    handleNet({t:'left'});
+    ok('rival leaving mid-game ends it in your favour', S.over && S.winner===S.me && /left/.test(S.reason));
+    net.send=realSend; net.close();
+
+    // --- save / load ---
+    startCPU(); tryMove(7,4); clearTimeout(cpuTimer);
+    const snap=JSON.parse(JSON.stringify({ blue:{...S.p.blue}, red:{...S.p.red}, H:['2,3'], V:['5,5'], turn:'red', clock:{blue:200,red:150}, walls:{blue:9,red:8} }));
+    loadSnapshot(snap);
+    ok('save loads walls, clocks and positions', S.H[2*W+3]===1&&S.V[5*W+5]===1&&S.clock.red===150&&S.walls.red===8&&S.p.blue.r===7);
+    for(let i=0;i<60&&S.turn!=='blue';i++) await wait(20);
+    ok('loading on the CPU turn lets the CPU move', S.turn==='blue'&&S.n===1, 'n='+S.n);
+
+    // --- rendering ---
+    for(let i=0;i<30;i++) render(now()+i*16,.016);
+    ok('rendering 30 frames is clean', errs.length===0, errs.join('; '));
+    ok('board canvas is sized', cv.width>100&&cv.height===cv.width&&isFinite(SC));
+
+    // --- wording ---
+    const txt=document.body.innerText+' '+document.title+' '+Object.values(PROBLEM).join(' ');
+    ok('no em dashes in player text', !/—/.test(txt));
+    ok('says CPU, never AI', !/\bAI\b/.test(txt));
+  }catch(e){ fail.push('FAIL  threw: '+(e&&e.stack||e)); }
+  const total=out.length+fail.length;
+  const head=(fail.length?'SMOKE FAIL ':'SMOKE PASS ')+out.length+'/'+total;
+  document.title=head;
+  const pre=$('smokeout'); pre.classList.remove('hidden'); pre.textContent=head+'\n'+fail.concat(out).join('\n');
+}
 })();
 </script>
 <script src="glitchbox-menu.js" defer></script>
