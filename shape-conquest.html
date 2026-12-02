@@ -734,6 +734,54 @@ let supDist=null, supDirty=true, supCv=null, fogCv=null;
 let missiles=[], raids=[], aiming=false, rebelT=25;
 const cam={x:0,y:0,z:1};
 
+// ─── sound: real CC0 recordings in sfx/shape-conquest-sfx.m4a (credits: sfx/CREDITS-shape-conquest.txt), built by
+// /Users/lev/shape-conquest-sound/build-sfx.mjs. Event sounds only: battle noise plays only while the fight is on screen
+// and in view (quieter the further out you zoom), nothing loops, no music. If the sprite can't load the game stays silent.
+const SMAP={"ui":[[0.1,0.15]],"tab":[[0.5,0.45],[1.2,0.5]],"order":[[1.95,0.37],[2.57,0.45]],"peace":[[3.27,0.5]],"research":[[4.02,0.7]],"alert":[[4.97,0.65]],"coins":[[5.87,0.52]],"build":[[6.64,0.55]],"zap":[[7.44,0.63]],"warp":[[8.32,0.55]],"deploy_inf":[[9.12,0.55]],"deploy_tank":[[9.92,1.4]],"deploy_ship":[[11.57,1.71]],"rifle":[[13.53,0.83],[14.61,0.75],[15.61,0.7]],"mg":[[16.56,1.05],[17.86,0.88]],"cannon":[[18.99,1.25],[20.49,1.04]],"artillery":[[21.78,1.65],[23.68,1.67]],"flak":[[25.6,0.82]],"tread":[[26.67,1.85]],"jet":[[28.77,2.95]],"missile":[[31.97,1.3]],"boom":[[33.52,1.5],[35.27,1.45]],"bomb":[[36.97,1.67]],"nuke":[[38.89,5.65]],"siren":[[44.79,2.85]],"capture":[[47.89,2.35]],"lost":[[50.49,2.95]],"victory":[[53.69,3.35]],"defeat":[[57.29,3.95]],"war":[[61.49,2.44]]};
+const Sfx=(()=>{
+  let ac=null,master=null,buf=null,raw=null,st=0,off=0,voices=[],muted=SMOKE||/mute/.test(location.hash);
+  try{if(localStorage.getItem('sq_mute')==='1')muted=true}catch(e){}
+  const last={},log={};
+  function init(){
+    if(ac||SMOKE)return ac;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
+    try{ac=new AC()}catch(e){return null}
+    master=ac.createGain();master.gain.value=muted?0:.9;let out=ac.destination;
+    if(ac.createDynamicsCompressor){const l=ac.createDynamicsCompressor();l.threshold.value=-10;l.knee.value=6;l.ratio.value=8;l.attack.value=.003;l.release.value=.25;l.connect(ac.destination);out=l}
+    master.connect(out);
+    if(!st){st=1;fetch('sfx/shape-conquest-sfx.m4a').then(r=>r.ok?r.arrayBuffer():Promise.reject(r.status)).then(ab=>{raw=ab;decode()}).catch(()=>{st=-1})}
+    decode();return ac;
+  }
+  function decode(){if(!ac||!raw||buf)return;const ab=raw;raw=null;
+    const ok=b=>{const d=b.getChannelData(0),sr=b.sampleRate;let mi=0,mv=0;for(let i=0,n=Math.min(d.length,sr*.3|0);i<n;i++){const v=Math.abs(d[i]);if(v>mv){mv=v;mi=i}}
+      off=clamp(mi/sr-.105,-.05,.12);buf=b;st=2};
+    try{const pr=ac.decodeAudioData(ab,ok,()=>{st=-1});if(pr&&pr.catch)pr.catch(()=>{st=-1})}catch(e){st=-1}}
+  const wake=()=>{init();if(ac&&ac.state==='suspended')ac.resume()};
+  if(!SMOKE){document.addEventListener('pointerdown',wake,true);document.addEventListener('keydown',wake,true)}
+  // o: {v volume, r rate, pan, gap min seconds since the last one, i take, must ignore the voice cap}
+  function play(name,o){
+    o=o||{};if(muted||!ac||!buf||!SMAP[name]||ac.state!=='running')return null;
+    const now=ac.currentTime,wall=performance.now()/1000,gap=o.gap==null?.06:o.gap;if(last[name]!=null&&wall-last[name]<gap)return null;
+    voices=voices.filter(t=>t>wall);if(voices.length>=14&&!o.must)return null;last[name]=wall;
+    const L=SMAP[name],seg=o.i!=null?L[o.i%L.length]:L[Math.random()*L.length|0],r=o.r||1;
+    const src=ac.createBufferSource();src.buffer=buf;src.playbackRate.value=r;
+    const g=ac.createGain();g.gain.value=o.v==null?1:o.v;let out=g;
+    if(o.pan&&ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=o.pan;g.connect(p);out=p}
+    out.connect(master);src.connect(g);voices.push(wall+seg[1]/r);log[name]=(log[name]||0)+1;
+    src.start(now,Math.max(0,seg[0]+off),seg[1]/r+.02);return src;
+  }
+  // a sound out on the map: only if it's on screen and in view, softer when zoomed out, panned to where it is
+  function at(name,x,y,o){
+    if(muted||!buf||state!=='play')return null;o=o||{};
+    if(!onScreen(x,y,50)||!seenAt(x,y))return null;
+    const [sx]=w2s(x,y),zv=clamp((cam.z-.3)/2.2,.06,1)*(o.v==null?1:o.v);if(zv<.05)return null;
+    return play(name,Object.assign({},o,{v:zv,pan:clamp((sx/VW-.5)*1.3,-.85,.85),r:(o.r||1)*(.94+Math.random()*.12)}));
+  }
+  return{init,play,at,log,muted:()=>muted,ready:()=>st===2,state:()=>ac&&ac.state,
+    toggle(){muted=!muted;try{localStorage.setItem('sq_mute',muted?'1':'0')}catch(e){}if(master)master.gain.setTargetAtTime(muted?0:.9,ac.currentTime,.02);return muted}};
+})();
+// what each kind of gun sounds like, and how often one may sound at most
+const SHOT={inf:['rifle',.12,.55],tank:['cannon',.22,.6],art:['artillery',.28,.8],air:['mg',.18,.5],sam:['flak',.3,.6],ship:['cannon',.3,.75],tw:['mg',.2,.4]};
+
 // ─── geometry helpers ───
 function ringArea(r){let a=0;for(let i=0,j=r.length-2;i<r.length;j=i,i+=2)a+=(r[j]+r[i])*(r[j+1]-r[i+1]);return a/2}
 function ringCentroid(r){let a=0,cx=0,cy=0;for(let i=0,j=r.length-2;i<r.length;j=i,i+=2){const f=r[j]*r[i+1]-r[i]*r[j+1];a+=f;cx+=(r[j]+r[i])*f;cy+=(r[j+1]+r[i+1])*f}
@@ -980,7 +1028,7 @@ function justified(f){return f.grudge>60||time-f.casus<300} // they hate you, or
 function warNeighbours(f){const s=new Set();for(const i of f.owned)for(const j of C[i].nb){const o=F[C[j].owner];if(!o.player&&o!==f&&o.alive)s.add(o)}return[...s]}
 function declareWar(fi,byPlayer,quiet){
   const f=F[fi];if(!canDeclare(f))return false;
-  f.atWar=true;f.warT=time;f.lostTo=0;
+  f.atWar=true;f.warT=time;f.lostTo=0;if(state==='play'&&!quiet||state==='play'&&!byPlayer)Sfx.play('war',{v:.85,gap:1,must:true});
   if(byPlayer){const just=justified(f);f.grudge+=40;infamy+=just?3:15;
     if(!just){const nb=warNeighbours(f);for(const o of nb)o.grudge+=25;
       if(!quiet)addLog(`⚔ You declared war on ${f.name}. Unprovoked - ${nb.length} of its neighbours turn hostile`,'bad',5000)}
@@ -1050,9 +1098,10 @@ function hurt(o,dmg,by,k){ // k: the unit that fired, which earns veterancy for 
   o.hp-=dmg;if(by>=0)o.lastFight=time;
   if(o.hp<=0){
     fx.push({k:1,x:o.x,y:o.y,life:.5,max:.5,col:F[o.f].color});
+    if(bt(o.t)!=='inf')Sfx.at('boom',o.x,o.y,{gap:.3,v:UT[o.t].titan?1:.45,r:UT[o.t].titan?.7:1.15});
     if(by===P)stats.kills++; if(o.f===P){stats.lost++;weary=Math.min(1,weary+UT[o.t].cost*.0003)}
     if(F[by])F[by].kills++;
-    if(k&&hasM(k.t,'loot')&&F[k.f]){F[k.f].gold+=UT[o.t].cost*.4;if(k.f===P)fx.push({k:5,x:o.x,y:o.y,life:.9,max:.9,txt:'+'+Math.round(UT[o.t].cost*.4)+'💰'})}
+    if(k&&hasM(k.t,'loot')&&F[k.f]){F[k.f].gold+=UT[o.t].cost*.4;if(k.f===P)Sfx.play('coins',{v:.5,gap:.4}),fx.push({k:5,x:o.x,y:o.y,life:.9,max:.9,txt:'+'+Math.round(UT[o.t].cost*.4)+'💰'})}
     if(om&&om.boom&&!o.blown)selfDestruct(o);
     if(k&&k.hp>0){k.xp+=UT[o.t].cost;let r=k.rank;while(r<3&&k.xp>=RANK[r+1])r++;
       if(r>k.rank){k.rank=r;k.hp=Math.min(k.mhp,k.hp+k.mhp*.25);if(k.f===P)stats.vets=Math.max(stats.vets||0,r)}}
@@ -1080,13 +1129,13 @@ function updateClouds(dt){
   clouds=clouds.filter(c=>c.t>0);
 }
 function selfDestruct(u){
-  u.blown=true;const R=18;fx.push({k:4,x:u.x,y:u.y,life:.8,max:.8,r:R});
+  u.blown=true;const R=18;fx.push({k:4,x:u.x,y:u.y,life:.8,max:.8,r:R});Sfx.at('boom',u.x,u.y,{gap:.1});
   near(u.x,u.y,R,o=>{if(o!==u&&o.hp>0&&war(u.f,o.f)&&(o.x-u.x)**2+(o.y-u.y)**2<R*R)hurt(o,90+UT[u.t].hp*.6,u.f)});
   for(const c of C)if(war(u.f,c.owner)&&(c.cap.x-u.x)**2+(c.cap.y-u.y)**2<R*R){c.gar=Math.max(0,c.gar-60);c.lastHit=time;c.flash=.3}
   if(u.hp>0){u.hp=0}
 }
 function nukeAt(x,y,fi){ // the big one: kills everything in the blast (yours too), flattens capitals, leaves fallout
-  const R=48;fx.push({k:6,x,y,life:6.5,max:6.5,r:R});fx.push({k:4,x,y,life:1.6,max:1.6,r:R});
+  const R=48;fx.push({k:6,x,y,life:6.5,max:6.5,r:R});if(state==='play')Sfx.play('nuke',{must:true,gap:.5});fx.push({k:4,x,y,life:1.6,max:1.6,r:R});
   const hitF=new Set();
   near(x,y,R,o=>{const d=Math.hypot(o.x-x,o.y-y);if(o.hp>0&&d<R&&(o.f===fi||war(fi,o.f))){hurt(o,500*(1-d/R)+150,o.f===fi?-1:fi);hitF.add(o.f)}});
   for(const c of C){const d=Math.hypot(c.cap.x-x,c.cap.y-y);if(d<R+10&&war(fi,c.owner)){c.gar=0;c.lastHit=time;c.flash=1;if(c.fac)c.fac=0;recalc(F[c.owner]);hitF.add(c.owner)}}
@@ -1095,6 +1144,7 @@ function nukeAt(x,y,fi){ // the big one: kills everything in the blast (yours to
     addLog('☢ Atomic bomb dropped - the whole world saw that','bad',5000)}
 }
 function carpetAt(x,y,fi,ang){
+  Sfx.at('bomb',x,y,{gap:.3});
   for(let k=-2;k<=2;k++){const bx=x+Math.cos(ang)*k*9,by=y+Math.sin(ang)*k*9,R=11;
     fx.push({k:4,x:bx,y:by,life:.7+.12*(k+2),max:.7+.12*(k+2),r:R});
     near(bx,by,R,o=>{if(o.hp>0&&war(fi,o.f)&&!UT[o.t].air&&(o.x-bx)**2+(o.y-by)**2<R*R)hurt(o,55,fi)});
@@ -1109,13 +1159,13 @@ function dropPayload(u,o){
 function useAbility(u,k,x,y){
   if(!abilityReady(u,k))return false;
   if(k==='nuke'||k==='carpet'){u.order={x,y,cap:-1,move:true,drop:k,sx:u.x,sy:u.y};u.tgt=null;return true} // reload starts when the bombs fall
-  if(k==='mpod'){if(Math.hypot(x-u.x,y-u.y)>200)return false;missiles.push({f:u.f,x0:u.x,y0:u.y,x,y,t:0,dur:1.5+Math.hypot(x-u.x,y-u.y)/(500*WS),pod:1})}
-  else if(k==='warp'){const d=Math.hypot(x-u.x,y-u.y),s=Math.min(70,d);let nx=u.x,ny=u.y;
+  if(k==='mpod'){if(Math.hypot(x-u.x,y-u.y)>200)return false;if(u.f===P)Sfx.play('missile',{v:.7,gap:.15});missiles.push({f:u.f,x0:u.x,y0:u.y,x,y,t:0,dur:1.5+Math.hypot(x-u.x,y-u.y)/(500*WS),pod:1})}
+  else if(k==='warp'){const d=Math.hypot(x-u.x,y-u.y),s=Math.min(70,d);let nx=u.x,ny=u.y;if(u.f===P)Sfx.play('warp',{v:.7});
     for(let q=s;q>0;q-=5){const tx=u.x+(x-u.x)/d*q,ty=u.y+(y-u.y)/d*q;if(!closed(u.f,ownerAt(tx,ty),ownerAt(u.x,u.y))&&(!UT[u.t].sea||landAt(tx,ty)<0)){nx=tx;ny=ty;break}}
     if(nx===u.x&&ny===u.y)return false;fx.push({k:3,x:u.x,y:u.y,life:.5,max:.5,col:'#b98cff'});u.x=nx;u.y=ny;fx.push({k:3,x:nx,y:ny,life:.6,max:.6,col:'#b98cff'});u.order=null}
-  else if(k==='emp'){fx.push({k:3,x:u.x,y:u.y,life:.9,max:.9,col:'#7fd8ff',r:32});
+  else if(k==='emp'){fx.push({k:3,x:u.x,y:u.y,life:.9,max:.9,col:'#7fd8ff',r:32});if(u.f===P)Sfx.play('zap',{v:.8});
     near(u.x,u.y,32,o=>{if(o.hp>0&&war(u.f,o.f)&&(o.x-u.x)**2+(o.y-u.y)**2<1024){o.stun=time+6;o.tgt=null}})}
-  else if(k==='boost')u.boost=time+8;
+  else if(k==='boost'){u.boost=time+8;if(u.f===P)Sfx.play('deploy_tank',{v:.6,gap:.3})}
   else if(k==='boom'){selfDestruct(u);return true}
   spend(u,k);return true;
 }
@@ -1191,6 +1241,7 @@ function calcVis(){
 }
 function fire(u,o){
   const T=UT[u.t];u.ang=Math.atan2(o.y-u.y,o.x-u.x);
+  {const S=SHOT[bt(u.t)];if(S)Sfx.at(S[0],u.x,u.y,{gap:S[1],v:S[2]})}
   fx.push({k:0,x:u.x,y:u.y,x2:o.x,y2:o.y,life:.18,max:.18,col:F[u.f].color,t:bt(u.t)});
   const k=unitDmg(u);u.lastFight=time;hurt(o,T.dmg*k*MOD[u.t][o.t],u.f,u);
   if(T.mods){if(T.mods.cryo)o.slow=time+3;if(T.mods.poison)gasAt(o.x,o.y,u.f)}
@@ -1210,6 +1261,7 @@ function unitDmg(u){ // research × veterancy × doctrine × home soil × supply
 }
 function fireCap(u,c){
   const T=UT[u.t];u.ang=Math.atan2(c.cap.y-u.y,c.cap.x-u.x);
+  {const S=SHOT[bt(u.t)];if(S)Sfx.at(S[0],u.x,u.y,{gap:S[1],v:S[2]})}
   fx.push({k:0,x:u.x,y:u.y,x2:c.cap.x,y2:c.cap.y,life:.18,max:.18,col:F[u.f].color,t:bt(u.t)});
   if(T.splash)fx.push({k:2,x:c.cap.x,y:c.cap.y,life:.35,max:.35,r:T.splash});
   u.lastFight=time;c.gar=Math.max(0,c.gar-T.dmg*unitDmg(u)*GMOD[u.t]);if(T.mods&&T.mods.poison)gasAt(c.cap.x,c.cap.y,u.f);c.lastHit=time;c.flash=.15;
@@ -1219,7 +1271,7 @@ function guardOK(o,t){return landAt(t.x,t.y)===o.guard||Math.hypot(t.x-o.x,t.y-o
 function guardOrder(ci,k,x,y){const c=C[ci],a=k*2.4,r=Math.min(14,2.2*Math.sqrt(k));x=x??c.cap.x;y=y??c.cap.y;return{x:x+Math.cos(a)*r,y:y+Math.sin(a)*r,cap:-1,guard:ci}}
 function updateUnit(u,dt){
   const T=UT[u.t];
-  if(u.train>0){u.train-=dt;u.scan=0;return}
+  if(u.train>0){u.train-=dt;u.scan=0;if(u.train<=0&&u.f===P){const b=bt(u.t);Sfx.play(b==='tank'||b==='art'?'deploy_tank':b==='ship'?'deploy_ship':b==='air'?'jet':'deploy_inf',{v:b==='air'?.4:.5,gap:.6})}return}
   if(u.stun>time)return; // EMP: frozen
   if(T.mods)unitMods(u,T,dt);
   u.cd-=dt;u.scan-=dt;
@@ -1293,8 +1345,8 @@ function updateCountry(c,dt){
     near(c.cap.x,c.cap.y,45,o=>{if(o.hp<=0||!war(c.owner,o.f))return;const d=(o.x-c.cap.x)**2+(o.y-c.cap.y)**2;
       if(d<2025)threat=o.f;if(UT[o.t].stealth&&d>196)return;if(d<bd){bd=d;best=o}});
     if(threat>=0){c.threat=time;
-      if(c.owner===P&&time-c.alertT>15){c.alertT=time;addLog(`⚠ ${F[threat].name} is attacking ${c.name}!`,'bad')}}
-    if(best&&c.gar>0){hurt(best,(4+c.value)*2*(1+.5*c.fort),c.owner);fx.push({k:0,x:c.cap.x,y:c.cap.y,x2:best.x,y2:best.y,life:.2,max:.2,col:'#fff',t:'tw'})}
+      if(c.owner===P&&time-c.alertT>15){c.alertT=time;Sfx.play('alert',{v:.55,gap:4});addLog(`⚠ ${F[threat].name} is attacking ${c.name}!`,'bad')}}
+    if(best&&c.gar>0){Sfx.at('mg',c.cap.x,c.cap.y,{gap:.2,v:.4});hurt(best,(4+c.value)*2*(1+.5*c.fort),c.owner);fx.push({k:0,x:c.cap.x,y:c.cap.y,x2:best.x,y2:best.y,life:.2,max:.2,col:'#fff',t:'tw'})}
     if(c.gar<=0){ // defences down: whoever holds the square takes it
       const cnt={};let home=false;
       near(c.cap.x,c.cap.y,18,o=>{if(o.hp<=0||UT[o.t].air||UT[o.t].nocap)return;const d=(o.x-c.cap.x)**2+(o.y-c.cap.y)**2;
@@ -1316,8 +1368,8 @@ function capture(c,fi){
     old.grudge+=80;for(const j of c.nb){const o=F[C[j].owner];if(!o.player)o.grudge+=25}}
   recalc(old);recalc(nf);nf.peak=Math.max(nf.peak,nf.owned.length);
   fx.push({k:3,x:c.cap.x,y:c.cap.y,life:1.2,max:1.2,col:nf.player?PCOL:nf.color});
-  if(fi===P){stats.taken++;stats.peak=Math.max(stats.peak,nf.owned.length);addLog(`You conquered ${c.name}!`,'good');}
-  else if(old.id===P)addLog(`${nf.name} captured ${c.name}!`,'bad');
+  if(fi===P){stats.taken++;stats.peak=Math.max(stats.peak,nf.owned.length);Sfx.play('capture',{v:.8,gap:1.5,must:true});addLog(`You conquered ${c.name}!`,'good');}
+  else if(old.id===P){Sfx.play('lost',{v:.75,gap:2,must:true});addLog(`${nf.name} captured ${c.name}!`,'bad')}
   else if(nf.owned.length>=5)addLog(`${nf.name} took ${c.name}`);
   if(!old.owned.length){
     old.alive=false;
@@ -1453,11 +1505,12 @@ function launchMissile(fi,x,y){
   const f=F[fi];if(!f.owned.length)return null;
   const src=C[nearestOwned(f,x,y)[0]],dist=Math.hypot(x-src.cap.x,y-src.cap.y);
   const m={f:fi,x0:src.cap.x,y0:src.cap.y,x,y,t:0,dur:2+dist/(500*WS)};missiles.push(m);
-  if(!f.player&&landAt(x,y)>=0&&C[landAt(x,y)].owner===P)addLog(`☢ Incoming missile from ${f.name}!`,'bad',3500);
+  if(f.player)Sfx.play('missile',{v:.8,gap:.15});
+  if(!f.player&&landAt(x,y)>=0&&C[landAt(x,y)].owner===P){Sfx.play('siren',{v:.45,gap:8});addLog(`☢ Incoming missile from ${f.name}!`,'bad',3500)}
   return m;
 }
 function boom(m){
-  fx.push({k:4,x:m.x,y:m.y,life:1.1,max:1.1,r:MIS.r});
+  fx.push({k:4,x:m.x,y:m.y,life:1.1,max:1.1,r:MIS.r});Sfx.at('boom',m.x,m.y,{gap:.12,v:1});
   if(m.pod)stats.missiles++;
   near(m.x,m.y,MIS.r,o=>{if(o.hp>0&&war(m.f,o.f)&&(o.x-m.x)**2+(o.y-m.y)**2<MIS.r*MIS.r)hurt(o,MIS.dmg*(UT[o.t].air?.5:1),m.f)});
   for(const c of C)if(war(m.f,c.owner)&&(c.cap.x-m.x)**2+(c.cap.y-m.y)**2<MIS.r*MIS.r){
@@ -1495,7 +1548,7 @@ function revolt(c){
   recalc(old);recalc(nf);
   for(let k=0;k<3+diff;k++)spawn(nf.id,k%3===2?'tank':'inf',c.cap.x,c.cap.y);
   fx.push({k:3,x:c.cap.x,y:c.cap.y,life:1.2,max:1.2,col:nf.color});
-  if(old.player){nf.grudge+=150;addLog(`✊ Rebels seize ${c.name} - it breaks free of your empire!`,'bad',6000)}
+  if(old.player){nf.grudge+=150;Sfx.play('lost',{v:.7,gap:2,must:true});addLog(`✊ Rebels seize ${c.name} - it breaks free of your empire!`,'bad',6000)}
   else if(old.owned.length>=8)addLog(`✊ ${c.name} breaks away from ${old.name}`);
 }
 
@@ -1990,7 +2043,7 @@ function initHUD(){
   document.querySelectorAll('#docs button').forEach(b=>b.onclick=()=>pickDoc(b.dataset.doc));pickDoc(pdoc);
   $('fogChk').onchange=e=>{FOG=e.target.checked};
   $('techRows').innerHTML=TECHS.map(k=>`<div class="tr"><span>${TECH[k].i}</span><span class="nm">${TECH[k].n} <span class="pips" id="tp_${k}"></span><small>${TECH[k].d} per level</small></span><button id="tb_${k}"></button></div>`).join('');
-  for(const k of TECHS)$('tb_'+k).onclick=()=>{if(research(P,k))addLog(`🔬 ${TECH[k].n} level ${F[P].tech[k]} researched`,'good',2000);updatePanels()};
+  for(const k of TECHS)$('tb_'+k).onclick=()=>{if(research(P,k))Sfx.play('research',{v:.6}),addLog(`🔬 ${TECH[k].n} level ${F[P].tech[k]} researched`,'good',2000);updatePanels()};
 }
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const sqBtns=[];
@@ -2076,7 +2129,7 @@ function playerFortify(ci){
   if(ci===undefined){if(selCountry<0||C[selCountry].owner!==P)selCountry=F[P].owned[0];ci=selCountry}
   const c=C[ci];selCountry=ci;
   if(c.fort>=3){addLog(`${c.name} is already fully fortified`,'',1500);return}
-  if(fortify(P,selCountry))addLog(`🛡 ${c.name} fortified to level ${c.fort}`,'good',2000);
+  if(fortify(P,selCountry))Sfx.play('build',{v:.6}),addLog(`🛡 ${c.name} fortified to level ${c.fort}`,'good',2000);
   else addLog(`Fortifying ${c.name} costs ${fortCost(c)} gold`,'bad',1500);
 }
 function toggleAim(on){
@@ -2087,7 +2140,7 @@ function toggleAim(on){
   if(aiming)addLog(`☢ Click where missiles should land - ${MIS.cost} gold each, fire as many as you can afford (Esc / right-click stops)`,'',3000);
 }
 let infoC=-1;
-function openInfo(ci){infoC=ci;show('cpanel',ci>=0);if(ci>=0)show('techp',0);updatePanels()}
+function openInfo(ci){if(ci>=0&&ci!==infoC)Sfx.play('tab',{v:.5,gap:.15});infoC=ci;show('cpanel',ci>=0);if(ci>=0)show('techp',0);updatePanels()}
 function opinion(f){return f.pact>time?['Pact 🤝','good']:f.grudge>100?['Furious','bad']:f.grudge>60?['Hostile','bad']:f.grudge>25?['Wary','']:['Neutral','']}
 function updatePanels(){
   if(state!=='play'||infoC<0){show('cpanel',0);}
@@ -2132,7 +2185,7 @@ function updatePanels(){
     for(const k of TECHS){const lv=f.tech[k],b=$('tb_'+k);$('tp_'+k).textContent='●'.repeat(lv)+'○'.repeat(3-lv);
       b.textContent=lv>=3?'max':techCost(f,lv);b.disabled=lv>=3||f.gold<techCost(f,lv)}}
 }
-function toggleTech(on){const el=$('techp'),v=on===undefined?el.classList.contains('hidden'):on;show('techp',v&&state==='play');if(v)show('cpanel',0),infoC=-1;updatePanels()}
+function toggleTech(on){const el=$('techp'),v=on===undefined?el.classList.contains('hidden'):on;if(v&&el.classList.contains('hidden'))Sfx.play('tab',{v:.5,gap:.15});show('techp',v&&state==='play');if(v)show('cpanel',0),infoC=-1;updatePanels()}
 let logEl=$('log');
 function addLog(txt,cls='',ms=4500){
   if(SMOKE)return;
@@ -2210,6 +2263,8 @@ function unitAt(wx,wy,own){
 function command(wx,wy){
   if(!sel.size)return;
   const list=[...sel];
+  if(state==='play'){Sfx.play('order',{v:.55,gap:.25});
+    if(list.some(u=>bt(u.t)==='tank'))Sfx.play('tread',{v:.4,gap:4});else if(list.some(u=>UT[u.t].air))Sfx.play('jet',{v:.32,gap:5})}
   const ci=landAt(wx,wy);
   if(ci>=0&&C[ci].owner!==P&&!war(P,C[ci].owner)&&canDeclare(F[C[ci].owner])){askWar(C[ci].owner,()=>command(wx,wy));return}
   if(ci>=0&&C[ci].owner!==P&&war(P,C[ci].owner)){
@@ -2350,13 +2405,13 @@ function flyTo(x,y,z){cam.z=z;clampCam();cam.x=x-VW/2/cam.z;cam.y=y-VH/2/cam.z;c
 $('abil').onclick=e=>{const b=e.target.closest('[data-k]');if(b&&!b.disabled)triggerAbility(b.dataset.k)};
 $('bDz').onclick=()=>openDesigner();$('bDzM').onclick=()=>openDesigner();
 $('bMis').onclick=()=>toggleAim();$('bTech').onclick=()=>toggleTech();$('cpX').onclick=()=>openInfo(-1);
-$('cpFac').onclick=()=>{if(buildFactory(P,infoC))addLog(`🏭 Factory built in ${C[infoC].name} (level ${C[infoC].fac})`,'good',2000);updatePanels()};
+$('cpFac').onclick=()=>{if(buildFactory(P,infoC))Sfx.play('build',{v:.6}),addLog(`🏭 Factory built in ${C[infoC].name} (level ${C[infoC].fac})`,'good',2000);updatePanels()};
 $('cpFort').onclick=()=>{playerFortify(infoC);updatePanels()};
-$('cpPact').onclick=()=>{const f=F[C[infoC].owner];if(signPact(f.id))addLog(`🤝 Non-aggression pact with ${f.name} for ${fmtT(PACT_T)}`,'good',4000);updatePanels()};
+$('cpPact').onclick=()=>{const f=F[C[infoC].owner];if(signPact(f.id))Sfx.play('peace',{v:.7}),addLog(`🤝 Non-aggression pact with ${f.name} for ${fmtT(PACT_T)}`,'good',4000);updatePanels()};
 $('cpAlly').onclick=()=>{const n=callAllies(infoC);if(n)addLog(`📣 ${n} ${n>1?'allies march':'ally marches'} on ${C[infoC].name}`,'good',3500);updatePanels()};
-$('cpDock').onclick=()=>{if(buildDock(P,infoC))addLog(`⚓ Dock built in ${C[infoC].name} - warships can launch here`,'good',2500);updatePanels()};
+$('cpDock').onclick=()=>{if(buildDock(P,infoC))Sfx.play('build',{v:.6}),addLog(`⚓ Dock built in ${C[infoC].name} - warships can launch here`,'good',2500);updatePanels()};
 $('cpWar').onclick=()=>askWar(C[infoC].owner);
-$('cpPeace').onclick=()=>{const f=F[C[infoC].owner],[,g]=peaceTerms(f);if(makePeace(f.id))addLog(`🕊 Peace with ${f.name}${g?` for ${g} gold`:''} - truce for ${fmtT(120)}`,'good',4000);updatePanels()};
+$('cpPeace').onclick=()=>{const f=F[C[infoC].owner],[,g]=peaceTerms(f);if(makePeace(f.id))Sfx.play('peace',{v:.7}),addLog(`🕊 Peace with ${f.name}${g?` for ${g} gold`:''} - truce for ${fmtT(120)}`,'good',4000);updatePanels()};
 let pendingWar=null,wasPaused=false;
 function askWar(fi,then){
   const f=F[fi];if(!canDeclare(f))return;pendingWar={fi,then};
@@ -2370,7 +2425,10 @@ function askWar(fi,then){
 $('wbNo').onclick=()=>{pendingWar=null;paused=wasPaused;show('warbox',0)};
 $('wbYes').onclick=()=>{const pw=pendingWar;pendingWar=null;paused=wasPaused;show('warbox',0);
   if(pw&&declareWar(pw.fi,true)&&pw.then)pw.then();updatePanels()};
-$('cpAnnex').onclick=()=>{annex(C[infoC].owner);updatePanels()};
+$('cpAnnex').onclick=()=>{if(annex(C[infoC].owner))Sfx.play('peace',{v:.7});updatePanels()};
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button');if(b&&!b.disabled)Sfx.play('ui',{v:.45,gap:.03})},true);
+const sndIcon=()=>{$('bSnd').textContent=Sfx.muted()?'🔇':'🔊'};sndIcon();
+$('bSnd').onclick=()=>{Sfx.toggle();sndIcon()};
 $('bAll').onclick=selectAll;$('bRet').onclick=retreat;$('bMap').onclick=()=>toggleMap();$('bNone').onclick=()=>sel.clear();$('bPause').onclick=togglePause;
 document.querySelectorAll('#ctl [data-sp]').forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;
   document.querySelectorAll('#ctl [data-sp]').forEach(x=>x.classList.toggle('on',x===b))});
@@ -2401,7 +2459,7 @@ function newSquad(){
   squads.push({n:'Squad '+(squads.length+1),slots:['inf','inf','inf','tank','tank','art'],form:'wedge'});
   qzSel=squads.length-1;commitDesigns();renderDesigner();
 }
-function openDesigner(tab){if(tab)dzTab=tab;if(state==='play'){dzWasPaused=paused;paused=true}show('designer',1);renderDesigner()}
+function openDesigner(tab){if(tab)dzTab=tab;Sfx.play('tab',{v:.5,gap:.15});if(state==='play'){dzWasPaused=paused;paused=true}show('designer',1);renderDesigner()}
 function closeDesigner(){show('designer',0);if(state==='play')paused=dzWasPaused;storeDesigns()}
 function initDesigner(){
   document.querySelectorAll('#designer [data-tab]').forEach(b=>b.onclick=()=>{dzTab=b.dataset.tab;renderDesigner()});
@@ -2590,7 +2648,7 @@ function endGame(won,how){
   $('endText').textContent=won?(how==='econ'?`Economic victory - ${F[P].name} earns ${Math.round(worldShare()*100)}% of the world's income. The world works for you now.`:`${F[P].name} controls ${F[P].owned.length} countries. The world is yours.`):`${F[P].name} has been wiped off the map.`;
   $('endStats').innerHTML=[['War lasted',`${Math.floor(time)} days`],['Most countries held',stats.peak],['Countries conquered',stats.taken],['Units built',stats.built],['Enemy units destroyed',stats.kills],['Units lost',stats.lost],['Wars declared on you',stats.declared||0],['Missiles fired',stats.missiles],['Atomic bombs dropped',stats.nukes||0],['Best veteran',stats.vets?'★'.repeat(stats.vets):'-'],['Share of world income',Math.round(worldShare()*100)+'%'],['Peak infamy',Math.round(stats.infPeak||0)]]
     .map(([a,b])=>`<div>${a}<b>${b}</b></div>`).join('');
-  show('bKeep',won);show('end',1);toggleAim(false);
+  show('bKeep',won);show('end',1);toggleAim(false);Sfx.play(won?'victory':'defeat',{v:.85,must:true});
 }
 $('bAgain').onclick=()=>{dropSave();toMenu();resetWorld()};
 $('bKeep').onclick=()=>{keepPlaying=true;state='play';show('end',0);saveGame(true)};
