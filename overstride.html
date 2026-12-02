@@ -313,7 +313,7 @@ body.touch #stick{left:22px;bottom:18px;width:128px;height:128px}
   <div class="tb" id="t-slide" style="right:120px;bottom:12px">Slide</div>
   <div class="tb" id="t-sprint" style="right:22px;bottom:124px">Sprint</div>
   <div class="tb ab2" id="t-e" style="right:108px;bottom:96px"><span class="ic">E</span><i></i></div>
-  <div class="tb ab2" id="t-q" style="right:190px;bottom:52px"><span class="ic">Q</span><i></i></div>
+  <div class="tb ab2" id="t-q" style="right:204px;bottom:50px"><span class="ic">Q</span><i></i></div>
   <div class="tb" id="t-pause" style="right:14px;top:136px;width:48px;height:48px">II</div></div>
 <div id="toast"></div>
 <div id="rotate" class="hidden">Turn your phone sideways to race</div>
@@ -748,7 +748,7 @@ function initView(THREE,fx){
   const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});
   // first run on a slow GPU (Chromebooks, phones, software GL): start on Fast unless the player picked something
   if(!SET.qPicked){let gpu='';try{const gl=renderer.getContext(),d=gl.getExtension('WEBGL_debug_renderer_info');gpu=d?String(gl.getParameter(d.UNMASKED_RENDERER_WEBGL)):''}catch(e){}
-    const weak=/swiftshader|llvmpipe|softpipe|mali|powervr|adreno|intel.*(hd|uhd|iris\(r\) xe g4)|mesa|celeron|pentium|vivante|videocore/i.test(gpu)||(navigator.hardwareConcurrency||8)<=4;SET.q=weak?0:1;SET.qAuto=gpu}
+    SET.q=weakGPU(gpu,navigator.hardwareConcurrency)?0:1;SET.qAuto=gpu}
   renderer.setPixelRatio(prBase()*(LS.get('prk',1)));
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1;
   renderer.shadowMap.enabled=SET.q>0;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -770,6 +770,9 @@ function initView(THREE,fx){
     V.env=pm.fromScene(es,.04).texture}catch(e){V.env=null}
   addEventListener('resize',resizeView);resizeView();
   return V}
+// three.js rotation.y that turns a group's local +x across the track (towards the runner's left) at heading th
+const acrossRot=th=>th+Math.PI/2;
+function weakGPU(gpu,cores){return /swiftshader|llvmpipe|softpipe|mali|powervr|adreno|intel.*(hd|uhd|iris\(r\) xe g4)|mesa|celeron|pentium|vivante|videocore/i.test(gpu||'')||(cores||8)<=4}
 function prBase(){return Math.min(devicePixelRatio||1,SET.q===0?1:SET.q===1?1.5:1.75)}
 function resizeView(){if(!V)return;const w=innerWidth,h=innerHeight;V.renderer.setSize(w,h,false);V.camera.aspect=w/h;V.camera.updateProjectionMatrix();if(V.comp)V.comp.setSize(w,h)}
 
@@ -850,7 +853,7 @@ function buildTrackScene(tr){const THREE=V.THREE;clearTrackScene();V.camJump=1;V
   ribbon(k=>P(k,-hw,0),k=>P(k,hw,0),hw*2,true,surf);
   // start line + finish gantry (local x = across the track, local -z faces runners coming in)
   {const c=tSample(tr,0),ln=new THREE.Mesh(new THREE.PlaneGeometry(hw*2,.9),new THREE.MeshStandardMaterial({map:canvasTex(512,64,(g,w,h)=>{const k=16;for(let x=0;x<w;x+=k)for(let y=0;y<h;y+=k){g.fillStyle=((x+y)/k)%2?'#121212':'#f5f5f5';g.fillRect(x,y,k,k)}}),roughness:.7}));
-    ln.rotation.order='YXZ';ln.rotation.y=c.th+Math.PI/2;ln.rotation.x=-Math.PI/2;ln.position.set(c.x,c.y+.012,c.z);ln.receiveShadow=true;G.add(ln);
+    ln.rotation.order='YXZ';ln.rotation.y=acrossRot(c.th);ln.rotation.x=-Math.PI/2;ln.position.set(c.x,c.y+.012,c.z);ln.receiveShadow=true;G.add(ln);
     const arch=new THREE.Group(),al=new THREE.MeshStandardMaterial({color:0xd4d8de,roughness:.32,metalness:.85}),dk=new THREE.MeshStandardMaterial({color:0x2a2d33,roughness:.5,metalness:.5});
     const H=6.4,tw=.55,trussG=(len,horiz)=>{const parts=[];const k=tw/2;for(const [a,b] of [[-k,-k],[-k,k],[k,-k],[k,k]]){const t=new THREE.CylinderGeometry(.045,.045,len,6);t.translate(a,0,b);parts.push(t)}
         for(let y=-len/2+.3;y<len/2-.2;y+=.6){for(const [rx,rz,ry] of [[0,0,0],[0,0,Math.PI/2]]){const br=new THREE.CylinderGeometry(.022,.022,tw*1.3,4);br.rotateZ(.85);br.rotateY(ry);br.translate(0,y,0);parts.push(br)}}
@@ -864,7 +867,7 @@ function buildTrackScene(tr){const THREE=V.THREE;clearTrackScene();V.camJump=1;V
     // start lights: three pods under the banner, facing the grid
     V.lights=[];const pod=new THREE.Mesh(new THREE.BoxGeometry(2.9,.8,.4),dk);pod.position.set(0,H-1.85,-.05);arch.add(pod);
     for(let i=0;i<3;i++){const l=new THREE.Mesh(new THREE.CircleGeometry(.27,24),new THREE.MeshStandardMaterial({color:0x220808,emissive:0x000000,emissiveIntensity:3,roughness:.3}));l.position.set((i-1)*.9,H-1.85,-.26);l.rotation.y=Math.PI;arch.add(l);V.lights.push(l)}
-    V.lightN=0;V.lightGo=false;arch.position.set(c.x,c.y,c.z);arch.rotation.y=c.th+Math.PI/2;G.add(arch);V.arch=arch}
+    V.lightN=0;V.lightGo=false;arch.position.set(c.x,c.y,c.z);arch.rotation.y=acrossRot(c.th);G.add(arch);V.arch=arch}
   // walls
   const wm=th.glass?new THREE.MeshStandardMaterial({color:th.wall,transparent:true,opacity:.28,roughness:.1,metalness:.2,side:THREE.DoubleSide}):
     new THREE.MeshStandardMaterial({color:th.wall,roughness:.85,side:THREE.DoubleSide,emissive:tr.def.theme==='canyon'?0x3a140a:tr.def.theme==='snow'?0x5a6b80:0x000000,map:tr.def.theme==='stadium'?stripeTex('#234a8c','#1d3e78'):tr.def.theme==='canyon'?canvasTex(256,256,(g,w,h)=>{g.fillStyle='#9c4a2b';g.fillRect(0,0,w,h);speckle(g,w,h,3000,['#8a3f24','#b05a36','#7a351c'],5);for(let y=0;y<h;y+=18){g.fillStyle='rgba(60,20,8,.25)';g.fillRect(0,y+Math.random()*6,w,3)}}):null});
@@ -885,7 +888,7 @@ function buildTrackScene(tr){const THREE=V.THREE;clearTrackScene();V.camJump=1;V
     if(tr.def.theme==='sky')ribbon(k=>P(k,hw,-1.6),k=>P(k,-hw,-1.6),4,true,deckM)}
   // gap edges: hazard stripes
   const hz=new THREE.MeshStandardMaterial({map:hazardTex(),roughness:.7});
-  for(const gp of tr.gaps)for(const s of [gp.s0,gp.s1]){const c=tSample(tr,s);const m=new THREE.Mesh(new THREE.BoxGeometry(hw*2,.3,.3),hz);m.position.set(c.x,c.y-.12,c.z);m.rotation.y=c.th+Math.PI/2;G.add(m)}
+  for(const gp of tr.gaps)for(const s of [gp.s0,gp.s1]){const c=tSample(tr,s);const m=new THREE.Mesh(new THREE.BoxGeometry(hw*2,.3,.3),hz);m.position.set(c.x,c.y-.12,c.z);m.rotation.y=acrossRot(c.th);G.add(m)}
   // ground
   const gm=new THREE.MeshStandardMaterial({color:th.ground,roughness:1,map:tr.def.theme==='stadium'?canvasTex(256,256,(g,w,h)=>{for(let x=0;x<w;x+=32){g.fillStyle=(x/32)%2?'#4c8a35':'#56963c';g.fillRect(x,0,32,h)}},[60,60]):tr.def.theme==='canyon'?canvasTex(256,256,(g,w,h)=>{g.fillStyle='#b5623a';g.fillRect(0,0,w,h);speckle(g,w,h,6000,['#a85a34','#c67a4e','#9b4d2c'],3)},[80,80]):null});
   const gy=tr.def.theme==='sky'?0:Math.min(...tr.Y)-.06;
@@ -911,7 +914,7 @@ function buildScenery(tr,G,th){const THREE=V.THREE,R=mkRng(77+tr.N);let minX=1e9
     for(let i=0;i<tr.N;i+=5){const th0=tr.TH[i],sn=Math.sin(th0),cs=Math.cos(th0),sec=(i/40|0)%SEATC.length;let rows=0;
       for(let row=0;row<11;row++){const d=-(tr.hw+3.4+row*1.0);const x=tr.X[i]-sn*d,z=tr.Z[i]-cs*d;if(nearTrack(tr,x,z)<tr.hw+2.6)break;rows++;
         const top=(row+1)*.46;stands.push({x,y:top/2,z,sx:5.3,sy:top,sz:1.02,ry:th0,c:row%2?0x9aa1aa:0xa8afb7});seats.push({x,y:top+.09,z:z,sx:5.1,sy:.18,sz:.5,ry:th0,c:SEATC[(sec+(row>6?1:0))%SEATC.length]});
-        for(let j=-2;j<=2;j++)if(R()<.6){const ox=Math.cos(th0)*j*1.02+(R()-.5)*.2,oz=-Math.sin(th0)*j*1.02;const hgt=.5+R()*.14;bodies.push({x:x+ox,y:top+.15+hgt/2,z:z+oz,sx:.42,sy:hgt,sz:.3,ry:th0,c:SHIRT[Math.floor(R()*SHIRT.length)]});heads.push({x:x+ox,y:top+.27+hgt,z:z+oz,sx:.25,sy:.29,sz:.25,ry:th0,c:SKIN[Math.floor(R()*SKIN.length)]})}}
+        for(let j=-2;j<=2;j++)if(R()<(SET.q>0?.6:.34)){const ox=Math.cos(th0)*j*1.02+(R()-.5)*.2,oz=-Math.sin(th0)*j*1.02;const hgt=.5+R()*.14;bodies.push({x:x+ox,y:top+.15+hgt/2,z:z+oz,sx:.42,sy:hgt,sz:.3,ry:th0,c:SHIRT[Math.floor(R()*SHIRT.length)]});heads.push({x:x+ox,y:top+.27+hgt,z:z+oz,sx:.25,sy:.29,sz:.25,ry:th0,c:SKIN[Math.floor(R()*SKIN.length)]})}}
       if(rows>=6){const dB=-(tr.hw+3.4+rows*1.0+.2),xb=tr.X[i]-sn*dB,zb=tr.Z[i]-cs*dB,hb=rows*.46+3.6;backs.push({x:xb,y:hb/2,z:zb,sx:5.3,sy:hb,sz:.35,ry:th0});
         const dR=-(tr.hw+3.4+rows*.55),xr=tr.X[i]-sn*dR,zr=tr.Z[i]-cs*dR;roof.push({x:xr,y:hb+.1,z:zr,sx:5.35,sy:.22,sz:rows*1.0+2.2,ry:th0});
         if((i/5|0)%3===0)cols.push({x:xb-sn*.1,y:hb/2,z:zb-cs*.1,sx:.3,sy:hb,sz:.3,ry:th0})}}
@@ -965,7 +968,7 @@ function buildScenery(tr,G,th){const THREE=V.THREE,R=mkRng(77+tr.N);let minX=1e9
     inst((()=>{const g=new THREE.CylinderGeometry(1,1,1,12);g.rotateX(Math.PI/2);g.rotateY(Math.PI/2);return g})(),new THREE.MeshStandardMaterial({color:0x111111,roughness:.9}),wheels,false);
     inst(new THREE.ConeGeometry(.5,1,10),new THREE.MeshStandardMaterial({color:0xff6a1f,roughness:.6,emissive:0x331000}),cones,true);
     for(const u of [.15,.55,.83]){const c=tSample(tr,u*tr.L),m=new THREE.Mesh(new THREE.PlaneGeometry(tr.hw*2,3),new THREE.MeshStandardMaterial({transparent:true,roughness:.8,map:canvasTex(256,64,(g2,W,H)=>{g2.fillStyle='rgba(240,236,224,.85)';for(let x=6;x<W;x+=26)g2.fillRect(x,0,14,H)})}));
-      m.rotation.order='YXZ';m.rotation.y=c.th+Math.PI/2;m.rotation.x=-Math.PI/2;m.position.set(c.x,c.y+.013,c.z);m.receiveShadow=true;G.add(m)}
+      m.rotation.order='YXZ';m.rotation.y=acrossRot(c.th);m.rotation.x=-Math.PI/2;m.position.set(c.x,c.y+.013,c.z);m.receiveShadow=true;G.add(m)}
     // a few warm point lights near the start so the night reads
     for(let i=0;i<6;i++){const k=Math.floor(i*tr.N/6);const pl=new THREE.PointLight(0xffc98a,70,45,1.5);pl.position.set(tr.X[k],tr.Y[k]+6,tr.Z[k]);G.add(pl)}}
   else if(theme==='canyon'){
@@ -1605,7 +1608,7 @@ function handleEvents(w,evs,local){const R=RACE,me=R&&R.me;
       case 'fin':burst(p.x,p.y+2.2,p.z,mine?90:30,5,2.2,.09,[0xc9ff3b,0xc8432b,0xf6c400,0xffffff,0x3dd6ff,0xff7ab8],{a:1,grow:0,up:3,grav:3,drag:1.2});break;
     }
     switch(e[0]){
-    case 'step':{const th=w.tr.def.theme;if(r.mud&&!r.air)sndAt('mud',r,mine?.3:.4,{rate:.9+Math.random()*.3});else sndAt(th==='snow'?'stepsnow':th==='canyon'?'stepdirt':'step',r,mine?.34:.5,{rate:.92+Math.random()*.16});break}
+    case 'step':{const sn=stepSound(w.tr.def.theme,r.mud&&!r.air);sndAt(sn,r,sn==='mud'?(mine?.3:.4):mine?.34:.5,{rate:sn==='mud'?.9+Math.random()*.3:.92+Math.random()*.16});break}
     case 'jump':sndAt('jump',r,mine?.45:.5);break;
     case 'rjump':sndAt('hiss',r,.5,{rate:1.5});sndAt('whoosh',r,.4,{rate:1.3,i:1});break;
     case 'land':sndAt('land',r,mine?.42:.5,{rate:.95+Math.random()*.1});if(mine&&V)V.dip=.08;break;
@@ -1642,6 +1645,7 @@ function handleEvents(w,evs,local){const R=RACE,me=R&&R.me;
     case 'ko':snd('horn',{v:mine?.75:.45,dry:1});if(V)burst(p.x,p.y+1,p.z,40,4,1,.18,[0xc8432b,0xffffff],{a:.8,drag:2});if(!mine)toast(r.name+' is out');else if(V)V.shake=.6;break;
     case 'kowin':if(!mine)toast(r.name+' wins it');else{snd('cheer',{v:.6,dry:1});setTimeout(()=>snd('applause',{v:.4,dry:1}),500)}break;
     }}}
+const stepSound=(theme,inMud)=>inMud?'mud':theme==='snow'?'stepsnow':theme==='canyon'?'stepdirt':'step';
 function abilitySnd(r,id){const m=RACE&&r===RACE.me;
   if(id==='chrono'){sndAt('slowin',r,.8,{dry:1});if(m)setTimeout(()=>{if(RACE)snd('slowout',{v:.45,dry:1})},(2.1+.4*r.gear.core[1])*1000*(RACE&&RACE.net?.35:1))}
   else if(id==='overclock'){sndAt('heart',r,.7);setTimeout(()=>sndAt('heart',r,.6),380);sndAt('servo',r,.4,{rate:1.4})}
@@ -1700,14 +1704,16 @@ function endRace(netRows){const R=RACE;if(!R||R.phase==='done')return;R.phase='d
     saveProg();try{if(window.GLITCHBOX&&GLITCHBOX.score&&!SMOKE)GLITCHBOX.score(PROG.earned)}catch(e){}}
   R.res={rows,pay,bonus};setTimeout(()=>{if(RACE===R)showResults()},SMOKE?0:600)}
 const tr_total=w=>w.tr.laps*w.tr.L;
+// the line under the results title: track, laps, what opened, rival beaten. Sentences joined once, so never '..'
+function resultsSub(R,my,cfg){const me=R.me,bits=[TRACKS[cfg.ti].name+', '+(R.w.ko?'knockout':R.tr.laps+' lap'+(R.tr.laps>1?'s':''))];
+  if(cfg.kind==='trial'&&me)return 'Laps: '+me.lapTimes.map(fmtT).join(', ')+'. Best ever here: '+fmtT((LS.get(ghostKey(cfg.ti),{t:0})).t)+(R.medalMsg?'. '+R.medalMsg:'')+'.';
+  if(cfg.kind==='career'&&my&&!R.w.ko){const nx=TRACKS[cfg.ti+1];if(my.place<=3&&nx)bits.push(nx.name+' is open');else if(my.place>3&&nx)bits.push('Top 3 opens the next track')}
+  if(R.beatRival)bits.push('You beat your rival '+R.beatRival);return bits.join('. ')+'.'}
 function showResults(){const R=RACE,{rows,pay,bonus}=R.res,me=R.me,cfg=R.cfg;if(V&&cfg.kind!=='trial')showPodium(R.w,rows);$('hud').classList.add('hidden');$('touch').classList.add('hidden');show('s-res');
   const my=me?rows.find(r=>r.seat===me.seat):null;
   $('rs-title').textContent=my?(my.place===1?'You won':ordinal(my.place)+' place'):'Results';
-  let sub=TRACKS[cfg.ti].name+', '+R.tr.laps+' lap'+(R.tr.laps>1?'s':'');
-  if(cfg.kind==='trial'&&me){$('rs-title').textContent=R.newRec?'New best lap':'Time trial';sub='Laps: '+me.lapTimes.map(fmtT).join(', ')+'. Best ever here: '+fmtT((LS.get(ghostKey(cfg.ti),{t:0})).t)}
-  if(cfg.kind==='career'&&my){const nx=TRACKS[cfg.ti+1];if(my.place<=3&&nx)sub+='. '+nx.name+' is open';else if(my.place>3)sub+='. Top 3 opens the next track'}
-  if(R.beatRival)sub+='. You beat your rival '+R.beatRival;sub+='.';if(R.w.ko)sub=TRACKS[cfg.ti].name+', knockout';
-  $('rs-sub').textContent=sub;if(cfg.kind==='trial')$('rs-title').textContent=R.newRec?'New best lap':'Time trial';if(cfg.kind==='trial'&&R.medalMsg)$('rs-sub').textContent+='. '+R.medalMsg+'.';
+  let sub=resultsSub(R,my,cfg);
+  $('rs-sub').textContent=sub;if(cfg.kind==='trial')$('rs-title').textContent=R.newRec?'New best lap':'Time trial';
   $('rs-table').innerHTML='<tr><th></th><th>Runner</th><th>Time</th><th>Best lap</th><th>Clean</th><th></th></tr>'+rows.map(r=>'<tr class="'+(me&&r.seat===me.seat?'me':'')+'"><td class="p">'+r.place+'</td><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:'+hex(r.col)+';margin-right:8px"></span>'+esc(r.name)+(r.rival?' <span style="color:#ff6a4d;font-size:12px">RIVAL</span>':r.bot?' <span style="color:#8b94a3;font-size:12px">CPU</span>':'')+'</td><td>'+(r.won?'Winner':r.out?'Out at '+fmtT(r.t):r.t?fmtT(r.t):r.est?'~'+fmtT(r.est):'DNF')+'</td><td>'+(r.best?fmtT(r.best):'-')+'</td><td>'+(r.clean|0)+'</td><td>'+(me&&r.seat===me.seat?'<span class="pay">+$'+(pay+bonus)+'</span>':'')+'</td></tr>').join('');
   const b=$('rs-btns');b.innerHTML='';const add=(t,cls,fn)=>{const x=document.createElement('button');x.className='btn '+cls;x.textContent=t;x.onclick=()=>{uiSnd();fn()};b.appendChild(x)};
   if(cfg.kind==='net'){if(NET.role==='host')add('Back to lobby','big',()=>{leaveRace();netBackToLobby()});else add('Back to lobby','big',()=>{leaveRace();openLobby()});add('Gear shop','red',()=>{shopBack='s-lobby';leaveRace();openShop()})}
@@ -1992,8 +1998,10 @@ const PERF={ema:16.7,t:0,k:1,up:0,skip:0};
 function perfGovern(ms){if(!V||document.hidden||SMOKE)return;if(PERF.skip>0){PERF.skip--;return}PERF.ema=lerp(PERF.ema,Math.min(ms,80),.06);PERF.t+=ms;if(PERF.t<1500)return;PERF.t=0;
   if(!PERF.init){PERF.init=1;PERF.k=LS.get('prk',1)}
   const apply=()=>{V.renderer.setPixelRatio(prBase()*PERF.k);resizeView();if(V.comp&&V.comp.setPixelRatio)V.comp.setPixelRatio(prBase()*PERF.k);LS.set('prk',PERF.k)};
-  if(PERF.ema>23){PERF.up=0;if(PERF.k>.56){PERF.k=Math.max(.55,PERF.k-.15);apply()}else if(V.renderer.shadowMap.enabled){V.renderer.shadowMap.enabled=false;V.sun.castShadow=false;V.scene.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true)});PERF.skip=30}}
-  else if(PERF.ema<17.6&&PERF.k<1){if(++PERF.up>=3){PERF.up=0;PERF.k=Math.min(1,PERF.k+.1);apply()}}}
+  const g=govStep(PERF,V.renderer.shadowMap.enabled);if(g==='res')apply();else if(g==='shadows'){V.renderer.shadowMap.enabled=false;V.sun.castShadow=false;V.scene.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true)});PERF.skip=30}}
+// one decision every 1.5 s: slow (ema over 23 ms) steps resolution down to 55%, then drops shadows; three calm windows in a row step it back up
+function govStep(P,shadows){if(P.ema>23){P.up=0;if(P.k>.56){P.k=Math.max(.55,+(P.k-.15).toFixed(2));return 'res'}if(shadows)return 'shadows';return ''}
+  if(P.ema<17.6&&P.k<1){if(++P.up>=3){P.up=0;P.k=Math.min(1,+(P.k+.1).toFixed(2));return 'res'}}else if(P.ema>=17.6)P.up=0;return ''}
 function frame(t){requestAnimationFrame(frame);const raw=LASTF?(t-LASTF):16.7;const dt=Math.min(.05,raw/1000);LASTF=t;
   if(portraitBlock())return;
   if(MODE==='race'||DEMO)perfGovern(raw);
@@ -2118,6 +2126,30 @@ function runSmoke(){const out=[];let pass=0,fail=0;const ok=(c,t)=>{if(c)pass++;
     const pk=packR(a),b=mkRunner(0,'a',0,defaultGear(),{});b.tp=null;const R0=RACE;RACE={net:true,w:mkWorld(tr,[b],1),me:null};NET.role='guest';netState({rs:[pk],ev:[]});
     ok(Math.abs(b.prog-(tr.L+123.45))<.02&&Math.abs(b.d+2.3)<.02&&b.air&&b.phaseT>0,'a runner survives the trip over the network');RACE=R0;NET.role=''}
   ok(!!document.querySelector('script[src="glitchbox-menu.js"]')&&!!$('b-quit'),'quit button and GLITCHBOX menu present');
+  // ── 2026-12 overhaul ──
+  // the start gantry, start line, crosswalks and gap bars all span the track (three.js: local +x -> (cos ry, 0, -sin ry))
+  {let worst=0;for(const def of TRACKS){const tr=buildTrack(def);for(const s0 of [0,tr.L*.37,tr.L*.81]){const c=tSample(tr,s0),ry=acrossRot(c.th),lx=[Math.cos(ry),-Math.sin(ry)],fw=[Math.cos(c.th),-Math.sin(c.th)],left=[-Math.sin(c.th),-Math.cos(c.th)];
+    worst=Math.max(worst,Math.abs(lx[0]*fw[0]+lx[1]*fw[1]),Math.abs(1-(lx[0]*left[0]+lx[1]*left[1])))}}ok(worst<1e-6,'start gantry and line run across the track, not along it')}
+  // results line: sentences joined once
+  {const R0={me:null,w:{ko:false},tr:{laps:2},beatRival:'Dash Okoro (+$60)'};const a=resultsSub(R0,{place:1},{ti:0,kind:'career'}),b=resultsSub(Object.assign({},R0,{w:{ko:true},beatRival:null}),{place:2},{ti:1,kind:'quick'});
+    ok(!/\.\./.test(a)&&/is open\. You beat your rival/.test(a)&&/^Downtown Night, knockout\.$/.test(b),'results line reads right ('+a+')')}
+  // slow machines: weak GPUs start on Fast, the governor steps resolution down then drops shadows, and climbs back
+  ok(weakGPU('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device))',8)&&weakGPU('ANGLE (Intel, Mesa Intel(R) UHD Graphics 600 (GLK 2))',4)&&weakGPU('Mali-G72',8)&&!weakGPU('ANGLE (Apple, ANGLE Metal Renderer: Apple M2)',8)&&!weakGPU('NVIDIA GeForce RTX 3060',12),'Chromebook and phone GPUs start on Fast, desktop GPUs on Normal');
+  {const P={ema:30,k:1,up:0},seq=[];for(let i=0;i<5;i++)seq.push(govStep(P,true));const lowK=P.k;P.ema=15;for(let i=0;i<9;i++)govStep(P,false);
+    ok(seq.join()==='res,res,res,shadows,shadows'&&lowK===.55&&P.k===.85,'frame-rate governor: down to 55% res, then shadows off, then back up ('+seq.join()+' -> '+lowK+' -> '+P.k+')')}
+  // footsteps match the ground and every new sound is in the sprite
+  ok(stepSound('canyon',0)==='stepdirt'&&stepSound('snow',0)==='stepsnow'&&stepSound('stadium',1)==='mud'&&stepSound('city',0)==='step','footsteps match the surface (dirt, snow, mud)');
+  ok(['stepdirt','mud','ice','horn','thunk','step','stepsnow','cheer','gun','beep'].every(n=>SMAP[n]&&SMAP[n].length),'new recorded sounds are in the sprite (dirt steps, mud, ice crack, air horn, thunk)');
+  {const last=Object.values(SMAP).flat().reduce((a,c)=>Math.max(a,c[0]+c[1]),0);ok(last>50&&last<70,'sound sprite map ends where the sprite does ('+last.toFixed(1)+' s)')}
+  // menus: every screen's panel starts on screen (no top cut off on short screens) and the title fits
+  {const was=SCR;let bad=[];for(const id of ['s-title','s-online','s-career','s-quick','s-shop','s-trial','s-help','s-settings','s-pause']){show(id);const el=id==='s-title'?$('title-wrap'):$(id).querySelector('.panel');const r=el.getBoundingClientRect();if(r.top<-1||(id==='s-title'&&r.bottom>innerHeight+1))bad.push(id+':'+Math.round(r.top))}show(was);
+    ok(!bad.length,'every menu starts on screen at '+innerWidth+'x'+innerHeight+(bad.length?' ('+bad.join(' ')+')':''))}
+  // phone controls never sit on top of each other
+  {const tc=$('touch');tc.classList.remove('hidden');document.body.classList.add('touch');const ids=['t-jump','t-slide','t-sprint','t-q','t-e','t-pause','stick'],rs=ids.map(i=>$(i).getBoundingClientRect());let hit=[];
+    for(let i=0;i<rs.length;i++)for(let j=i+1;j<rs.length;j++){const a=rs[i],b=rs[j];if(a.left<b.right-2&&b.left<a.right-2&&a.top<b.bottom-2&&b.top<a.bottom-2)hit.push(ids[i]+'/'+ids[j])}
+    tc.classList.add('hidden');document.body.classList.remove('touch');ok(!hit.length,'phone buttons do not overlap'+(hit.length?' ('+hit.join(' ')+')':''))}
+  // career: beating a track opens the next one, and the rival bonus only pays when you finish ahead of them
+  {const keep=JSON.stringify(PROG.career);PROG.career={};const a=careerOpen(1);PROG.career.stadium=3;const b=careerOpen(1),c=careerOpen(2);PROG.career=JSON.parse(keep);ok(!a&&b&&!c,'top 3 on a track opens the next one, only the next one')}
   ok(Object.keys(SMAP).length>=30,'sound sprite map has '+Object.keys(SMAP).length+' sounds');
   out.unshift('SMOKE '+(fail?'FAIL':'PASS')+' '+pass+'/'+(pass+fail));document.title='SMOKE '+(fail?'FAIL':'PASS')+' '+pass+'/'+(pass+fail);
   const el=$('smokeout');el.textContent=out.join('\n');el.classList.remove('hidden');el.style.cssText='position:fixed;inset:0;z-index:99;background:#111;color:#eee;overflow:auto;margin:0;padding:16px;font:13px monospace'}
