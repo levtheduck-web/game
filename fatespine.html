@@ -74,7 +74,8 @@ const WF_N = PR + MAXP*PR_N;
 // global floats
 const F_CHRONO=0, F_DOORT=1, F_PLATEH=2, F_STASX=3, F_STASY=4, F_STAST=5,
       F_SLIPT=6, F_TIME=7, F_R0=8, F_R1=9, F_R2=10, F_R3=11, F_R4=12,
-      F_R5=13, F_R6=14, F_R7=15, F_K0=16;   // F_K0..F_K7 = room scratch ring
+      F_R5=13, F_R6=14, F_R7=15, F_K0=16;   // F_K0..F_K4 = THE CUT's kill ring
+const F_AIRPIN = 22;                       // AMBER: airborne since the first pin
 
 // actor floats (player and every ghost share this layout — one stepActor)
 const A_X=0, A_Y=1, A_VX=2, A_VY=3, A_FACE=4, A_DASHT=5, A_DASHCD=6, A_COY=7,
@@ -134,6 +135,8 @@ function ringRestore(t){
   WF.set(RF.subarray(k*WF_N, (k+1)*WF_N));
   WI.set(RI.subarray(k*WI_N, (k+1)*WI_N));
   validateGhosts();
+  // particles stamped after this tick belong to a timeline that no longer exists
+  for(let i=0;i<FXN;i++) if(FX.kind[i] && FX.tick[i] > t) FX.kind[i] = 0;
 }
 function ringClear(){ ringMin = WI[I_TICK]; ringRec(); }
 
@@ -885,7 +888,7 @@ n12:{t:'THE WARDEN',    era:'SPINE',x:600, y:470, after:['n11'], req:{all:F_VAUL
         line:'It never once saw the thing that killed it. That was the point.'}],
      edges:[['n13',0],['f5',F_VAULT]]},
 
-n13:{t:'MIDNIGHT',      era:'ZERO', x:470, y:470, after:['n12'], reqPow:P_STASIS|P_SWAP|P_BLADE,
+n13:{t:'MIDNIGHT',      era:'ZERO', x:470, y:470, after:['n12'], reqPow:P_STASIS|P_SWAP|P_BLADE|P_LASTWORD,
      outcomes:[
        {id:'ENDED', test:s=>s.exit, set:0, clr:0, line:'Midnight, and for once you were the one still standing.'}],
      edges:[]},
@@ -1174,8 +1177,8 @@ function loadRoom(id, opts){
   }
   countEnemies();
 
-  // tapes and history start clean
-  TAPE.fill(0); tapeBirth.fill(-1);
+  // tapes, history and particles start clean
+  TAPE.fill(0); tapeBirth.fill(-1); FX.kind.fill(0);
   ringMin = 0; ringRec();
 }
 function countEnemies(){
@@ -1350,6 +1353,7 @@ function stepActor(base, ibase, btn, aim, gidx){
   if(WF[base+A_PHASE]>0){
     WF[base+A_PHASE]=Math.max(0,WF[base+A_PHASE]-DT);
     if(WF[base+A_PHASE]===0 && !isGhost){ if(unstick(base) && hitsSolid(WF[base+A_X],WF[base+A_Y],PW,PH)) hurtPlayer(1,base); }
+    else if(WF[base+A_PHASE]===0) unstick(base);
   }
   WF[base+A_AIM] = aim;
 
@@ -1435,7 +1439,7 @@ function stepActor(base, ibase, btn, aim, gidx){
   if(isGhost && WI[ibase+AI_AMMO]<=0 && WF[base+A_RELOAD]===0) WI[ibase+AI_AMMO] = BODY.ammo;
 
   // ── causal blade ──
-  if((btn & BTN_BLADE) && (RUN.powers & P_BLADE) && WF[base+A_BLADECD]===0){
+  if((btn & BTN_BLADE) && (RUN.powers & P_BLADE) && WF[base+A_BLADECD]===0 && !(isGhost && WI[GSI+gidx*GS_N+G_HOSTILE])){
     WF[base+A_BLADET] = 0.25; WF[base+A_BLADECD] = 0.45;
     bladeSwing(base, ibase, aim, isGhost ? (-2-gidx) : -1);
     if(!isGhost) sfx('blade');
@@ -1489,6 +1493,12 @@ function damageEnemy(i, n, fromX, retro){
     const facing = Math.sign(WF[b+E_AIM]) || 1;
     const side = Math.sign(fromX - WF[b+E_X]);
     if(side === facing) return false;
+  }
+  // PHASE 2 of the Archivist is a wall you cannot out-damage in this frame.
+  if(type===E_ARCHIVIST && WI[I_PHASE]===1 && WF[F_R7] !== 1 && WF[b+E_HP] - n < 14.5){
+    WF[b+E_HP] = Math.max(14.5, WF[b+E_HP] - n); WF[b+E_FLASH] = 0.18;
+    emit(FX_SPARK, WF[b+E_X], WF[b+E_Y]-30, 0); sfx('tick');
+    return false;
   }
   WF[b+E_HP] -= n; WF[b+E_FLASH] = 0.18;
   emit(FX_HIT, WF[b+E_X], WF[b+E_Y]-14, 0);
@@ -2101,7 +2111,8 @@ function roomSpecial(){
   switch(roomId){
   case 'f2':
     if(WF[PL+A_Y] <= 96) WI[I_EXIT] = 1;
-    if(WF[F_R5] >= 1 && WI[PLI+AI_GROUND] === 1 && WF[PL+A_Y] > SCRH-260) WI[I_EXIT] = -1;
+    if(WF[F_R5] >= 1 && WI[PLI+AI_GROUND] === 0) WF[F_AIRPIN] = 1;      // armed once you leave the floor
+    if(WF[F_AIRPIN] === 1 && WI[PLI+AI_GROUND] === 1 && WF[PL+A_Y] > SCRH-260) WI[I_EXIT] = -1;
     if(WF[F_R5] > 3) WI[I_EXIT] = -1;
     break;
   case 'f1':
@@ -2238,29 +2249,27 @@ function unparkRoom(){
   runDeaths = PARK.deaths;
   // The price: you traded your last six seconds of history for a rewritten world.
   ringMin = WI[I_TICK]; WF[F_CHRONO] = 0; rewindE = -1;
-  ringRec();
-  if(SAVE.facts !== PARK.facts){ WF[F_R7] = 1; lastWordPatch(SAVE.facts); }
+  if(SAVE.facts !== PARK.facts){ WF[F_R7] = 1; lastWordPatch(SAVE.facts, PARK.facts); }
+  ringRec();                                   // the snapshot you can fall back to already has the new world in it
   PARK.active = false;
+  edgeSwap = edgeSlip = false; latch = 0; menuHit = [];
   return true;
 }
 // A bounded list of slot edits — never a re-run of the whole spawner, which
 // would duplicate or orphan half the roster.
-function lastWordPatch(F){
-  if(roomId === 'n13'){
-    for(let i=0;i<MAXE;i++){
-      const ib = ENI+i*EI_N;
-      if(WI[ib+N_ALIVE] && WI[ib+N_TYPE]===E_WATCHER) WI[ib+N_ALIVE]=0;
-    }
-    if(F & F_KESH) spawnEnemy(E_ALLY, WF[PL+A_X]-70, WF[PL+A_Y]);
-    countEnemies(); shake(1.0);
-  } else if(roomId === 'n12' || roomId === 'n10'){
-    for(let i=0;i<MAXE;i++){
-      const ib = ENI+i*EI_N;
-      if(WI[ib+N_ALIVE] && WI[ib+N_TYPE]===E_SWEEPER) WI[ib+N_ALIVE]=0;
-    }
-    if(F & F_KESH) spawnEnemy(E_ALLY, WF[PL+A_X]-70, WF[PL+A_Y]);
-    countEnemies();
+function lastWordPatch(F, before){
+  if(roomId !== 'n13' && roomId !== 'n12' && roomId !== 'n10') return;
+  const cull = roomId === 'n13' ? E_WATCHER : E_SWEEPER;
+  for(let i=0;i<MAXE;i++){
+    const ib = ENI+i*EI_N;
+    if(WI[ib+N_ALIVE] && WI[ib+N_TYPE]===cull) WI[ib+N_ALIVE]=0;
   }
+  // Kesh is at your side exactly when the new history says she respects you
+  const had = !!(before & F_KESH), has = !!(F & F_KESH);
+  if(has && !had) spawnEnemy(E_ALLY, WF[PL+A_X]-70, WF[PL+A_Y]);
+  if(had && !has) for(let i=0;i<MAXE;i++){ const ib = ENI+i*EI_N; if(WI[ib+N_ALIVE] && WI[ib+N_TYPE]===E_ALLY) WI[ib+N_ALIVE]=0; }
+  countEnemies();
+  if(roomId === 'n13') shake(1.0);
 }
 
 // ══════════════════════════ 20. THE RUN LIFECYCLE ══════════════════════════
@@ -2269,6 +2278,8 @@ let medalCard = null, cascade = null, endingCard = null, fracCard = null;
 
 function startNode(id, opts){
   opts = opts || {};
+  if(PARK.active && id === PARK.room) PARK.active = false;   // walking back in the front door abandons the parked frame
+  edgeSwap = edgeSlip = false; latch = 0; menuHit = [];
   const deaths = opts.retry ? runDeaths : 0;
   loadRoom(id, opts);
   runDeaths = deaths; rewindE = -1; nextBuf = 0;
@@ -2362,6 +2373,8 @@ function closeMedalCard(){
   } else {
     MODE = 'spine'; spineSel = afterPlaying(mc ? mc.id : 'n1');
     musicEra('SPINE');
+    // LAST WORD: whatever you did out here, the fight you left is waiting
+    if(PARK.active && unparkRoom()){ MODE = 'play'; wipeT = 0.8; }
   }
   if(mc && mc.id === 'n13') showEnding();
 }
@@ -2386,7 +2399,7 @@ function showEnding(){
     if(n >= 2) e = 'ESCAPE';
   }
   SAVE.ending = e; saveGame();
-  endingCard = {e, t:0}; MODE = 'end';
+  endingCard = {e, t:0}; MODE = 'end'; cascade = null;
 }
 
 // ══════════════════════════ 21. RENDER ═════════════════════════════════════
@@ -3394,7 +3407,7 @@ function objectiveLine(){
   case 'n2' : return WI[I_DOOR] ? 'The gate is open.' : 'Hold both latches at once. You are not one person tonight.';
   case 'n3' : return WI[I_BOSSDOWN] ? 'She is down. Leave.' : 'Put Kesh down without forking, or take the oath.';
   case 'n4' : return 'Cross the yard. '+(WI[I_KILLS]===0?'Nobody has died yet.':'You have killed '+WI[I_KILLS]+'.');
-  case 'n5' : return WI[I_DOOR] ? (WI[I_WINDOW]>0?'The hand is yours. Go.':'The arm is gone. Go.')
+  case 'n5' : return WI[I_DOOR] ? ((WI[I_WINDOW]>0 && WI[I_WINDOW]<=18)?'The hand is yours. Go.':'The arm is gone. Go.')
                                 : 'Grab the key. The ram takes whichever arm is there.';
   case 'n6' : return 'Three breakers at once for the lights. '+WF[F_R6]+'/3 so far.';
   case 'n7' : return 'Hold the transmitter. '+(WI[I_HOLD]/60).toFixed(1)+' / 12.0 s';
@@ -3612,7 +3625,7 @@ function drawNodeCard(g, id){
   g.font = fnt(14, 700);
   if(!open){
     g.fillStyle = '#b8a0d8';
-    const why = n.frac ? ('needs: '+factName(n.need)) : (n.reqPow ? 'needs three powers' :
+    const why = n.frac ? ('needs: '+factName(n.need)) : (n.reqPow ? 'needs Stasis, Swap, the Blade and Last Word' :
                  n.req ? ('needs: '+factName(n.req.any||n.req.all)) : 'finish the night before it');
     g.fillText('NOT DRAWN YET', x+18, ly); ly+=22;
     g.fillStyle = C.mute; g.font = fnt(14, 400, FM, true); wrapText(g, why, x+18, ly, w-36, 19);
@@ -4187,7 +4200,7 @@ function musicEra(){ /* no music: the city is loud enough */ }
 // ══════════════════════════ 27. INPUT ══════════════════════════════════════
 const keys = {};
 let mouseX = SCRW/2, mouseY = SCRH/2, mouseDown = false, rmbDown = false;
-let tabHeld = 0, edgeSwap = false, edgeSlip = false, lastMouseMove = -1e9;   // keyboard aim until the mouse moves
+let tabHeld = 0, edgeSwap = false, edgeSlip = false, latch = 0, lastMouseMove = -1e9;   // keyboard aim until the mouse moves
 
 function toCanvas(ev){
   const r = cv.getBoundingClientRect();
@@ -4196,12 +4209,17 @@ function toCanvas(ev){
 window.addEventListener('keydown', e=>{
   const k = e.key.length===1 ? e.key.toLowerCase() : e.key;
   if([' ','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].indexOf(e.key) !== -1) e.preventDefault();
-  if(!keys[k]){
+  if(!keys[k] && MODE==='play' && !paused){
     if(k==='x') edgeSwap = true;
     if(k==='f') edgeSlip = true;
+    if(k===' '||k==='w'||k==='ArrowUp') latch |= BTN_JUMP;
+    if(k==='Shift') latch |= BTN_DASH;
+    if(k==='q') latch |= BTN_STASIS;
+    if(k==='e') latch |= BTN_ACT;
   }
   keys[k] = true;
   audioInit();
+  if(e.repeat && (k==='Enter' || k===' ' || k==='Escape')) return;   // a held key never skips a card
   onKey(k, e);
 });
 window.addEventListener('keyup', e=>{
@@ -4212,9 +4230,10 @@ window.addEventListener('keyup', e=>{
 });
 window.addEventListener('blur', ()=>{
   for(const k in keys) keys[k]=false;
-  mouseDown = false; rmbDown = false;
+  mouseDown = false; rmbDown = false; loopsOff();
   if(MODE==='play'){ if(rewindE >= 0) endRewind(false); paused = true; pauseSel = 0; }
 });
+document.addEventListener('visibilitychange', ()=>{ if(document.hidden) loopsOff(); });
 cv.addEventListener('mousemove', e=>{
   const p=toCanvas(e);
   if(Math.abs(p.x-mouseX)+Math.abs(p.y-mouseY) > 0.5) lastMouseMove=performance.now();
@@ -4233,8 +4252,8 @@ cv.addEventListener('mousedown', e=>{
     if(paused) return;
   }
   if(MODE==='play'){
-    if(e.button===0) mouseDown = true;
-    if(e.button===2) rmbDown = true;
+    if(e.button===0){ mouseDown = true; latch |= BTN_FIRE; }
+    if(e.button===2){ rmbDown = true; latch |= BTN_BLADE; }
     lastMouseMove = performance.now();
     return;
   }
@@ -4295,7 +4314,7 @@ function onKey(k, e){
     if(k==='Escape'){ paused=true; pauseSel=0; }
     return;
   }
-  if(MODE === 'medal'){ if(k==='Enter'||k===' '||k==='Escape') closeMedalCard(); return; }
+  if(MODE === 'medal'){ if((k==='Enter'||k===' '||k==='Escape') && medalCard && medalCard.t > 700) closeMedalCard(); return; }
   if(MODE === 'cascade'){ if(cascade.t>500) closeCascade(); return; }
   if(MODE === 'end'){ if((k==='Enter'||k===' ') && endingCard.t > 1500){ endingCard=null; MODE='spine'; } return; }
   if(MODE === 'frac'){
@@ -4358,6 +4377,7 @@ function gatherInput(){
   if(rmbDown)   btn |= BTN_BLADE;
   if(keys['q'])  btn |= BTN_STASIS;
   if(keys['e'])  btn |= BTN_ACT;
+  btn |= latch; latch = 0;                  // a tap shorter than a tick (or a hit-stop) still lands
   let ext = 0;
   if(edgeSwap){ ext |= X_SWAP; edgeSwap = false; }
   if(edgeSlip){ ext |= X_SLIP; edgeSlip = false; }
@@ -4386,7 +4406,7 @@ function deathCheck(){
   emit(FX_KILL, WF[PL+A_X], WF[PL+A_Y]-17, 0); emit(FX_ECHODIE, WF[PL+A_X], WF[PL+A_Y]-17, 0);
   shake(1.0); sfx('die');
   if(rewindE >= 0) rewindE = -1;
-  if(RUN.isFrac || WI[I_TICK] - ringMin < 60){
+  if(RUN.isFrac || (WI[I_TICK] - ringMin < 60 && ringMin === 0)){
     deathFx = {t:0, x:WF[PL+A_X], y:WF[PL+A_Y], to:-1};
   } else {
     deathFx = {t:0, x:WF[PL+A_X], y:WF[PL+A_Y], to:Math.max(ringMin, WI[I_TICK]-90)};
@@ -4987,6 +5007,8 @@ function runSmoke(){
      computeBody(SAVE.facts).dashCd === 34 && computeBody(SAVE.facts).cling === false);
   ok('MIDNIGHT still wants the blade', !nodeOpen('n13'));
   SAVE.powers |= P_BLADE;
+  ok('and the LAST WORD, because its second phase cannot be won without it', !nodeOpen('n13'));
+  SAVE.powers |= P_LASTWORD;
   for(const id of ['n6','n7','n8','n9','n10','n11','n12']){
     startNode(id); WI[I_EXIT]=1; WI[I_BOSSDOWN]=1; WF[F_R6]=3; finishNode(); medalCard=null;
   }
@@ -5289,6 +5311,66 @@ function runSmoke(){
   let sprEnd = 0; for(const k in SFXMAP) for(const c of SFXMAP[k]) sprEnd = Math.max(sprEnd, c[0]+c[1]);
   ok('every clip sits inside a sprite under a minute long', sprEnd > 10 && sprEnd < 60, sprEnd.toFixed(1)+' s');
   ok('the smoke test is silent', muted === true && AC === null);
+
+  // ── G23 FOUND IN REVIEW ────────────────────────────────────────────────
+  G('review');
+  const keep7 = SAVE; SAVE = FRESH(); SAVE.powers = 63;
+  // MIDNIGHT's second phase really is a wall until you have left the frame
+  startNode('n13', {retry:true});
+  const ai = (()=>{ for(let i=0;i<MAXE;i++) if(WI[ENI+i*EI_N+N_ALIVE] && WI[ENI+i*EI_N+N_TYPE]===E_ARCHIVIST) return i; return -1; })();
+  WF[EN+ai*EN_N+E_HP] = 20; step(0,0,0);
+  ok('the Archivist is in its second phase at 20', WI[I_PHASE] === 1);
+  const behind = WF[EN+ai*EN_N+E_X] - (Math.sign(WF[EN+ai*EN_N+E_AIM])||1)*50;
+  for(let k=0;k<12;k++){ damageEnemy(ai, 2, behind, false); step(0,0,0); WI[I_HP] = 3; }
+  ok('in this frame, no amount of damage gets it past the wall', WF[EN+ai*EN_N+E_HP] >= 14.5 && WI[I_PHASE] === 1, 'hp '+WF[EN+ai*EN_N+E_HP]);
+  WF[F_R7] = 1;
+  for(let k=0;k<3;k++){ damageEnemy(ai, 2, WF[EN+ai*EN_N+E_X] - (Math.sign(WF[EN+ai*EN_N+E_AIM])||1)*50, false); step(0,0,0); WI[I_HP] = 3; }
+  ok('after a LAST WORD it bleeds through', WF[EN+ai*EN_N+E_HP] < 14.5, 'hp '+WF[EN+ai*EN_N+E_HP]);
+  // LAST WORD: the world you come back to is the one you fall back to, with one Kesh
+  SAVE.outcomes = {n3:'REFUSED'}; rebuildFacts();                 // Kesh respects you
+  startNode('n12', {retry:true});
+  for(let k=0;k<20;k++) step(0,0,0);
+  parkRoom();
+  startNode('n2', {retry:true}); WI[I_CARRY] = 2; WI[I_EXIT] = 1; finishNode(); medalCard.t = 2000;   // the dog comes too: a new fact
+  closeMedalCard(); if(MODE === 'cascade') closeCascade();
+  ok('a card closing while a fight is parked takes you back to it', MODE === 'play' && roomId === 'n12' && !PARK.active);
+  let allies = 0; for(let i=0;i<MAXE;i++) if(WI[ENI+i*EI_N+N_ALIVE] && WI[ENI+i*EI_N+N_TYPE]===E_ALLY) allies++;
+  ok('Kesh does not come back twice', allies === 1, allies+' allies');
+  ringRestore(ringMin);
+  ok('the snapshot you fall back to already has the rewritten world', WF[F_R7] === 1);
+  // a held Enter never skips the result card
+  startNode('n2', {retry:true}); WI[I_EXIT] = 1; simTick();
+  ok('the night ends on its card', MODE === 'medal');
+  window.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', repeat:true}));
+  window.dispatchEvent(new KeyboardEvent('keyup', {key:'Enter'}));
+  ok('a held key never skips it', MODE === 'medal');
+  window.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter'})); window.dispatchEvent(new KeyboardEvent('keyup', {key:'Enter'}));
+  ok('and an early press waits until you can read it', MODE === 'medal');
+  medalCard = null; cascade = null; MODE = 'spine';
+  // AMBER: pinning from the floor is allowed; landing back on it after is not
+  startNode('f2', {retry:true});
+  for(let t=0;t<3;t++) step(0,0,0);
+  step(BTN_STASIS, -Math.PI/2, 0); step(0,0,0);
+  ok('AMBER: a first pin cast from the floor does not fail you', WI[I_EXIT] === 0);
+  for(let t=0;t<8;t++) step(BTN_JUMP,0,0);
+  for(let t=0;t<120 && WI[I_EXIT]===0;t++) step(0,0,0);
+  ok('but coming back down to the floor after it does', WI[I_EXIT] === -1);
+  // particles from an undone timeline never replay
+  startNode('n2', {retry:true});
+  for(let t=0;t<40;t++){ step(0,0,0); ringRec(); }
+  emit(FX_KILL, 300, 300, 0);
+  ringRestore(WI[I_TICK]-20);
+  let stale = 0; for(let i=0;i<FXN;i++) if(FX.kind[i] && FX.tick[i] > WI[I_TICK]) stale++;
+  ok('a rewind drops the particles of the future it undid', stale === 0);
+  // a tap shorter than a tick still lands
+  startNode('n2', {retry:true}); paused = false;
+  window.dispatchEvent(new KeyboardEvent('keydown', {key:' '})); window.dispatchEvent(new KeyboardEvent('keyup', {key:' '}));
+  ok('a jump tapped between two ticks is not lost', (gatherInput().btn & BTN_JUMP) !== 0);
+  ok('and it is only used once', (gatherInput().btn & BTN_JUMP) === 0);
+  window.dispatchEvent(new KeyboardEvent('keydown', {key:'x'})); window.dispatchEvent(new KeyboardEvent('keyup', {key:'x'}));
+  MODE = 'spine'; startNode('f1', {retry:true});
+  ok('a swap pressed before a room starts does not fire inside it', (gatherInput().ext & X_SWAP) === 0);
+  MODE = 'spine'; SAVE = keep7;
 
   } catch(err){
     fail.push('FAIL  ['+group+'] threw: '+(err && err.message)+'\n'+(err && err.stack || ''));
