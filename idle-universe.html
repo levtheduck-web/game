@@ -179,13 +179,17 @@ textarea{width:100%;height:90px;background:#05060e;border:1px solid var(--line);
 /* ═══════════════════════════ NUMBERS ═══════════════════════════ */
 const SUF=['','K','M','B','T','Qa','Qi','Sx','Sp','Oc','No','Dc','Ud','Dd','Td','Qad','Qid','Sxd','Spd','Ocd','Nod','Vg','Uvg','Dvg','Tvg','Qavg','Qivg','Sxvg','Spvg','Ocvg','Novg','Tg'];
 function fmt(n,dec){
- if(!isFinite(n)) return '∞';
+ n=+n||0;
+ if(!isFinite(n)) return n<0?'-∞':'∞';
  if(n<0) return '-'+fmt(-n,dec);
- if(n<1000){ return n<10&&dec!==0&&n%1? n.toFixed(1) : Math.floor(n).toLocaleString('en-US'); }
- const e=Math.floor(Math.log10(n)), t=Math.floor(e/3);
- if(sciOn()||t>=SUF.length){ return (n/10**e).toFixed(2)+'e'+e; }
- const v=n/10**(t*3);
- return (v>=100?v.toFixed(1):v>=10?v.toFixed(2):v.toFixed(3))+' '+SUF[t];
+ if(n<1000){ return n<10&&dec!==0&&n%1? (Math.floor(n*10)/10).toFixed(1) : String(Math.floor(n)); }
+ let e=Math.floor(Math.log10(n)); if(10**e>n) e--; if(10**(e+1)<=n) e++;
+ if(sciOn()||Math.floor(e/3)>=SUF.length){ let m=Math.floor(n/10**e*100)/100; if(m>=10){ m/=10; e++; } return m.toFixed(2)+'e'+e; }
+ let t=Math.floor(e/3), v=n/10**(t*3);
+ // truncate (never round up into "1000.0 K")
+ const d=v>=100?1:v>=10?2:3, q=10**d; v=Math.floor(v*q+1e-9)/q;
+ if(v>=1000&&t+1<SUF.length){ t++; v=Math.floor(v)/1000; return v.toFixed(3)+' '+SUF[t]; }
+ return v.toFixed(d)+' '+SUF[t];
 }
 function sciOn(){ try{ return S.opts.sci; }catch(e){ return 0; } }
 function fmtTime(s){ s=Math.floor(s); if(s<60) return s+'s'; if(s<3600) return Math.floor(s/60)+'m '+(s%60)+'s'; if(s<86400) return Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m'; return Math.floor(s/86400)+'d '+Math.floor(s%86400/3600)+'h'; }
@@ -392,7 +396,8 @@ function recalc(){
 function bRate(i){ return B[i].r*RATE_K*MULT[i]*GMUL*buffMul('frenzy'); }
 function buffMul(kind){ let m=1; for(const b of S.buffs) if(b.k===kind) m*=b.m; return m; }
 
-function earn(x){ S.e+=x; S.run+=x; S.all+=x; }
+const MAXN=1e300;   // hard ceiling: numbers never reach Infinity
+function earn(x){ if(!(x>0)) return; S.e=Math.min(MAXN,S.e+x); S.run=Math.min(MAXN,S.run+x); S.all=Math.min(MAXN,S.all+x); }
 function buy(i,n){
  n=n||qtyFor(i); if(n<=0) return false;
  const c=bCost(i,n); if(S.e<c) return false;
@@ -442,6 +447,7 @@ function cometInterval(){
 function buffDur(){ return (has('g7')?1.4:1)*(tree('tails')?1.5:1); }
 function catchComet(c,px,py){
  S.comets++; S.cometsAll++;
+ if(c&&c.mini){ const g=EPS/buffMul('frenzy')*20+5; earn(g); recalc(); floater('+'+fmt(g),px,py,true); sfx('comet'); return; }
  if(S.law==='vac'&&Math.random()<.25){
   let top=-1; for(let i=NB-1;i>=0;i--) if(S.owned[i]>0){top=i;break;}
   if(top>=0){ const lost=Math.max(1,Math.floor(S.owned[top]*.1)); S.owned[top]-=lost; recalc(); vis.sync();
@@ -454,17 +460,16 @@ function catchComet(c,px,py){
  } else if(r<.80){
   addBuff('frenzy',7,60*buffDur(),'Frenzy ×7'); msg='🔥 <b>Comet frenzy!</b> Production ×7 for '+Math.round(60*buffDur())+'s'; floater('FRENZY',px,py,true);
  } else if(r<.93){
-  addBuff('burst',333,10*buffDur(),'Starburst taps ×333'); msg='✨ <b>Starburst!</b> Taps ×333 for '+Math.round(10*buffDur())+'s — tap fast!'; floater('STARBURST',px,py,true);
+  addBuff('burst',333,10*buffDur(),'Starburst taps ×333'); msg='✨ <b>Starburst!</b> Taps ×333 for '+Math.round(10*buffDur())+'s, tap fast!'; floater('STARBURST',px,py,true);
  } else {
   for(let k=0;k<7;k++) setTimeout(()=>vis.spawnComet(true),k*350); msg='🌠 <b>Meteor shower!</b> Catch the little ones.'; floater('SHOWER',px,py,true);
  }
- if(c&&c.mini){ const g=EPS/buffMul('frenzy')*20+5; earn(g); recalc(); floater('+'+fmt(g),px,py,true); sfx('comet'); return; }
  recalc(); toast(msg); sfx('comet');
 }
 function addBuff(k,m,dur,label){ S.buffs=S.buffs.filter(b=>b.k!==k); S.buffs.push({k,m,t:dur,max:dur,label}); recalc(); }
 
 /* ═══════════════════════════ PRESTIGE ═══════════════════════════ */
-const CRUNCH_AT=1e10;
+const CRUNCH_AT=1e11;
 const dmFor=all=>Math.floor(Math.pow(all/CRUNCH_AT,.25));   // fourth root: 16x the energy for 2x the Dark Matter
 function dmPending(){ return Math.max(0,dmFor(S.all)-S.dmTotal); }
 function canCrunch(){ return S.run>=CRUNCH_AT&&dmPending()>0; }
@@ -500,7 +505,7 @@ function setLaw(id){ S.law=id; if(!S.lawsSeen.includes(id)) S.lawsSeen.push(id);
 /* ═══════════════════════════ ACHIEVEMENTS ═══════════════════════════ */
 function checkAch(){
  for(const a of ACH) if(!S.ach[a.id]&&a.t()){
-  S.ach[a.id]=1; recalc(); toast('🏆 <b>'+a.n+'</b> — '+a.d+' <span style="color:#7dffb0">(+'+(tree('echo')?2:1)+'% production)</span>'); sfx('ach'); dirty=true;
+  S.ach[a.id]=1; recalc(); toast('🏆 <b>'+a.n+'</b>: '+a.d+' <span style="color:#7dffb0">(+'+(tree('echo')?2:1)+'% production)</span>'); sfx('ach'); dirty=true;
  }
 }
 
@@ -794,7 +799,7 @@ function cosmosHTML(){
  <div style="display:flex;align-items:center;gap:14px;margin-top:12px"><div><div style="font-size:11px;color:var(--muted);letter-spacing:2px">CRUNCH NOW FOR</div><div class="big">+${fmt(pend,0)} DM</div></div>
  <button class="btn red" data-act="crunch" ${canCrunch()?'':'disabled'}>Big Crunch</button></div>
  ${S.run<CRUNCH_AT?`<p style="margin-top:8px;font-size:12px">Needs ${fmt(CRUNCH_AT)} energy produced in this universe (${(S.run/CRUNCH_AT*100).toFixed(1)}%).</p>`:pend===0?`<p style="margin-top:8px;font-size:12px">Next Dark Matter at ${fmt((S.dmTotal+1)**4*CRUNCH_AT)} lifetime energy.</p>`:''}</div>`;
- h+=`<div class="card"><h3>⚖️ LAW OF THIS UNIVERSE</h3><p><b>${law.n}</b> — <span style="color:var(--green)">${law.g}</span>${law.id!=='std'?' · <span style="color:var(--red)">'+law.bd+'</span>':''}</p>${S.crunches?'':'<p style="margin-top:6px;font-size:12px">After your first Big Crunch you choose the laws of each new universe.</p>'}</div>`;
+ h+=`<div class="card"><h3>⚖️ LAW OF THIS UNIVERSE</h3><p><b>${law.n}</b>: <span style="color:var(--green)">${law.g}</span>${law.id!=='std'?' · <span style="color:var(--red)">'+law.bd+'</span>':''}</p>${S.crunches?'':'<p style="margin-top:6px;font-size:12px">After your first Big Crunch you choose the laws of each new universe.</p>'}</div>`;
  h+=`<div class="card"><h3>🌑 DARK MATTER TREE</h3><p>Unspent: <b style="color:var(--violet)">${fmt(S.dm,0)} DM</b> · Lifetime: ${fmt(S.dmTotal,0)}</p><div class="tree" style="margin-top:10px">`;
  for(const n of TREE){ const own=S.tree[n.id], pre=n.pre.every(p=>S.tree[p]), can=!own&&pre&&S.dm>=n.k;
   h+=`<div class="node ${own?'own':pre?(can?'can':''):'lock'}" data-n="${n.id}"><b>${n.n}</b>${pre||own?n.d:'Requires '+n.pre.map(p=>TREE.find(t=>t.id===p).n).join(' + ')}<div class="k">${own?'✓ OWNED':n.k+' DM'}</div></div>`; }
@@ -856,7 +861,7 @@ document.addEventListener('click',ev=>{
 function act(k){
  if(k==='crunch'){
   showModal(`<h2>BIG CRUNCH?</h2><p>Everything in this universe collapses. You gain <b style="color:var(--violet)">${fmt(dmPending(),0)} Dark Matter</b>.</p><div class="row"><button class="btn red" data-act="crunchGo">Collapse it</button><button class="btn" onclick="closeModal()">Not yet</button></div>`); return; }
- if(k==='crunchGo'){ closeModal(); crunchFx(); return; }
+ if(k==='crunchGo'){ closeModal(); if(!crunching&&canCrunch()) crunchFx(); return; }
  if(k==='sound'){ S.opts.sound=S.opts.sound?0:1; if(startPad.gain) startPad.gain.gain.value=S.opts.sound?.035:0; $('sndBtn').textContent=S.opts.sound?'🔊':'🔇'; optModal(); return; }
  if(k==='sci'){ S.opts.sci=S.opts.sci?0:1; dirty=true; optModal(); return; }
  if(k==='oracle'){ S.opts.oracle=S.opts.oracle?0:1; optModal(); return; }
@@ -961,7 +966,7 @@ if(S.pendingLaw&&!SMOKE) lawModal();
 $('tick').textContent=newsPick();
 renderPane();
 requestAnimationFrame(frame);
-window.__IU={get S(){return S},set S(v){S=v},B,UPS,TREE,LAWS,ACH,recalc,buy,buyUp,buyNode,bCost,maxBuy,tap,crunch,dmPending,canCrunch,setLaw,catchComet,step,fmt,snapshot,restore,offlineGain,vis,availUps,get EPS(){return EPS},get CLICK(){return CLICK},fresh,CRUNCH_AT};
+window.__IU={get S(){return S},set S(v){S=v},B,UPS,bRate,TREE,LAWS,ACH,recalc,buy,buyUp,buyNode,bCost,maxBuy,tap,crunch,dmPending,canCrunch,setLaw,catchComet,step,fmt,snapshot,restore,offlineGain,vis,availUps,get EPS(){return EPS},get CLICK(){return CLICK},fresh,CRUNCH_AT};
 
 /* ═══════════════════════════ SMOKE TESTS ═══════════════════════════ */
 if(SMOKE) setTimeout(()=>{
