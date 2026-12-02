@@ -269,6 +269,8 @@ textarea{width:100%;height:84px;background:rgba(0,0,0,.35);border:1px solid var(
   .bld .nm{font-size:15px}
   .tab{padding:10px 1px 8px;font-size:10px;letter-spacing:.08em}
   #toasts{right:10px;bottom:8px;left:auto;align-items:flex-end;max-width:300px}
+  #mbox{padding:16px 18px 14px}#mbox h2{font-size:22px;margin-bottom:4px}#mbox p{font-size:13.5px;margin-bottom:8px}
+  .laws{gap:6px;margin-top:8px}.lawc{padding:8px 12px}.lawc .g,.lawc .bd{margin-top:1px}
 }
 </style>
 </head>
@@ -569,7 +571,7 @@ function availUps(){ return UPS.filter(u=>!has(u.id)&&u.req()).sort((a,b)=>a.cos
 function buyUp(id){
  const u=UPMAP[id]; if(!u||has(id)||!u.req()) return false;
  const c=upCost(u); if(S.e<c) return false;
- S.e-=c; S.ups[id]=1; recalc(); sfx('up'); dirty=true; return true;
+ S.e-=c; S.ups[id]=1; recalc(); sfx('up'); dirty=true; vis.flare('#ffdc93'); return true;
 }
 
 /* tap */
@@ -631,7 +633,7 @@ function crunch(){
 function buyNode(id){
  const n=TREE.find(t=>t.id===id); if(!n||S.tree[id]) return false;
  if(!n.pre.every(p=>S.tree[p])||S.dm<n.k) return false;
- S.dm-=n.k; S.tree[id]=1; recalc(); sfx('node'); dirty=true;
+ S.dm-=n.k; S.tree[id]=1; recalc(); sfx('node'); dirty=true; vis.flare('#c8b8ff');
  if(id==='omega') setTimeout(ending,900);
  return true;
 }
@@ -727,7 +729,7 @@ function tone(f,dur,type,vol,delay=0,slide){
 let tapNote=0;
 function sfx(k,i){
  if(!S.opts.sound||!AU.ctx) return;
- const now=performance.now(), gap={tap:45,buy:55,buymany:90,mini:60,up:80,ach:300,appear:500}[k]||0;
+ const now=performance.now(), gap={tap:45,buy:55,buymany:90,mini:60,up:80,ach:300,appear:500,era:6000,ui:60}[k]||0;
  if(gap&&now-(AU.last[k]||0)<gap) return; AU.last[k]=now;
  if(AU.state===2){
   switch(k){
@@ -793,7 +795,7 @@ function cloudTex(w,h,o){
   if(o.mask==='radial'){ const dx=u-.5, dy=v-.5, rr=Math.sqrt(dx*dx+dy*dy)*2; den*=clamp(1-rr*rr,0,1)*clamp(1.2-rr,0,1); }
   else if(o.mask==='band'){ const dd=(v-.5)-(u-.5)*.55; den*=.2+.8*Math.exp(-dd*dd/.025); }
   else if(o.mask==='disc'){ const dx=u-.5, dy=v-.5, rr=Math.sqrt(dx*dx+dy*dy)*2; den*=sstep(1,.95,rr); }
-  else if(o.mask==='ring'){ const dx=u-.5, dy=v-.5, rr=Math.sqrt(dx*dx+dy*dy)*2; den*=Math.exp(-Math.pow((rr-.72)/.13,2))*1.4+Math.exp(-Math.pow((rr-.45)/.2,2))*.25; }
+  else if(o.mask==='ring'){ const dx=u-.5, dy=v-.5, rr=Math.sqrt(dx*dx+dy*dy)*2; den*=Math.exp(-Math.pow((rr-.74)/(.07+.06*val),2))*1.5+Math.exp(-Math.pow((rr-.5)/.22,2))*.18*val; }
   let col=mixC(A,Bc,sstep(.32,.68,n2(nx*.8+11,ny*.8+5,3)));
   if(C) col=mixC(col,C,sstep(.6,.98,val)*.75);
   const i=(y*w+x)*4; d[i]=col[0]; d[i+1]=col[1]; d[i+2]=col[2]; d[i+3]=clamp(den*(o.gain||1),0,1)*255;
@@ -908,6 +910,8 @@ function galaxyTex(size,seed,arm,core,arms=2){
  for(let k=0;k<Math.round(N*.08);k++){ const ai=k%arms, t=.4+R2()*2.4, ang=t*1.25+ai*TAU/arms-.22+gs()*.08, rr=(.12+t/3.1*.85)*m; g.fillStyle='rgba(10,6,20,.22)'; g.fillRect(m+Math.cos(ang)*rr,m+Math.sin(ang)*rr,2,2); }
  g.globalCompositeOperation='lighter';
  gr=g.createRadialGradient(m,m,0,m,m,m*.16); gr.addColorStop(0,'rgba(255,250,235,1)'); gr.addColorStop(.4,rgba(C,.6)); gr.addColorStop(1,rgba(C,0)); g.fillStyle=gr; g.fillRect(0,0,size,size);
+ // a soft glow of the whole disc: the star field blurred by a down-and-up scale
+ const sm=mk(Math.max(8,size/5|0)); sm.getContext('2d').drawImage(c,0,0,sm.width,sm.height); g.globalAlpha=.75; g.drawImage(sm,0,0,size,size); g.globalAlpha=1;
  return c;
 }
 function raySprite(){ const c=mk(128,16), g=c.getContext('2d'), gr=g.createLinearGradient(0,0,128,0); gr.addColorStop(0,'rgba(255,255,255,.9)'); gr.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=gr; g.beginPath(); g.moveTo(0,2); g.lineTo(128,8); g.lineTo(0,14); g.closePath(); g.fill(); return c; }
@@ -919,7 +923,7 @@ function buildSprites(){
  SPR.neb=[['#ff5ab4','#5a3cff','#ffd8f0'],['#3cc8ff','#4a2cff','#e0f8ff'],['#ff9a3c','#ff3c6e','#fff0c0'],['#5affc8','#2c7aff','#e8fff6'],['#c05aff','#ff6a8a','#ffe0f0']]
   .map((p,i)=>cloudTex(150,150,{seed:40+i,scale:2.4,oct:5,warp:2.2,A:p[0],B:p[1],C:p[2],lo:.32,hi:.82,gain:1.15,mask:'radial'}));
  SPR.sn=[['#ff6a3a','#3ad8ff','#fff0d0'],['#ff3aa0','#ffd03a','#ffffff'],['#7a5aff','#3affc0','#e8f0ff']]
-  .map((p,i)=>cloudTex(128,128,{seed:70+i,scale:6,oct:4,warp:1.4,A:p[0],B:p[1],C:p[2],lo:.2,hi:.7,gain:1.4,mask:'ring'}));
+  .map((p,i)=>cloudTex(128,128,{seed:70+i,scale:7,oct:5,warp:1.8,A:p[0],B:p[1],C:p[2],lo:.22,hi:.72,gain:1.7,mask:'ring'}));
  SPR.gal=[['#8fb4ff','#ffe6b8',2],['#c8a0ff','#ffd6a0',2],['#9fe0ff','#fff2d0',3],['#ffb0c8','#fff0d8',2]].map((p,i)=>galaxyTex(128,90+i,p[0],p[1],p[2]));
  SPR.bigGal=galaxyTex(300,77,'#a8c0ff','#ffe8c0',2);
  SPR.planets=[
@@ -1169,6 +1173,7 @@ const vis={
    this.rings.push({x:c.x,y:c.y,r:6,v:260,a:.8,w:2,c:'#ffdc93'}); return c; } }
   return null;
  },
+ flare(col){ if(!this.R) return; this.pt=0; this.rings.push({x:this.heartX,y:this.heartY,r:this.base*1.2,v:this.R*1.1,a:.85,w:3,c:col},{x:this.heartX,y:this.heartY,r:this.base,v:this.R*.6,a:.5,w:1.5,c:'#ffffff'}); },
  bang(){
   const x=this.heartX, y=this.heartY;
   for(let k=0;k<240;k++){ const a=Math.random()*TAU, v=rnd(.15,1.4)*this.R*1.2; this.sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:rnd(.9,2.2),ml:2.2,c:['#ffffff','#fff2c0','#ffb050','#c8b8ff','#ff8a5a'][k%5],s:rnd(1.5,3.6)}); }
@@ -1299,7 +1304,7 @@ const vis={
   const ang=Math.atan2(this.heartY-y,this.heartX-x);
   ctx.globalAlpha=w*(e.z<0?.85:1)*bf;
   if(e.ring){ ctx.strokeStyle='rgba(230,205,160,.45)'; ctx.lineWidth=Math.max(1.5,s*.13); ctx.beginPath(); ctx.ellipse(x,y,s*.95,s*.27,-.25,Math.PI,TAU); ctx.stroke(); }
-  if(e.k===8){ ctx.globalCompositeOperation='lighter'; const a0=ctx.globalAlpha; ctx.globalAlpha=a0*.55; ctx.drawImage(SPR.rim,x-s*.7,y-s*.7,s*1.4,s*1.4); ctx.globalAlpha=a0; ctx.globalCompositeOperation='source-over'; }
+  if(e.k===8){ ctx.globalCompositeOperation='lighter'; const a0=ctx.globalAlpha; ctx.globalAlpha=a0*.5; ctx.drawImage(SPR.rim,x-s*.6,y-s*.6,s*1.2,s*1.2); ctx.globalAlpha=a0; ctx.globalCompositeOperation='source-over'; }
   ctx.drawImage(e.spr,x-s/2,y-s/2,s,s);
   ctx.save(); ctx.translate(x,y); ctx.rotate(ang); ctx.drawImage(SPR.shadow,-s/2,-s/2,s,s);
   if(e.k===8&&this.w[9]>.02&&S.owned[9]>0){ ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=w*this.w[9]*(.6+.4*Math.sin(t*2+e.p)); ctx.drawImage(e.li,-s/2,-s/2,s,s); }
