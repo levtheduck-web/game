@@ -549,7 +549,7 @@ function nextTurn(){
   S.turn=other(S.turn);
   // your own action puts the tool back to Move; a wall picked during their turn stays picked
   if(S.turn!==S.me) S.mode='move';
-  S.pending=null; S.hoverWall=null; S.hoverCell=null;
+  S.flagSent=false; S.pending=null; S.hoverWall=null; S.hoverCell=null;
   computeLegal(); syncUI();
   // the piece lands (or the wall seats), then the clock gets pressed
   Sfx.play('press',{delay:.34, vol:.75});
@@ -564,7 +564,7 @@ function finish(winner, reason, how){
   if(how==='goal') setTimeout(()=>{ if(S&&S.id===id) burst(winner); }, 260);
   clearTimeout(resultTimer);
   resultTimer=setTimeout(()=>{ if(S&&S.id===id) showResult(); }, how==='goal'?1100:500);
-  setTimeout(()=>{ if(S&&S.id===id) Sfx.play(winner===S.me?'win':'lose'); }, how==='goal'?380:80);
+  if(winner) setTimeout(()=>{ if(S&&S.id===id) Sfx.play(winner===S.me?'win':'lose'); }, how==='goal'?380:80);
 }
 
 // ---------- local actions ----------
@@ -630,6 +630,7 @@ function scheduleCPU(){
     const who=S.turn;
     const a=CPU.pick(S, who, {budget:SMOKE?400:650});
     if(!S||S.id!==id||S.over||S.turn!==who) return;
+    S.clock[who]=Math.max(.05, S.clock[who]-a.ms/1000); lastFrame=0;   // the frame loop caps dt, so charge it here
     if(a.kind==='move') applyMove(who,a.r,a.c);
     else if(a.kind==='wall') applyWall(who,a.o,a.r,a.c);
     else { S.n++; nextTurn(); }
@@ -651,9 +652,12 @@ function tickClock(dtReal){
     if(S.clock[t]<=0){ S.clock[t]=0; finish(other(t), t===S.me?'You ran out of time.':'The CPU ran out of time.', 'time'); }
   } else if(t===S.me && S.clock[t]<=0){
     S.clock[t]=0; net.send({t:'timeout', n:S.n}); finish(other(t),'You ran out of time.','time');
-  } else if(t!==S.me && S.clock[t]<=-3){
-    // their tab went quiet with their clock at zero: claim it so nobody waits forever
-    net.send({t:'flag', n:S.n}); S.clock[t]=0; finish(S.me,'Your rival ran out of time.','time');
+  } else if(t!==S.me && S.clock[t]<=-3 && !S.flagSent){
+    // their clock should have run out: ask them to confirm (they answer with 'timeout')
+    S.flagSent=true; net.send({t:'flag', n:S.n});
+  } else if(t!==S.me && S.clock[t]<=-10){
+    // no answer at all: their tab is frozen or gone, so the flag stands
+    S.clock[t]=0; finish(S.me,'Your rival ran out of time.','time');
   }
 }
 function fmt(t){
@@ -709,7 +713,7 @@ function syncHint(){
   h.classList.remove('err');
   let t='';
   if(S.idle) t='';
-  else if(S.over) t= S.winner===S.me ? 'You win!' : (S.vs==='cpu'?'The CPU wins.':'Your rival wins.');
+  else if(S.over) t= !S.winner ? 'Game stopped.' : S.winner===S.me ? 'You win!' : (S.vs==='cpu'?'The CPU wins.':'Your rival wins.');
   else if(S.vs==='online' && !net.live) t='Connecting...';
   else if(S.turn!==S.me) t= S.vs==='cpu' ? 'CPU is thinking...' : "Your rival's turn...";
   else if(S.mode==='move') t= S.n<2 ? 'Your move. Race to the far side.' : 'Your move.';
@@ -1051,14 +1055,15 @@ function frame(t){
   try{ tickClock(dt); drawClocks(); render(t,Math.min(dt,.05)); }catch(e){ console.error(e); }
   requestAnimationFrame(frame);
 }
-document.addEventListener('visibilitychange',()=>{ lastFrame=0; });
+// vs the CPU a hidden tab pauses; online your clock keeps running, so the gap is charged
+document.addEventListener('visibilitychange',()=>{ if(!S||S.vs!=='online') lastFrame=0; });
 
 // ---------- results ----------
 function showResult(){
   const youWon=S.winner===S.me;
   const t=$('ov-title');
-  t.textContent= youWon ? 'You win!' : (S.vs==='cpu'?'The CPU wins':'Your rival wins');
-  t.style.color= S.winner==='blue' ? 'var(--blue)' : 'var(--red)';
+  t.textContent= !S.winner ? 'Game stopped' : youWon ? 'You win!' : (S.vs==='cpu'?'The CPU wins':'Your rival wins');
+  t.style.color= !S.winner ? 'var(--ink)' : S.winner==='blue' ? 'var(--blue)' : 'var(--red)';
   $('ov-sub').textContent=S.reason;
   const oname=S.vs==='cpu'?'CPU':'Rival', mc=S.me, oc=other(S.me);
   $('ov-stats').innerHTML=
@@ -1132,7 +1137,7 @@ $('join-code').addEventListener('keydown',e=>{ if(e.key==='Enter') $('m-join').c
 $('ov-btn').onclick=()=>{
   Sfx.unlock(); Sfx.play('click',{vol:.6});
   if(S.vs!=='online'){ startCPU(); return; }
-  if(!net.live) return;
+  if(!net.live || net.rmMe) return;
   net.rmMe=true; net.send({t:'rematch'});
   $('ov-status').textContent= net.rmThem ? 'Starting...' : 'Waiting for your rival...';
   tryRematch();
@@ -1167,16 +1172,17 @@ const net={
     ws.onclose=()=>{
       // deliberate closes clear this handler, so getting here means the line dropped
       this.ws=null; const wasLive=this.live; this.live=false;
-      if(S&&S.vs==='online'&&wasLive){ lostRival('Lost the connection.'); return; }
+      if(S&&S.vs==='online'&&wasLive){ lostRival('Lost the connection to the game server.', true); return; }
       if(!$('menu').classList.contains('hidden')){ showPanel('panel-online'); setStatus('Lost the connection to the game server. Try again.',true); }
     };
   },
   send(o){ if(this.ws&&this.ws.readyState===1) this.ws.send(JSON.stringify(o)); },
-  close(){ if(this.ws){ this.ws.onclose=null; try{ this.ws.close(); }catch(e){} this.ws=null; } this.live=false; this.rmMe=this.rmThem=false; },
+  close(){ if(this.ws){ const w=this.ws; w.onclose=w.onerror=w.onmessage=w.onopen=null; try{ w.close(); }catch(e){} this.ws=null; } this.live=false; this.rmMe=this.rmThem=false; },
 };
-function lostRival(msg){
+function lostRival(msg, mine){
   net.live=false; net.leftMsg=msg;
-  if(S&&S.vs==='online'&&!S.over){ finish(S.me, msg, 'left'); return; }
+  // the rival leaving hands you the game; your own line dropping ends it with no winner
+  if(S&&S.vs==='online'&&!S.over){ finish(mine?null:S.me, msg, mine?'drop':'left'); return; }
   if(!$('overlay').classList.contains('hidden')){ $('ov-btn').disabled=true; $('ov-status').textContent=msg; }
 }
 function tryRematch(){
@@ -1204,8 +1210,12 @@ function handleNet(m){
       break;
     case 'action': remoteAction(m); break;
     case 'timeout': if(S&&S.vs==='online'&&!S.over){ S.clock[opp()]=0; finish(me(),'Your rival ran out of time.','time'); } break;
-    case 'flag': if(S&&S.vs==='online'&&!S.over){ S.clock[me()]=0; finish(opp(),'You ran out of time.','time'); } break;
+    case 'flag':
+      // only if it really is our move and nothing crossed on the wire
+      if(S&&S.vs==='online'&&!S.over&&S.turn===me()&&m.n===S.n){ S.clock[me()]=0; net.send({t:'timeout', n:S.n}); finish(opp(),'You ran out of time.','time'); }
+      break;
     case 'rematch':
+      if(!S||!S.over||S.vs!=='online') break;      // a late duplicate from the last game
       net.rmThem=true;
       if(S&&S.over&&!net.rmMe) $('ov-status').textContent='Your rival wants a rematch.';
       tryRematch(); break;
@@ -1442,8 +1452,10 @@ async function runSmoke(){
     ok('illegal remote wall is ignored', !remoteAction({t:'action',kind:'wall',orient:'H',r:8,c:0,n:2}) && S.turn==='blue');
     ok('legal remote wall applies', remoteAction({t:'action',kind:'wall',orient:'H',r:4,c:4,n:2}) && S.H[4*W+4]===1 && S.walls.blue===9);
     // rival goes quiet with no time: claim it
-    tickClock(0); S.turn='blue'; S.clock.blue=0; tickClock(1); tickClock(1); tickClock(1.1);
-    ok('rival out of time and silent: you win on the flag', S.over&&S.winner==='red'&&sent.some(o=>o.t==='flag'));
+    tickClock(0); S.turn='blue'; S.clock.blue=0; tickClock(1); tickClock(1); tickClock(1.1); tickClock(1);
+    ok('rival past zero: we ask them to confirm, once, and wait', !S.over && sent.filter(o=>o.t==='flag').length===1);
+    handleNet({t:'timeout', n:S.n});
+    ok('their confirmation ends it in our favour', S.over&&S.winner==='red'&&/time/.test(S.reason));
     await wait(600);
     // rematch needs both, host swaps colours
     net.role='host'; net.rmMe=false; net.rmThem=false; net.games=0;
@@ -1451,8 +1463,35 @@ async function runSmoke(){
     ok('rival asks for a rematch: we wait for our click', S.over && /rematch/.test($('ov-status').textContent));
     $('ov-btn').click();
     ok('both agreed: host starts the next game with colours swapped', !S.over && S.me==='red' && sent.some(o=>o.t==='newgame'&&o.hostColor==='red'));
+    handleNet({t:'rematch'});
+    ok('a late rematch message during the new game is ignored', !net.rmThem && !S.over);
     handleNet({t:'left'});
     ok('rival leaving mid-game ends it in your favour', S.over && S.winner===S.me && /left/.test(S.reason));
+    // flags from the rival
+    startOnline('blue'); net.live=true; computeLegal(); sent.length=0;
+    handleNet({t:'flag', n:5});
+    ok('a flag for an old move number is ignored', !S.over && !sent.length);
+    tryMove(7,4); handleNet({t:'flag', n:S.n});
+    ok('a flag when it is not our move is ignored', !S.over);
+    remoteAction({t:'action',kind:'move',r:1,c:4,n:1});
+    handleNet({t:'flag', n:S.n});
+    ok('a fair flag: we confirm with timeout and lose', S.over && S.winner==='red' && sent.some(o=>o.t==='timeout'));
+    // a rival who never answers the flag still loses after ten seconds
+    startOnline('blue'); net.live=true; computeLegal(); tryMove(7,4); S.clock.red=0;
+    for(let i=0;i<11;i++) tickClock(1);
+    ok('no answer to the flag: it stands after ten seconds', S.over && S.winner==='blue');
+    // our own line dropping is not a win
+    startOnline('blue'); net.live=true; lostRival('Lost the connection to the game server.', true); await wait(600);
+    ok('our own connection dropping ends the game with no winner', S.over && S.winner===null && $('ov-title').textContent==='Game stopped' && $('ov-btn').disabled);
+    // the clock keeps running while an online tab is hidden
+    startOnline('blue'); net.live=true; lastFrame=12345; document.dispatchEvent(new Event('visibilitychange'));
+    ok('online: hiding the tab does not forgive the time', lastFrame===12345);
+    startCPU(); lastFrame=12345; document.dispatchEvent(new Event('visibilitychange'));
+    ok('vs CPU: hiding the tab pauses', lastFrame===0);
+    // closing a socket mid-connect leaves no stray error handler behind
+    const fakeWs={readyState:0, close(){}, onerror(){}, onclose(){}, onmessage(){}, onopen(){}};
+    net.ws=fakeWs; net.close();
+    ok('closing drops every socket handler', fakeWs.onerror===null&&fakeWs.onclose===null&&fakeWs.onmessage===null&&fakeWs.onopen===null);
     net.send=realSend; net.close();
 
     // --- save / load ---
