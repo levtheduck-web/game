@@ -800,7 +800,7 @@ const GUARD_DEFS = [
   { name: 'Morris', skin: 0xeac0a0, tash: 0xd8d2c8, scale: 0.96, route: [[3, 9.8, 0], [3, 6.9, 0], [5.2, 6.9, 0], [5.2, 2.0, 1.8, [-80, 80]], [5.2, 6.9, 0], [3, 6.9, 0], [3, 9.8, 0], [3, 12.6, 0], [8.0, 12.6, 1.4, [-60, 60]], [3, 12.6, 0]] },
   { name: 'Reg', skin: 0xa36a4a, tash: 0x1d1612, scale: 1.02, route: [[21.5, 13.7, 0], [28.5, 13.7, 0.8, [-60, 40]], [28.5, 9.6, 0], [26.0, 9.6, 0], [26.0, 6.3, 0], [22.0, 6.3, 1.2, [-60, 60]], [22.0, 2.3, 0], [28.2, 2.3, 1.2, [60, -40]], [28.2, 6.3, 0], [26.0, 6.3, 0], [26.0, 9.6, 0], [21.5, 9.6, 0]] },
 ];
-const CREAKS = [[5.2, 5.3], [15.0, 6.5], [21.6, 12.6], [13.0, 11.6], [17.6, 9.7], [26.0, 7.4]];
+const CREAKS = [[5.2, 4.45], [15.0, 6.5], [21.6, 12.6], [13.0, 11.6], [17.6, 9.7], [26.0, 8.8]];
 const SPAWN = { x: 15, z: 20.9, yaw: 0 };
 
 // =====================================================================
@@ -1754,7 +1754,7 @@ function resetRun(seed) {
   spawnCheese(run.seed);
   guards.forEach(resetGuard);
   Object.assign(P, { x: SPAWN.x, z: SPAWN.z, vx: 0, vz: 0, yaw: SPAWN.yaw, pitch: -0.04, crouch: false, crouching: false, crouchT: 0, running: false, speed: 0, stepPh: 0, bob: 0 });
-  exitDoor.open = 0; exitDoor.target = 0; EXIT.solid.on = true; doorOpening = false; caughtBy = null;
+  exitDoor.open = 0; exitDoor.target = 0; EXIT.solid.on = true; doorOpening = false; caughtBy = null; nearCheese = null; nearExit = false;
   updateTray(); setObjective();
 }
 function surfaceAt(x, z) {
@@ -1776,7 +1776,7 @@ function updatePlayer(dt) {
   const mag = Math.hypot(ax, az); if (mag > 1) { ax /= mag; az /= mag; }
   const wantRun = (keys.ShiftLeft || keys.ShiftRight || touchRun || IN.run) && az > 0.3;
   if (wantRun && P.crouch) { P.crouch = false; syncTouchButtons(); }
-  const crouch = P.crouch || !!keys.ControlLeft || IN.crouch;
+  const crouch = P.crouch || IN.crouch;
   const spd = crouch ? CFG.crouch : wantRun ? CFG.run : CFG.walk;
   const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
   const tvx = (-sy * az + cy * ax) * spd, tvz = (-cy * az - sy * ax) * spd;
@@ -1806,6 +1806,7 @@ function updatePlayer(dt) {
     const dx = c.x - P.x, dz = c.z - P.z, d = Math.hypot(dx, dz);
     if (d > best) continue;
     if (d > 0.95 && (dx * fx + dz * fz) / d < 0.35) continue;
+    if (blockedLOS(P.x, P.z, 1.0, c.x, c.z, c.y + 0.1, true)) continue;
     best = d; nearCheese = c;
   }
   nearExit = Math.abs(P.z - EXIT.z) < 1.0 && P.x > MW - 1.6;
@@ -1881,7 +1882,7 @@ function updateEscape(dt) {
   P.stepPh += CFG.walk * dt / 0.78; P.bob = 0.04;
   if (stateT > 1.25) showResult(true);
 }
-let resultShown = false;
+let resultShown = false, resultTok = 0;
 function showResult(won) {
   state = 'over'; resultShown = true;
   $('hud').classList.add('off'); $('touch').classList.add('off');
@@ -1901,27 +1902,29 @@ function showResult(won) {
   $('resStats').innerHTML = `<span>Cheese</span><b>${run.got} / ${cheeses.length}</b><span>Time</span><b>${fmtTime(run.time)}</b><span>Close calls</span><b>${run.close}</b>` +
     (won ? `<span>Best time</span><b>${fmtTime(isBest ? run.time : best.t)}${isBest ? ' (new!)' : ''}</b>` : '');
   $('againBtn').textContent = won ? 'Another job' : 'Try again';
-  setTimeout(() => { $('result').classList.remove('off'); $('fade').style.opacity = 0; }, won ? 250 : 0);
-  updateBest();
+  const tok = ++resultTok;
+  setTimeout(() => { if (tok !== resultTok || state !== 'over') return; $('result').classList.remove('off'); $('fade').style.opacity = 0; }, won ? 250 : 0);
+  updateBest(); checkOrientation();
 }
 function startRun() {
   SFX.init(); SFX.play('ui', { vol: 0.6 });
   resetRun((Math.random() * 1e9) | 0);
-  state = 'play'; stateT = 0; resultShown = false;
+  state = 'play'; stateT = 0; resultShown = false; resultTok++;
   for (const id of ['title', 'result', 'pause', 'help']) $(id).classList.add('off');
   $('hud').classList.remove('off'); $('fade').style.opacity = 0; $('vignette').style.opacity = 0;
-  showTouch(); lockPointer();
+  showTouch(); lockPointer(); checkOrientation();
 }
 function pauseGame() {
   if (state !== 'play') return;
   state = 'pause'; SFX.play('pause', { vol: 0.5 });
+  if (document.pointerLockElement) document.exitPointerLock?.();
   $('pause').classList.remove('off'); $('touch').classList.add('off');
   for (const k in keys) keys[k] = false; stick.x = stick.y = 0; touchRun = false; syncTouchButtons();
 }
 function resumeGame() {
   if (state !== 'pause') return;
   SFX.init(); SFX.play('ui', { vol: 0.5 });
-  state = 'play'; $('pause').classList.add('off'); $('help').classList.add('off'); showTouch(); lockPointer();
+  state = 'play'; $('pause').classList.add('off'); $('help').classList.add('off'); showTouch(); lockPointer(); checkOrientation();
 }
 function setObjective() {
   const el = $('objective'), left = cheeses.length - run.got;
@@ -1960,7 +1963,7 @@ const MAP = (() => { // pre-drawn blueprint
   for (const sd of SOLIDS) if (sd.kind === 'wall') { g.fillStyle = 'rgba(217,230,245,.85)'; g.fillRect(ox + sd.x0 * s, oz + sd.z0 * s, Math.max(2.5, (sd.x1 - sd.x0) * s), Math.max(2.5, (sd.z1 - sd.z0) * s)); }
   g.fillStyle = 'rgba(217,230,245,.16)'; for (const sd of SOLIDS) if (sd.kind === 'furn' && sd.los !== false) g.fillRect(ox + sd.x0 * s, oz + sd.z0 * s, (sd.x1 - sd.x0) * s, (sd.z1 - sd.z0) * s);
   g.fillStyle = 'rgba(217,230,245,.55)'; g.font = '700 13px "Courier Prime", monospace'; g.textAlign = 'center';
-  for (const r of ROOMS) g.fillText(r.name.toUpperCase(), ox + (r.r[0] + r.r[2]) / 2 * s, oz + (r.r[1] + r.r[3]) / 2 * s + 4);
+  for (const r of ROOMS) g.fillText(r.name.toUpperCase(), ox + (r.r[0] + r.r[2]) / 2 * s, oz + r.r[1] * s + 20);
   return { c, s, ox, oz };
 })();
 function drawMap(t) {
@@ -2065,8 +2068,17 @@ function lockPointer() {
   if (touchUI || noLock) return;
   try { const p = canvas.requestPointerLock && canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
 }
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && state === 'play' && !touchUI && !noLock) pauseGame(); });
-document.addEventListener('pointerlockerror', () => { lockFails++; if (lockFails >= 2) noLock = true; else if (state === 'play') pauseGame(); });
+let unlockedAt = -1e9;
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement) { lockFails = 0; return; }
+  unlockedAt = performance.now();
+  if (state === 'play' && !touchUI && !noLock) pauseGame();
+});
+document.addEventListener('pointerlockerror', () => {
+  // Chrome refuses to re-lock for about a second after Esc: that's not a broken browser, just pause again
+  if (performance.now() - unlockedAt > 1500) lockFails++;
+  if (lockFails >= 2) noLock = true; else if (state === 'play') pauseGame();
+});
 addEventListener('keydown', (e) => {
   if (e.code === 'Tab') return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
@@ -2082,7 +2094,7 @@ addEventListener('keydown', (e) => {
   else if (state === 'over' && e.code === 'Enter') startRun();
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (!TEST) pauseGame(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 addEventListener('mousemove', (e) => {
   if (state !== 'play') return;
@@ -2103,7 +2115,7 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 function setTouchUI(on) {
   touchUI = on;
   $('keysKb').classList.toggle('off', on); $('keysTouch').classList.toggle('off', !on);
-  showTouch();
+  showTouch(); checkOrientation();
 }
 function showTouch() { $('touch').classList.toggle('off', !(touchUI && state === 'play')); }
 function syncTouchButtons() { $('tCrouch').classList.toggle('on', P.crouch); $('tRun').classList.toggle('on', touchRun); }
@@ -2187,8 +2199,8 @@ const SAVE = {
     if (run.got === cheeses.length) { exitDoor.target = 1; doorOpening = true; }
     updateTray(); setObjective();
     for (const id of ['title', 'result', 'help']) $(id).classList.add('off');
-    $('hud').classList.remove('off');
-    state = 'pause'; $('pause').classList.remove('off');
+    $('hud').classList.remove('off'); $('vignette').style.opacity = 0; $('fade').style.opacity = 0; resultTok++;
+    state = 'pause'; $('pause').classList.remove('off'); syncTouchButtons(); checkOrientation();
   },
 };
 if (window.GBSave) GBSave.register(SAVE);
@@ -2219,7 +2231,7 @@ function navPath(grid, sx, sz, tx2, tz2, tol) {
   let goal = -1;
   while (heap.length) {
     const [, k] = pop(); if (done[k]) continue; done[k] = 1;
-    if (hf(k) <= tol) { goal = k; break; }
+    if (hf(k) <= tol && (tol < 0.5 || !blockedLOS((k % W + 0.5) * S, (Math.floor(k / W) + 0.5) * S, 1.0, tx2, tz2, 1.0, true))) { goal = k; break; }
     const i = k % W, j = Math.floor(k / W);
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
       if (!di && !dj) continue; const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
@@ -2346,6 +2358,10 @@ async function runSmoke() {
   smokeDriving = true; noLock = true;
   const DT = 1 / 30, sim = (sec, fn) => { for (let t = 0; t < sec; t += DT) { if (fn && fn(t) === false) return t; step(DT); } return sec; };
   const isFree = (x, z, r) => !SOLIDS.some((sd) => sd.on && sd.walk !== false && Math.hypot(Math.max(sd.x0 - x, 0, x - sd.x1), Math.max(sd.z0 - z, 0, z - sd.z1)) < r);
+  const standBy = (c) => { // a free spot next to the wheel, in the same room, facing it
+    for (const dist of [0.85, 1.05, 1.25]) for (let k = 0; k < 16; k++) { const a = k / 16 * TAU, x = c.x + Math.sin(a) * dist, z = c.z + Math.cos(a) * dist;
+      if (isFree(x, z, CFG.radius + 0.02) && roomAt(x, z) === roomAt(c.x, c.z)) { P.x = x; P.z = z; P.yaw = Math.atan2(-(c.x - x), -(c.z - z)); return true; } }
+    return false; };
   try {
     // --- build
     ok('mansion builds', SOLIDS.length > 80 && WORLD.children.length > 15, SOLIDS.length + ' solids, ' + WORLD.children.length + ' meshes');
@@ -2361,8 +2377,12 @@ async function runSmoke() {
     ok('every cheese spot can be reached from the front door', !bad.length, bad.join(' '));
     bad = [];
     for (const rid of CHEESE_ROOMS) SPOTS[rid].forEach((sp, i) => { const on = SOLIDS.find((sd) => sd.kind === 'furn' && sp[0] >= sd.x0 && sp[0] <= sd.x1 && sp[2] >= sd.z0 && sp[2] <= sd.z1); if (!on || Math.abs(on.h - sp[1]) > 0.08) bad.push(rid + i + (on ? ' h' + on.h : ' floating')); });
+    bad = [];
+    for (const rid of CHEESE_ROOMS) SPOTS[rid].forEach((sp, i) => { const c = { x: sp[0], z: sp[2], y: sp[1] }; if (!standBy(c) || blockedLOS(P.x, P.z, 1.0, c.x, c.z, c.y + 0.1, true)) bad.push(rid + i); });
+    ok('every wheel can be reached from inside its own room', !bad.length, bad.join(' '));
     ok('every wheel sits on a piece of furniture', !bad.length, bad.join(' '));
     ok('spawn is clear', isFree(SPAWN.x, SPAWN.z, CFG.radius + 0.05));
+    ok('every creaky board is on bare wood', CREAKS.every(([x, z]) => surfaceAt(x, z) === 'wood' && isFree(x, z, 0.3)), CREAKS.filter(([x, z]) => surfaceAt(x, z) !== 'wood').join(' '));
     // --- spawn safety: stand still at the front door for 30 s
     resetRun(11); state = 'play';
     let maxN = 0; sim(30, () => { for (const g of guards) maxN = Math.max(maxN, g.notice); return state === 'play'; });
@@ -2408,18 +2428,20 @@ async function runSmoke() {
     // --- grab, exit, win, restart
     resetRun(21); state = 'play';
     for (const g of guards) { g.x = 40; g.z = 40; g.mode = 'wait'; g.waitT = 999; g.waitTotal = 999; }
-    const c0 = cheeses[0]; P.x = c0.x + 0.9; P.z = c0.z; P.yaw = Math.atan2(-(c0.x - P.x), -(c0.z - P.z)); step(DT);
+    const c0 = cheeses[0]; standBy(c0); step(DT);
     ok('the grab prompt finds the wheel in front of you', nearCheese === c0, nearCheese ? nearCheese.type.name : 'none');
     ok('grabbing takes the wheel', tryGrab() && c0.taken && run.got === 1);
+    { const cs = cheeses.find((c) => c.room === 'dining'); cs.x = 22.4; cs.z = 8.38; P.x = 22.4; P.z = 7.6; P.yaw = Math.PI; step(DT);
+      ok('you can not grab a wheel through a wall', nearCheese !== cs, 'dining sideboard from the kitchen'); }
     P.x = MW - 0.6; P.z = EXIT.z; P.yaw = -Math.PI / 2; IN.az = 1; sim(1.5); IN.az = 0;
     ok('the back door stays shut until you have every wheel', P.x < MW && state === 'play', 'x ' + P.x.toFixed(2));
-    for (const c of cheeses) if (!c.taken) { P.x = c.x; P.z = c.z + 0.9; collideCircle(P, CFG.radius); P.yaw = Math.atan2(-(c.x - P.x), -(c.z - P.z)); step(DT); tryGrab(); }
+    for (const c of cheeses) if (!c.taken) { standBy(c); step(DT); tryGrab(); }
     ok('all six wheels can be grabbed', run.got === 6 && doorOpening, run.got + '/6');
     P.x = MW - 0.8; P.z = EXIT.z; P.yaw = -Math.PI / 2; IN.az = 1; const tEsc = sim(5, () => state === 'play'); IN.az = 0;
     ok('walking out the open back door wins', state === 'escape', 'after ' + tEsc.toFixed(2) + ' s');
     sim(1.6);
     ok('winning shows the result card with your time', state === 'over' && /got away|getaway/i.test($('resTitle').textContent) && /Best time/.test($('resStats').textContent));
-    startRun(); smokeDriving = true;
+    startRun(); smokeDriving = true; await new Promise((r) => setTimeout(r, 400));
     ok('restart puts everything back', state === 'play' && run.got === 0 && run.time === 0 && cheeses.every((c) => !c.taken && c.grp.visible !== false) && !doorOpening && EXIT.solid.on && guards.every((g) => g.x === g.route[0].x && g.z === g.route[0].z && g.notice === 0) && $('result').classList.contains('off'));
     // --- pause
     const gp = guards.map((g) => [g.x, g.z]); state = 'pause'; const tm = run.time; sim(2); 
@@ -2429,9 +2451,11 @@ async function runSmoke() {
     resetRun(31); state = 'play'; P.yaw = 0; const z0 = P.z; stick.y = 1; sim(0.6); stick.y = 0;
     ok('the touch stick walks you forward', z0 - P.z > 0.9, (z0 - P.z).toFixed(2) + ' m');
     // --- save / load
-    resetRun(41); state = 'play'; const cs = cheeses[2]; P.x = cs.x; P.z = cs.z + 0.9; collideCircle(P, CFG.radius); P.yaw = Math.atan2(-(cs.x - P.x), -(cs.z - P.z)); step(DT); tryGrab(); P.x = 12.3; P.z = 17.7; run.time = 42;
+    resetRun(41); state = 'play'; const cs = cheeses[2]; standBy(cs); step(DT); tryGrab(); P.x = 12.3; P.z = 17.7; run.time = 42;
     const snap = JSON.parse(JSON.stringify(SAVE.save())); resetRun(1); SAVE.load(snap);
-    ok('save and continue restores the heist', state === 'pause' && run.got === 1 && cheeses[2].taken && Math.abs(P.x - 12.3) < 1e-6 && run.time === 42 && cheeses.map((c) => c.type.id).join() === snap && true || (state === 'pause' && run.got === 1 && cheeses[2].taken && run.time === 42), 'got ' + run.got);
+    const gsnap = snap.guards;
+    ok('save and continue restores the heist', state === 'pause' && run.got === 1 && cheeses[2].taken && !cheeses[0].taken && Math.abs(P.x - 12.3) < 1e-6 && Math.abs(P.z - 17.7) < 1e-6 && run.time === 42 && run.seed === snap.seed &&
+      guards.every((g, i) => Math.abs(g.x - gsnap[i][0]) < 1e-6 && Math.abs(g.z - gsnap[i][1]) < 1e-6 && g.ti === gsnap[i][3]), 'got ' + run.got);
     $('pause').classList.add('off'); state = 'play';
     // --- sound sprite covers every clip the game plays
     const need = ['step_wood', 'step_carpet', 'step_tile', 'gstep', 'creak', 'grab', 'huh', 'hey', 'whistle', 'sting', 'heart', 'door', 'win', 'ui', 'pause'];
@@ -2441,7 +2465,7 @@ async function runSmoke() {
     for (const seed of [101, 202, 303]) { const r = botRun(seed, true); wins.push(r); }
     ok('a careful sneaking bot steals every wheel and escapes (3 seeds)', wins.every((r) => r.ok), wins.map((r) => (r.ok ? 'won ' + r.t + 's close ' + r.close : r.state + ' ' + r.got + '/6 by ' + r.caughtBy + ' ' + (r.why || ''))).join(' | '));
     for (const seed of [101, 202, 303]) { const r = botRun(seed, false); losses.push(r); }
-    ok('a bot that just walks the shortest way gets caught', losses.every((r) => !r.ok), losses.map((r) => (r.ok ? 'WON ' + r.t + 's' : 'caught by ' + r.caughtBy + ' at ' + r.got + '/6')).join(' | '));
+    ok('a bot that just walks the shortest way gets caught', losses.every((r) => r.state === 'caught' && r.caughtBy), losses.map((r) => (r.ok ? 'WON ' + r.t + 's' : 'caught by ' + r.caughtBy + ' at ' + r.got + '/6')).join(' | '));
   } catch (e) { ok('no exceptions', false, e && e.stack ? e.stack.split('\n').slice(0, 3).join(' / ') : String(e)); }
   const pass = R.filter((r) => r[0]).length;
   document.title = (pass === R.length ? 'SMOKE PASS ' : 'SMOKE FAIL ') + pass + '/' + R.length;
