@@ -2,1095 +2,2144 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>PATHOGEN</title>
 <script src="glitchbox-save.js"></script>
-<script src="https://unpkg.com/topojson@3/dist/topojson.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&family=IBM+Plex+Serif:ital,wght@0,600;1,500&display=swap" rel="stylesheet">
 <style>
-*{margin:0;padding:0;box-sizing:border-box}
-body{background:#050f08;color:#80ff80;font-family:'Courier New',monospace;height:100vh;display:flex;flex-direction:column;overflow:hidden;user-select:none}
-#topbar{display:flex;justify-content:space-between;align-items:center;padding:7px 16px;background:#071210;border-bottom:1px solid #1a3a1a;flex-shrink:0;gap:12px}
-.dname{font-size:17px;color:#00ff88;font-weight:bold;letter-spacing:3px;min-width:140px}
-.stats{display:flex;gap:20px}
-.stat{display:flex;flex-direction:column;align-items:center}
-.sval{font-size:15px;font-weight:bold}
-.slabel{font-size:9px;opacity:.5;letter-spacing:1px}
-.si .sval{color:#ffaa00}.sd .sval{color:#ff4444}.sh .sval{color:#44ff88}.sc .sval{color:#4488ff}
-#cure-bar-wrap{flex:1;height:6px;background:#0a1a0a;border:1px solid #1a3a1a;border-radius:3px;overflow:hidden;max-width:200px}
-#cure-bar{height:100%;background:#2255ff;width:0%;transition:width .3s}
-#sdate{font-size:12px;color:#3a6a3a;min-width:60px;text-align:right}
-#main{display:flex;flex:1;overflow:hidden}
-#map-container{flex:1;position:relative;overflow:hidden}
-#map-container::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(to bottom,transparent 0px,transparent 2px,rgba(0,0,0,0.07) 2px,rgba(0,0,0,0.07) 3px);pointer-events:none;z-index:5}
-canvas{display:block}
-#side{width:290px;background:#071210;border-left:1px solid #1a3a1a;display:flex;flex-direction:column}
-#tabs{display:flex;border-bottom:1px solid #1a3a1a;flex-shrink:0}
-.tab{flex:1;padding:8px 4px;text-align:center;font-size:10px;cursor:pointer;color:#2a5a2a;border-bottom:2px solid transparent;letter-spacing:1px;transition:all .2s}
-.tab:hover{color:#80ff80}.tab.on{color:#00ff88;border-bottom-color:#00ff88}
-#evo{flex:1;overflow-y:auto;padding:10px;display:grid;grid-template-columns:1fr 1fr;gap:7px;align-content:start}
-.enode{border:1px solid #1a3a1a;border-radius:4px;padding:7px;cursor:pointer;background:#080f08;transition:all .2s;position:relative}
-.enode:hover:not(.elocked):not(.eowned){border-color:#00ff88;background:#0d200d}
-.enode.eowned{border-color:#006633;background:#081808}
-.enode.eowned::after{content:'✓';position:absolute;top:4px;right:6px;color:#00ff88;font-size:11px}
-.enode.elocked{opacity:.25;cursor:not-allowed}
-.ename{font-size:11px;color:#70cc70;margin-bottom:2px}
-.ecost{font-size:10px;color:#ccaa00}
-.edesc{font-size:9px;color:#3a5a3a;margin-top:3px;line-height:1.3}
-#dna-bar{padding:9px 12px;border-top:1px solid #1a3a1a;font-size:13px;color:#ccaa00;flex-shrink:0;text-align:center;letter-spacing:1px}
-#bot{display:flex;align-items:center;gap:10px;padding:7px 14px;background:#071210;border-top:1px solid #1a3a1a;flex-shrink:0}
-.sbtn{padding:4px 11px;background:#080f08;border:1px solid #1a3a1a;color:#80ff80;cursor:pointer;font-family:'Courier New',monospace;font-size:12px;border-radius:3px;transition:all .2s}
-.sbtn:hover{border-color:#00ff88}.sbtn.on{border-color:#00ff88;background:#0a1f0a;color:#00ff88}
-#notifs{position:absolute;bottom:36px;left:16px;display:flex;flex-direction:column;gap:2px;pointer-events:none;z-index:20}
-.notif{font-size:11px;white-space:nowrap;animation:nf 4s ease forwards;background:#071210cc;padding:2px 8px;border-left:2px solid currentColor;border-radius:2px}
-@keyframes nf{0%{opacity:0;transform:translateY(-8px)}10%{opacity:1;transform:translateY(0)}80%{opacity:1}100%{opacity:0}}
-@keyframes tickerScroll{from{transform:translateX(100%)}to{transform:translateX(-200%)}}
-#tip{position:absolute;background:#071210ee;border:1px solid #1a5a1a;border-radius:4px;padding:8px 11px;font-size:11px;pointer-events:none;display:none;z-index:50;min-width:150px}
-#tip .tn{font-size:13px;color:#00ff88;margin-bottom:5px}
-#tip .tr{display:flex;justify-content:space-between;gap:12px;margin-bottom:2px}
-#tip .tl{color:#3a5a3a}
-.overlay{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;z-index:200;flex-direction:column;gap:18px}
-.overlay h1{font-size:44px;letter-spacing:8px}
-.overlay p{font-size:14px;color:#3a6a3a;max-width:380px;text-align:center;line-height:1.6}
-.overlay input{background:#080f08;border:1px solid #1a4a1a;color:#80ff80;padding:9px 14px;font-family:'Courier New',monospace;font-size:15px;border-radius:4px;width:280px;outline:none;text-align:center;letter-spacing:2px}
-.overlay input:focus{border-color:#00ff88}
-.pbtn{padding:11px 30px;background:#0a1f0a;border:1px solid #009944;color:#00ff88;cursor:pointer;font-family:'Courier New',monospace;font-size:15px;border-radius:4px;letter-spacing:3px;transition:all .2s}
-.pbtn:hover{background:#0d2a0d;border-color:#00ff88}
-#hint{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);font-size:13px;color:#3a6a3a;pointer-events:none;display:none;animation:pulse 1.5s ease-in-out infinite}
-@keyframes pulse{0%,100%{opacity:.4}50%{opacity:1}}
-::-webkit-scrollbar{width:3px}
-::-webkit-scrollbar-thumb{background:#1a3a1a;border-radius:2px}
+:root{
+  --paper:#ECE5D3;--paper-2:#E2D9C2;--paper-3:#D3C7AB;--card:#F6F1E4;
+  --ink:#211D18;--ink-2:#4F473B;--ink-3:#857A66;--rule:#BCAF94;
+  --red:#B3261E;--red-2:#D65A31;--ox:#4A1A16;--blue:#1D6380;--blue-2:#6A9FB3;--amber:#A86F07;--amber-2:#E1A92C;
+  --t-acc:#B3261E;--s-acc:#6E2A1C;--a-acc:#1D6380;
+  --gut:92px;--side:348px;--top:58px;--bot:44px;--tw:44px;--tg:10px;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;--sans:'IBM Plex Sans Condensed','Arial Narrow',sans-serif;--serif:'IBM Plex Serif',Georgia,serif;
+}
+@media (hover:none){:root{--gut:176px}}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--paper)}
+body{color:var(--ink);font-family:var(--sans);overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+#app{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr) var(--side);grid-template-rows:var(--top) minmax(0,1fr) var(--bot)}
+
+/* ── top: situation report strip ── */
+#top{grid-column:1/-1;display:flex;align-items:stretch;gap:0;padding-left:var(--gut);background:var(--paper-2);border-bottom:3px double var(--ink-2);position:relative;z-index:6}
+.blk{display:flex;flex-direction:column;justify-content:center;padding:0 14px;border-right:1px solid var(--rule);min-width:0}
+.eyebrow{font-size:10px;font-weight:600;letter-spacing:.16em;color:var(--ink-3);text-transform:uppercase;white-space:nowrap}
+#vn{font-weight:700;font-size:20px;letter-spacing:.04em;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px;text-transform:uppercase}
+.stat b{font-family:var(--mono);font-weight:600;font-size:19px;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat.inf b{color:var(--red)}.stat.dead b{color:var(--ox)}.stat.hl b{color:var(--ink-2)}
+#cureblk{flex:1;min-width:150px;max-width:340px}
+.cure-hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.cure-hd b{font-family:var(--mono);font-size:17px;color:var(--blue);font-variant-numeric:tabular-nums}
+#curebar{position:relative;height:9px;margin:3px 0 2px;background:var(--card);border:1px solid var(--ink-2);overflow:hidden}
+#curefill{position:absolute;left:0;top:0;bottom:0;width:0;background:repeating-linear-gradient(135deg,var(--blue) 0 5px,#2b7694 5px 8px);transition:width .4s ease}
+#curebar i{position:absolute;top:0;bottom:0;width:1px;background:rgba(33,29,24,.35)}
+#cure-note{font-size:11px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cureblk.hot #cure-note{color:var(--red);font-weight:600}
+#cureblk.hot #curebar{animation:barflash 1s steps(2) infinite}
+@keyframes barflash{50%{border-color:var(--red)}}
+#dayblk{border-right:0;align-items:flex-end;margin-left:auto;padding-right:16px}
+#dayblk b{font-family:var(--mono);font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+
+/* ── map ── */
+#mapwrap{position:relative;overflow:hidden;background:#C9D5D1;grid-column:1;grid-row:2}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#mapwrap.picking #map{cursor:crosshair}
+#pickchip{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--card);font-weight:700;letter-spacing:.16em;font-size:13px;padding:7px 14px 6px;display:none;white-space:nowrap;box-shadow:3px 3px 0 rgba(33,29,24,.25)}
+#mapwrap.picking #pickchip{display:block;animation:chip 1.6s ease-in-out infinite}
+@keyframes chip{50%{transform:translateX(-50%) translateY(2px)}}
+#pausetag{position:absolute;top:12px;right:14px;font-family:var(--mono);font-weight:600;font-size:12px;letter-spacing:.2em;color:var(--card);background:var(--ink-2);padding:4px 9px;display:none}
+#app.paused #pausetag{display:block}
+#breaking{position:absolute;top:0;left:0;right:0;display:flex;align-items:stretch;transform:translateY(-110%);transition:transform .35s cubic-bezier(.2,.9,.3,1.2);z-index:4;pointer-events:none}
+#breaking.on{transform:none}
+#breaking b{background:var(--red);color:#fff;font-weight:700;letter-spacing:.18em;font-size:13px;padding:8px 12px;display:flex;align-items:center}
+#breaking span{flex:1;background:var(--card);border-bottom:2px solid var(--red);font-family:var(--serif);font-weight:600;font-size:16px;padding:7px 14px;display:flex;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#breaking.blue b{background:var(--blue)}#breaking.blue span{border-color:var(--blue)}
+#toasts{position:absolute;left:12px;bottom:12px;display:flex;flex-direction:column-reverse;gap:5px;pointer-events:none;z-index:3;max-width:min(360px,70%)}
+.toast{background:var(--card);border:1px solid var(--rule);border-left:4px solid var(--ink-2);padding:5px 10px 5px 8px;font-size:13px;font-weight:500;box-shadow:2px 2px 0 rgba(33,29,24,.12);animation:tin .25s ease-out;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .4s,transform .4s}
+.toast.out{opacity:0;transform:translateX(-12px)}
+.toast em{font-style:normal;font-family:var(--mono);font-weight:600;color:var(--amber);margin-left:6px}
+.toast.reach{border-left-color:var(--red)}.toast.close{border-left-color:var(--blue)}.toast.dna{border-left-color:var(--amber-2)}.toast.fall{border-left-color:var(--ink)}.toast.cure{border-left-color:var(--blue)}
+@keyframes tin{from{opacity:0;transform:translateY(8px)}}
+#card{position:absolute;z-index:5;width:212px;background:var(--card);border:1.5px solid var(--ink-2);box-shadow:4px 4px 0 rgba(33,29,24,.18);padding:9px 11px 10px;display:none;pointer-events:none;font-size:12px}
+#card.on{display:block}#card.pin{pointer-events:auto}
+#card h3{font-size:17px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;line-height:1.1;margin-bottom:2px}
+#card .st{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.14em;padding:1px 5px;border:1.5px solid currentColor;margin-bottom:7px;transform:rotate(-2deg)}
+#card .row{display:flex;justify-content:space-between;gap:8px;margin-top:3px}
+#card .row span{color:var(--ink-3)}#card .row b{font-family:var(--mono);font-weight:600}
+#card .bar{height:5px;background:var(--paper-2);margin:2px 0 4px;position:relative;overflow:hidden}
+#card .bar i{position:absolute;left:0;top:0;bottom:0}
+#card .flags{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+#card .flags span{font-size:10px;font-weight:600;letter-spacing:.08em;padding:2px 5px;border:1px solid var(--rule);color:var(--ink-3)}
+#card .flags span.shut{border-color:var(--blue);color:#fff;background:var(--blue)}
+#card .go{display:none;width:100%;margin-top:9px;padding:8px 0 7px;background:var(--red);color:#fff;font-weight:700;letter-spacing:.16em;font-size:14px;box-shadow:2px 2px 0 var(--ox)}
+#card.pick .go{display:block}
+#card .go:active{transform:translate(1px,1px);box-shadow:1px 1px 0 var(--ox)}
+
+/* ── evolution panel ── */
+#side{grid-column:2;grid-row:2/4;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;background:var(--paper-2);border-left:3px double var(--ink-2);min-height:0;z-index:5}
+#dnahead{display:flex;gap:12px;align-items:center;padding:10px 14px 9px;border-bottom:1px solid var(--rule)}
+#dnabox{display:flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;background:var(--ink);color:var(--amber-2);box-shadow:2px 2px 0 rgba(33,29,24,.2);transition:transform .15s}
+#dnabox.bump{transform:scale(1.12)}
+#dnabox b{font-family:var(--mono);font-size:22px;font-weight:600;min-width:28px;text-align:right}
+#dnabox span{font-size:10px;font-weight:700;letter-spacing:.14em;color:var(--card)}
+.helix{width:18px;height:22px;flex:none}
+#meters{flex:1;display:flex;flex-direction:column;gap:4px;min-width:0}
+.meter{display:grid;grid-template-columns:78px 1fr;align-items:center;gap:6px;font-size:10px;font-weight:600;letter-spacing:.1em;color:var(--ink-2)}
+.meter i{height:7px;background:var(--card);border:1px solid var(--ink-3);position:relative;overflow:hidden}
+.meter i b{position:absolute;left:0;top:0;bottom:0;width:0;transition:width .6s cubic-bezier(.3,1.4,.5,1)}
+#m-inf i b{background:var(--red)}#m-sev i b{background:var(--amber-2)}#m-leth i b{background:var(--ox)}
+#side-x{display:none;width:32px;height:32px;font-size:22px;line-height:1;color:var(--ink-2);border:1.5px solid var(--ink-3);flex:none}
+#tabs{display:flex;gap:4px;padding:8px 12px 0;border-bottom:1.5px solid var(--ink-2)}
+#tabs button{flex:1;font-size:12px;font-weight:700;letter-spacing:.1em;padding:7px 2px 6px;border:1.5px solid var(--rule);border-bottom:0;background:var(--paper-3);color:var(--ink-3);margin-bottom:-1.5px;position:relative}
+#tabs button.on{background:var(--card);color:var(--ink);border-color:var(--ink-2)}
+#tabs button.on::after{content:'';position:absolute;left:0;right:0;bottom:-2px;height:3px;background:var(--card)}
+#tabs button[data-t=t].on{box-shadow:inset 0 3px 0 var(--t-acc)}#tabs button[data-t=s].on{box-shadow:inset 0 3px 0 var(--s-acc)}#tabs button[data-t=a].on{box-shadow:inset 0 3px 0 var(--a-acc)}
+#tabs button .dot{position:absolute;top:4px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--amber-2);display:none}
+#tabs button.can .dot{display:block}
+#treebox{overflow:auto;background:var(--card);min-height:0;overscroll-behavior:contain}
+#tree{position:relative;margin:14px auto 16px}
+#links{position:absolute;inset:0;overflow:visible;pointer-events:none}
+.tile{position:absolute;width:var(--tw);height:var(--tw);border:1.5px solid var(--ink-2);background:#fff;border-radius:2px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-family:var(--mono);box-shadow:2px 2px 0 rgba(33,29,24,.16);transition:transform .12s ease,box-shadow .12s ease;color:var(--ink)}
+.tile .k{font-size:16px;font-weight:600;line-height:1;letter-spacing:-.02em}
+.tile .n{position:absolute;top:1px;left:3px;font-size:9px;font-weight:600;opacity:.75}
+.tile .c{position:absolute;bottom:1px;right:3px;font-size:10px;font-weight:600;color:var(--amber)}
+.tile.buy::before{content:'';position:absolute;top:3px;right:3px;width:6px;height:6px;border-radius:50%;background:var(--amber-2);box-shadow:0 0 0 1.5px #fff}
+.tile.poor .c{color:var(--red)}
+.tile.owned{background:var(--acc);border-color:var(--acc);color:#fff;box-shadow:2px 2px 0 rgba(33,29,24,.28)}
+.tile.owned .c{display:none}
+.tile.owned::after{content:'';position:absolute;right:3px;bottom:4px;width:8px;height:4px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg)}
+.tile.locked{background:repeating-linear-gradient(135deg,transparent 0 4px,rgba(33,29,24,.07) 4px 5px),var(--paper);border-style:dashed;border-color:var(--ink-3);color:var(--ink-3);box-shadow:none}
+.tile.sel{outline:2.5px solid var(--ink);outline-offset:3px;transform:translate(-1px,-1px);box-shadow:3px 3px 0 rgba(33,29,24,.25)}
+.tile.flash{animation:tflash .55s ease-out}
+@keyframes tflash{0%{transform:scale(1.35)}45%{transform:scale(.92)}100%{transform:scale(1)}}
+#detail{border-top:1.5px solid var(--ink-2);padding:10px 14px 12px;background:var(--paper-2);display:flex;flex-direction:column;gap:6px;min-height:150px}
+.d-top{display:flex;gap:10px;align-items:center}
+.d-top .tile{position:relative;flex:none;cursor:default}
+.d-name{font-size:18px;font-weight:700;line-height:1.05;text-transform:uppercase;letter-spacing:.02em}
+.d-req{font-size:11px;color:var(--ink-3);font-weight:600;letter-spacing:.06em}
+.d-desc{font-size:13.5px;line-height:1.3;color:var(--ink-2)}
+.d-fx{display:flex;flex-wrap:wrap;gap:4px}
+.d-fx span{font-size:10.5px;font-weight:700;letter-spacing:.06em;padding:2px 6px;background:var(--card);border:1px solid var(--rule);white-space:nowrap}
+.d-fx .up-inf{color:var(--red);border-color:#d9a59e}.d-fx .up-sev{color:var(--amber);border-color:#dcc08a}.d-fx .up-leth{color:var(--ox);border-color:#b99a95}.d-fx .up-cure{color:var(--blue);border-color:#9bbccb}
+#evolve{margin-top:auto;padding:10px 0 9px;background:var(--ink);color:var(--amber-2);font-weight:700;font-size:15px;letter-spacing:.14em;box-shadow:3px 3px 0 rgba(33,29,24,.25)}
+#evolve:active:not(:disabled){transform:translate(2px,2px);box-shadow:1px 1px 0 rgba(33,29,24,.25)}
+#evolve:disabled{background:var(--paper-3);color:var(--ink-3);box-shadow:none;cursor:default}
+
+/* ── bottom: speed + wire ── */
+#bot{grid-column:1;grid-row:3;display:flex;align-items:center;gap:10px;padding:0 10px 0 12px;background:var(--paper-2);border-top:3px double var(--ink-2);min-width:0;z-index:5}
+#speeds{display:flex;border:1.5px solid var(--ink-2);flex:none}
+#speeds button{width:40px;height:28px;font-family:var(--mono);font-weight:600;font-size:13px;border-right:1px solid var(--rule);display:flex;align-items:center;justify-content:center}
+#speeds button:last-child{border-right:0}
+#speeds button.on{background:var(--ink);color:var(--card)}
+#speeds svg,#snd svg{width:14px;height:14px}
+#snd{width:32px;height:30px;border:1.5px solid var(--ink-2);display:flex;align-items:center;justify-content:center;flex:none}
+#snd.off{color:var(--ink-3);border-color:var(--rule)}
+#wire{flex:1;min-width:0;display:flex;align-items:center;gap:9px;overflow:hidden}
+#wire .tag{flex:none;font-weight:700;font-size:11px;letter-spacing:.18em;padding:3px 6px 2px;background:var(--ink-2);color:var(--card)}
+#wire-t{font-family:var(--serif);font-style:italic;font-weight:500;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#wire-t::after{content:'';display:inline-block;width:7px;height:2px;background:var(--ink-2);margin-left:2px;vertical-align:middle;animation:blink .9s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+#fab{display:none}
+
+/* ── overlays: case file + final report ── */
+.ov{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(43,37,29,.42)}
+.ov[hidden]{display:none}
+.sheet{position:relative;width:min(560px,100%);max-height:100%;overflow:auto;background:var(--card);border:1.5px solid var(--ink-2);box-shadow:8px 8px 0 rgba(33,29,24,.28);padding:22px 28px 24px;animation:sheet .45s cubic-bezier(.2,.9,.3,1.15)}
+.sheet::before{content:'';position:absolute;inset:6px;border:1px solid var(--rule);pointer-events:none}
+@keyframes sheet{from{opacity:0;transform:translateY(24px) rotate(-1.5deg)}}
+.sheet-hd{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.16em;color:var(--ink-3);border-bottom:1.5px solid var(--ink-2);padding-bottom:7px;margin-bottom:14px}
+.start h1{font-size:64px;font-weight:700;letter-spacing:.06em;line-height:.95;text-align:center}
+.start h1 .bio{display:inline-block;width:.62em;height:.62em;vertical-align:.05em;margin:0 .08em}
+.lede{text-align:center;font-family:var(--serif);font-style:italic;font-weight:500;font-size:17px;color:var(--ink-2);margin:8px 0 18px}
+.field{display:block;font-size:11px;font-weight:700;letter-spacing:.16em;color:var(--ink-3);text-align:center}
+.field input{display:block;width:100%;max-width:330px;margin:6px auto 0;padding:10px 12px 9px;font-family:var(--mono);font-weight:600;font-size:20px;letter-spacing:.12em;text-align:center;text-transform:uppercase;color:var(--ink);background:#fff;border:1.5px solid var(--ink-2);border-radius:0;outline:none;box-shadow:inset 2px 2px 0 rgba(33,29,24,.08)}
+.field input:focus{border-color:var(--red)}
+.field input::placeholder{color:#c2b79f}
+.stampbtn{display:block;margin:18px auto 0;padding:12px 40px 11px;font-weight:700;font-size:20px;letter-spacing:.22em;color:var(--red);border:3px solid var(--red);transform:rotate(-2deg);background:rgba(179,38,30,.04);transition:transform .12s,background .12s}
+.stampbtn:hover{background:rgba(179,38,30,.1);transform:rotate(-2deg) scale(1.03)}
+.stampbtn:active{transform:rotate(-2deg) scale(.96)}
+.end{width:min(640px,100%)}
+.end-top{display:flex;align-items:center;gap:18px;min-height:96px}
+.stamp{flex:none;font-weight:700;font-size:38px;letter-spacing:.12em;padding:6px 16px 4px;border:4px solid currentColor;color:var(--red);transform:rotate(-7deg);text-transform:uppercase;position:relative;mix-blend-mode:multiply}
+.stamp::after{content:'';position:absolute;inset:-4px;background:radial-gradient(circle at 20% 30%,transparent 0 2px,rgba(246,241,228,.55) 3px,transparent 4px) 0 0/13px 11px;pointer-events:none}
+.stamp.slam{animation:slam .42s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes slam{0%{opacity:0;transform:rotate(-14deg) scale(2.4)}60%{opacity:1;transform:rotate(-6deg) scale(.94)}100%{transform:rotate(-7deg) scale(1)}}
+.stamp.cure{color:var(--blue)}.stamp.burnout{color:var(--ink-2)}
+#end-title{font-size:22px;font-weight:700;line-height:1.1;text-transform:uppercase}
+#end-sub{font-family:var(--serif);font-style:italic;font-size:15px;color:var(--ink-2);margin-top:4px;line-height:1.35}
+#end-chart{display:block;width:100%;height:150px;margin:14px 0 8px;border:1px solid var(--rule);background:#fff}
+.legend{display:flex;gap:14px;font-size:11px;font-weight:600;letter-spacing:.1em;color:var(--ink-3)}
+.legend i{display:inline-block;width:14px;height:4px;margin-right:5px;vertical-align:middle}
+#end-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--rule);border:1px solid var(--rule);margin-top:12px}
+#end-stats div{background:var(--card);padding:7px 10px}
+#end-stats span{display:block;font-size:10px;font-weight:700;letter-spacing:.14em;color:var(--ink-3)}
+#end-stats b{font-family:var(--mono);font-size:18px;font-weight:600}
+#ov-rotate{display:none;position:fixed;inset:0;z-index:60;background:var(--paper);align-items:center;justify-content:center;flex-direction:column;gap:14px;font-weight:700;font-size:20px;letter-spacing:.1em;text-align:center;padding:30px}
+#ov-rotate svg{width:70px;height:70px;animation:rot 2s ease-in-out infinite}
+@keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (hover:none) and (orientation:portrait){#ov-rotate{display:flex}}
+.fly{position:fixed;z-index:70;font-family:var(--mono);font-weight:600;font-size:18px;color:var(--amber);pointer-events:none;text-shadow:0 1px 0 #fff,0 0 4px #fff;transition:transform .7s cubic-bezier(.5,0,.8,.6),opacity .7s}
+#smokeout{position:fixed;left:0;bottom:0;max-height:50%;overflow:auto;z-index:99;background:#fff;color:#000;font:11px/1.3 monospace;padding:6px;display:none}
+
+/* ── compact (phones, small windows): evolution becomes a drawer ── */
+@media (max-width:900px),(max-height:520px){
+  :root{--top:46px;--bot:38px;--tw:40px;--tg:9px}
+  #app{grid-template-columns:minmax(0,1fr)}
+  #top .eyebrow{font-size:8.5px;letter-spacing:.12em}
+  .blk{padding:0 8px}
+  #vn{font-size:15px;max-width:96px}
+  .stat b{font-size:14px}
+  .cure-hd b{font-size:13px}
+  #cure-note{display:none}
+  #dayblk b{font-size:16px}#dayblk{padding-right:10px}
+  #blk-cty{display:none}
+  #side{position:fixed;top:var(--top);right:0;bottom:0;width:min(600px,86vw);grid-template-columns:minmax(0,1fr) 196px;grid-template-rows:auto auto minmax(0,1fr);transform:translateX(104%);transition:transform .3s cubic-bezier(.2,.9,.3,1);box-shadow:-6px 0 0 rgba(33,29,24,.15);z-index:20}
+  #side.open{transform:none}
+  #dnahead{grid-column:1/-1;padding:6px 10px}
+  #dnabox b{font-size:18px}
+  .meter{grid-template-columns:66px 1fr;font-size:9px}
+  #meters{gap:2px}
+  #side-x{display:block}
+  #tabs{grid-column:1;padding:6px 8px 0}
+  #tabs button{font-size:10.5px;padding:6px 1px 5px}
+  #treebox{grid-column:1}
+  #tree{margin:10px auto 12px}
+  #detail{grid-column:2;grid-row:2/4;border-top:0;border-left:1.5px solid var(--ink-2);padding:8px 10px 10px;min-height:0;overflow:auto}
+  .d-name{font-size:15px}.d-desc{font-size:12px}
+  #evolve{font-size:13px;padding:9px 0 8px}
+  #bot{grid-column:1}
+  #speeds button{width:34px;height:26px}
+  #wire-t{font-size:13px}
+  #wire .tag{display:none}
+  #fab{display:flex;position:absolute;right:10px;bottom:10px;z-index:6;align-items:center;gap:6px;padding:7px 12px 6px 8px;background:var(--ink);color:var(--card);font-weight:700;letter-spacing:.12em;font-size:13px;box-shadow:3px 3px 0 rgba(33,29,24,.3)}
+  #fab b{font-family:var(--mono);font-size:17px;color:var(--amber-2)}
+  #fab.can{animation:fab 1.4s ease-in-out infinite}
+  @keyframes fab{50%{box-shadow:3px 3px 0 rgba(33,29,24,.3),0 0 0 5px rgba(225,169,44,.45)}}
+  #card{width:190px;font-size:11px}
+  #breaking span{font-size:13px}#breaking b{font-size:11px;padding:6px 9px}
+  .toast{font-size:11.5px;padding:4px 8px 4px 7px}
+  #toasts{bottom:8px;left:8px;max-width:60%}
+  .start h1{font-size:44px}.lede{font-size:14px;margin:4px 0 10px}
+  .sheet{padding:14px 18px 16px}.sheet-hd{margin-bottom:8px}
+  .stampbtn{margin-top:12px;padding:9px 30px 8px;font-size:17px}
+  .field input{font-size:17px;padding:7px 10px 6px}
+  .end-top{min-height:70px;gap:12px}.stamp{font-size:26px}
+  #end-title{font-size:17px}#end-sub{font-size:13px}
+  #end-chart{height:92px;margin:8px 0 6px}
+  #end-stats b{font-size:14px}#end-stats div{padding:4px 8px}
+}
+@media (max-height:520px){
+  .end .legend{display:none}
+  #end-chart{height:74px;margin:6px 0 2px}
+  #end-stats{grid-template-columns:repeat(6,1fr);margin-top:6px}
+  #end-stats span{font-size:8.5px;letter-spacing:.05em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #end-stats b{font-size:13px}
+  .end .stampbtn{margin-top:10px}
+  .end-top{min-height:58px}
+}
+@media (hover:none){.ov{padding-top:50px;padding-bottom:8px}}
+@media (max-width:700px){#blk-hl{display:none}}
 </style>
 </head>
 <body>
+<div id="app">
+  <header id="top">
+    <div class="blk" id="blk-id"><div class="eyebrow">Situation report</div><div id="vn">PATHOGEN</div></div>
+    <div class="blk stat inf"><div class="eyebrow">Infected</div><b id="n-inf">0</b></div>
+    <div class="blk stat dead"><div class="eyebrow">Dead</div><b id="n-dead">0</b></div>
+    <div class="blk stat hl" id="blk-hl"><div class="eyebrow">Healthy</div><b id="n-hl">7.25B</b></div>
+    <div class="blk stat" id="blk-cty"><div class="eyebrow">Countries</div><b id="n-cty">0/84</b></div>
+    <div class="blk" id="cureblk"><div class="cure-hd"><span class="eyebrow">Cure</span><b id="n-cure">0.0%</b></div><div id="curebar"><div id="curefill"></div><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i></div><div id="cure-note">Nobody has noticed yet</div></div>
+    <div class="blk" id="dayblk"><div class="eyebrow">Day</div><b id="n-day">0</b></div>
+  </header>
 
-<div class="overlay" id="ov-start">
-  <h1 style="color:#00ff88">PATHOGEN</h1>
-  <p>Engineer a virus. Infect every human on Earth before a cure is developed.</p>
-  <input id="vname" type="text" placeholder="NAME YOUR VIRUS" maxlength="22" />
-  <button class="pbtn" id="startbtn">RELEASE</button>
-</div>
-
-<div class="overlay" id="ov-win" style="display:none">
-  <h1 style="color:#ff3300">EXTINCTION</h1>
-  <p id="wmsg"></p>
-  <button class="pbtn" onclick="location.reload()">AGAIN</button>
-</div>
-
-<div class="overlay" id="ov-lose" style="display:none">
-  <h1 style="color:#2255ff">CONTAINED</h1>
-  <p id="lmsg"></p>
-  <button class="pbtn" onclick="location.reload()">TRY AGAIN</button>
-</div>
-
-<div id="topbar">
-  <div class="dname" id="dname">PATHOGEN</div>
-  <div class="stats">
-    <div class="stat si"><div class="sval" id="si">0</div><div class="slabel">INFECTED</div></div>
-    <div class="stat sd"><div class="sval" id="sd">0</div><div class="slabel">DEAD</div></div>
-    <div class="stat sh"><div class="sval" id="sh">7.9B</div><div class="slabel">HEALTHY</div></div>
-  </div>
-  <div id="cure-bar-wrap"><div id="cure-bar"></div></div>
-  <div style="font-size:10px;color:#2255ff;min-width:40px" id="curepct">CURE 0%</div>
-  <div id="sdate">Day 0</div>
-</div>
-
-<div id="main">
-  <div id="map-container">
+  <main id="mapwrap">
     <canvas id="map"></canvas>
-    <div id="notifs"></div>
-    <div id="tip">
-      <div class="tn" id="tn"></div>
-      <div class="tr"><span class="tl">Population</span><span id="tp"></span></div>
-      <div class="tr"><span class="tl">Infected</span><span id="ti" style="color:#ffaa00"></span></div>
-      <div style="height:4px;background:#0a1a0a;border-radius:2px;margin:2px 0"><div id="ti-bar" style="height:100%;background:#ffaa00;border-radius:2px;width:0%;transition:width 0.3s"></div></div>
-      <div class="tr"><span class="tl">Dead</span><span id="tdead" style="color:#ff4444"></span></div>
-      <div style="height:4px;background:#0a1a0a;border-radius:2px;margin:2px 0 4px"><div id="td-bar" style="height:100%;background:#ff4444;border-radius:2px;width:0%;transition:width 0.3s"></div></div>
-      <div class="tr"><span class="tl">Status</span><span id="ts"></span></div>
+    <div id="pickchip">CHOOSE PATIENT ZERO</div>
+    <div id="pausetag">PAUSED</div>
+    <div id="breaking"><b>BREAKING</b><span id="breaking-t"></span></div>
+    <div id="toasts"></div>
+    <div id="card"><h3 id="c-name"></h3><div class="st" id="c-st"></div>
+      <div class="row"><span>Population</span><b id="c-pop"></b></div>
+      <div class="row"><span>Infected</span><b id="c-inf" style="color:var(--red)"></b></div>
+      <div class="bar"><i id="c-ibar" style="background:var(--red)"></i></div>
+      <div class="row"><span>Dead</span><b id="c-dead" style="color:var(--ox)"></b></div>
+      <div class="bar"><i id="c-dbar" style="background:var(--ox)"></i></div>
+      <div class="flags" id="c-flags"></div>
+      <button class="go" id="c-go">START HERE</button>
     </div>
-    <div id="hint">Click a country to begin infection</div>
-  </div>
-  <div id="side">
-    <div id="tabs">
-      <div class="tab on" data-t="t">TRANSMISSION</div>
-      <div class="tab" data-t="s">SYMPTOMS</div>
-      <div class="tab" data-t="a">ABILITIES</div>
+    <button id="fab"><svg class="helix" viewBox="0 0 18 22"><use href="#i-helix"/></svg><b id="fab-dna">4</b>EVOLVE</button>
+  </main>
+
+  <aside id="side">
+    <div id="dnahead">
+      <div id="dnabox"><svg class="helix" viewBox="0 0 18 22"><use href="#i-helix"/></svg><b id="n-dna">4</b><span>DNA</span></div>
+      <div id="meters">
+        <div class="meter" id="m-inf">INFECTIVITY<i><b></b></i></div>
+        <div class="meter" id="m-sev">SEVERITY<i><b></b></i></div>
+        <div class="meter" id="m-leth">LETHALITY<i><b></b></i></div>
+      </div>
+      <button id="side-x" aria-label="Close">&times;</button>
     </div>
-    <div id="evo"></div>
-    <div id="dna-bar">🧬 DNA: <span id="dnacount">3</span></div>
+    <nav id="tabs"><button data-t="t" class="on">TRANSMISSION<i class="dot"></i></button><button data-t="s">SYMPTOMS<i class="dot"></i></button><button data-t="a">ABILITIES<i class="dot"></i></button></nav>
+    <div id="treebox"><div id="tree"><svg id="links"></svg></div></div>
+    <div id="detail">
+      <div class="d-top"><div class="tile" id="d-tile"><span class="k"></span></div><div><div class="d-name" id="d-name"></div><div class="d-req" id="d-req"></div></div></div>
+      <p class="d-desc" id="d-desc"></p>
+      <div class="d-fx" id="d-fx"></div>
+      <button id="evolve">EVOLVE</button>
+    </div>
+  </aside>
+
+  <footer id="bot">
+    <div id="speeds">
+      <button data-sp="0" aria-label="Pause"><svg viewBox="0 0 14 14"><rect x="2.5" y="2" width="3" height="10" fill="currentColor"/><rect x="8.5" y="2" width="3" height="10" fill="currentColor"/></svg></button>
+      <button data-sp="1" class="on">1&times;</button><button data-sp="2">2&times;</button><button data-sp="3">3&times;</button>
+    </div>
+    <button id="snd" aria-label="Sound"><svg viewBox="0 0 14 14"><path d="M1.5 5h2.5l3.5-3v10l-3.5-3H1.5z" fill="currentColor"/><path id="snd-w" d="M9.5 4.5c1 1.4 1 3.6 0 5M11.2 3c1.8 2.3 1.8 5.7 0 8" stroke="currentColor" stroke-width="1.3" fill="none"/><path id="snd-x" d="M9.5 5l3.5 4M13 5l-3.5 4" stroke="currentColor" stroke-width="1.4" style="display:none"/></svg></button>
+    <div id="wire"><span class="tag">WIRE</span><span id="wire-t"></span></div>
+  </footer>
+</div>
+
+<div class="ov" id="ov-start">
+  <div class="sheet start">
+    <div class="sheet-hd"><span>CASE FILE 0001</span><span>CLASSIFIED</span></div>
+    <h1>PATH<svg class="bio" viewBox="0 0 40 40"><use href="#i-bio"/></svg>GEN</h1>
+    <p class="lede">Infect the whole world before they find a cure.</p>
+    <label class="field">NAME YOUR PATHOGEN<input id="vname" type="text" maxlength="16" autocomplete="off" spellcheck="false"></label>
+    <button class="stampbtn" id="startbtn">RELEASE</button>
   </div>
 </div>
 
-<div id="bot">
-  <span style="font-size:10px;color:#2a5a2a;letter-spacing:1px">SPEED</span>
-  <button class="sbtn" data-sp="0">⏸</button>
-  <button class="sbtn on" data-sp="1">1×</button>
-  <button class="sbtn" data-sp="2">2×</button>
-  <button class="sbtn" data-sp="3">3×</button>
-  <div id="ticker-wrap" style="flex:1;overflow:hidden;position:relative;height:20px">
-    <div id="ticker" style="position:absolute;white-space:nowrap;font-size:11px;color:#2a6a3a;animation:none"></div>
+<div class="ov" id="ov-end" hidden>
+  <div class="sheet end">
+    <div class="sheet-hd"><span>FINAL REPORT</span><span id="end-day">DAY 0</span></div>
+    <div class="end-top"><div class="stamp" id="end-stamp">EXTINCT</div><div><h2 id="end-title"></h2><p id="end-sub"></p></div></div>
+    <canvas id="end-chart"></canvas>
+    <div class="legend"><span><i style="background:var(--red)"></i>INFECTED</span><span><i style="background:var(--ink)"></i>DEAD</span><span><i style="background:var(--blue)"></i>CURE</span></div>
+    <div id="end-stats"></div>
+    <button class="stampbtn" id="againbtn">PLAY AGAIN</button>
   </div>
 </div>
+
+<div id="ov-rotate"><svg viewBox="0 0 70 70"><rect x="22" y="8" width="26" height="54" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="35" cy="55" r="2.5" fill="currentColor"/></svg>TURN YOUR PHONE SIDEWAYS</div>
+<pre id="smokeout"></pre>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <g id="i-helix"><path d="M4 1c0 5 10 5 10 10S4 16 4 21M14 1c0 5-10 5-10 10s10 5 10 10" stroke="currentColor" stroke-width="2" fill="none"/><path d="M5.5 4h7M6 8h6M6 14h6M5.5 18h7" stroke="currentColor" stroke-width="1.3"/></g>
+    <g id="i-bio" fill="none" stroke="currentColor" stroke-width="3.4"><circle cx="20" cy="20" r="5"/><circle cx="20" cy="10.5" r="8"/><circle cx="11.8" cy="24.8" r="8"/><circle cx="28.2" cy="24.8" r="8"/></g>
+  </defs>
+</svg>
 
 <script>
-// ── COUNTRY DATA ─────────────────────────────────────────────────────────────
+// ═════ SIM-BEGIN (pure game rules: no DOM, no canvas; the balance harness runs this block in Node) ═════
 // [id, name, isoNum, lat, lon, pop, climate(0=arid,1=temp,2=humid,3=cold), wealth(1-3), port, airport]
 const CD = [
   ['usa','USA',840,38,-98,330e6,1,3,1,1],
-  ['canada','Canada',124,56,-96,38e6,3,3,1,1],
+  ['canada','Canada',124,56,-106,38e6,3,3,1,1],
   ['mexico','Mexico',484,23,-102,130e6,2,2,1,1],
-  ['cuba','Cuba',192,22,-79,11e6,2,1,1,0],
-  ['colombia','Colombia',170,4,-74,50e6,2,2,1,1],
-  ['venezuela','Venezuela',862,8,-65,28e6,2,1,1,0],
-  ['brazil','Brazil',76,-10,-53,215e6,2,2,1,1],
-  ['peru','Peru',604,-10,-75,33e6,1,1,1,0],
+  ['cuba','Cuba',192,21.6,-78.5,11e6,2,1,1,0],
+  ['colombia','Colombia',170,4,-73,50e6,2,2,1,1],
+  ['venezuela','Venezuela',862,7,-66,28e6,2,1,1,0],
+  ['brazil','Brazil',76,-10,-52,215e6,2,2,1,1],
+  ['peru','Peru',604,-9.5,-75,33e6,1,1,1,1],
   ['bolivia','Bolivia',68,-17,-65,12e6,1,1,0,0],
-  ['chile','Chile',152,-35,-71,19e6,1,2,1,1],
-  ['argentina','Argentina',32,-34,-64,46e6,1,2,1,1],
-  ['uk','UK',826,54,-2,68e6,1,3,1,1],
-  ['ireland','Ireland',372,53,-8,5e6,1,3,1,0],
-  ['france','France',250,46,2,68e6,1,3,1,1],
-  ['spain','Spain',724,40,-4,47e6,0,2,1,1],
-  ['portugal','Portugal',620,39,-8,10e6,0,2,1,0],
+  ['chile','Chile',152,-30,-71,19e6,1,2,1,1],
+  ['argentina','Argentina',32,-35,-65,46e6,1,2,1,1],
+  ['uk','UK',826,53,-1.5,68e6,1,3,1,1],
+  ['ireland','Ireland',372,53.2,-8,5e6,1,3,1,1],
+  ['france','France',250,46.5,2.5,68e6,1,3,1,1],
+  ['spain','Spain',724,40,-3.7,47e6,0,2,1,1],
+  ['portugal','Portugal',620,39.6,-8,10e6,0,2,1,0],
   ['germany','Germany',276,51,10,84e6,1,3,0,1],
-  ['italy','Italy',380,43,12,60e6,1,3,1,1],
-  ['poland','Poland',616,52,20,38e6,1,2,0,0],
-  ['ukraine','Ukraine',804,49,32,44e6,1,1,0,0],
-  ['sweden','Sweden',752,62,15,10e6,3,3,1,0],
-  ['norway','Norway',578,64,14,5e6,3,3,1,0],
-  ['russia','Russia',643,61,80,145e6,3,2,1,1],
-  ['morocco','Morocco',504,32,-5,37e6,0,1,1,0],
-  ['algeria','Algeria',12,28,3,45e6,0,1,1,0],
+  ['italy','Italy',380,42.8,12.5,60e6,1,3,1,1],
+  ['poland','Poland',616,52,19.5,38e6,1,2,0,1],
+  ['ukraine','Ukraine',804,49,31.5,44e6,1,1,0,0],
+  ['sweden','Sweden',752,63,16,10e6,3,3,1,1],
+  ['norway','Norway',578,61.5,9,5e6,3,3,1,0],
+  ['russia','Russia',643,61,90,145e6,3,2,1,1],
+  ['morocco','Morocco',504,32,-6.5,37e6,0,1,1,1],
+  ['algeria','Algeria',12,28,2.5,45e6,0,1,1,0],
   ['libya','Libya',434,27,17,7e6,0,1,1,0],
-  ['egypt','Egypt',818,26,30,105e6,0,1,1,1],
-  ['sudan','Sudan',729,15,30,44e6,0,1,0,0],
-  ['southsudan','S. Sudan',728,7,30,12e6,2,1,0,0],
-  ['ethiopia','Ethiopia',231,8,39,120e6,2,1,0,0],
+  ['egypt','Egypt',818,26.5,30,105e6,0,1,1,1],
+  ['sudan','Sudan',729,16,30,44e6,0,1,0,0],
+  ['southsudan','S. Sudan',728,7.5,30.5,12e6,2,1,0,0],
+  ['ethiopia','Ethiopia',231,8.6,39.5,120e6,2,1,0,1],
   ['somalia','Somalia',706,6,46,17e6,0,1,1,0],
-  ['cameroon','Cameroon',120,4,12,28e6,2,1,1,0],
-  ['ghana','Ghana',288,8,-1,32e6,2,1,1,0],
-  ['nigeria','Nigeria',566,10,8,220e6,2,1,1,0],
-  ['drcongo','DR Congo',180,-4,24,100e6,2,1,0,0],
-  ['uganda','Uganda',800,1,32,49e6,2,1,0,0],
-  ['kenya','Kenya',404,-1,37,55e6,2,1,1,0],
-  ['tanzania','Tanzania',834,-6,35,63e6,2,1,1,0],
-  ['angola','Angola',24,-12,18,34e6,2,1,1,0],
-  ['zambia','Zambia',894,-14,28,19e6,2,1,0,0],
-  ['zimbabwe','Zimbabwe',716,-20,30,15e6,1,1,0,0],
-  ['mozambique','Mozambique',508,-18,35,33e6,2,1,1,0],
-  ['southafrica','S. Africa',710,-29,25,60e6,0,2,1,1],
-  ['madagascar','Madagascar',450,-20,47,28e6,2,1,1,0],
+  ['cameroon','Cameroon',120,5.5,12.5,28e6,2,1,1,0],
+  ['ghana','Ghana',288,7.9,-1.1,32e6,2,1,1,0],
+  ['nigeria','Nigeria',566,9.5,8,220e6,2,1,1,1],
+  ['drcongo','DR Congo',180,-3,23.5,100e6,2,1,0,0],
+  ['uganda','Uganda',800,1.3,32.4,49e6,2,1,0,0],
+  ['kenya','Kenya',404,0.3,37.9,55e6,2,1,1,1],
+  ['tanzania','Tanzania',834,-6.3,34.8,63e6,2,1,1,0],
+  ['angola','Angola',24,-12.3,17.5,34e6,2,1,1,0],
+  ['zambia','Zambia',894,-13.5,27.8,19e6,2,1,0,0],
+  ['zimbabwe','Zimbabwe',716,-19,29.8,15e6,1,1,0,0],
+  ['mozambique','Mozambique',508,-17,35.5,33e6,2,1,1,0],
+  ['southafrica','S. Africa',710,-29,24.5,60e6,0,2,1,1],
+  ['madagascar','Madagascar',450,-19.5,46.7,28e6,2,1,1,0],
   ['turkey','Turkey',792,39,35,85e6,1,2,1,1],
-  ['iran','Iran',364,32,54,88e6,0,2,1,0],
-  ['iraq','Iraq',368,33,44,42e6,0,1,1,0],
+  ['iran','Iran',364,32.5,54,88e6,0,2,1,1],
+  ['iraq','Iraq',368,33,43.7,42e6,0,1,1,0],
   ['saudi','Saudi Arabia',682,24,45,35e6,0,3,1,1],
-  ['pakistan','Pakistan',586,30,70,225e6,0,1,1,0],
-  ['afghanistan','Afghanistan',4,34,67,39e6,0,1,0,0],
-  ['kazakhstan','Kazakhstan',398,48,68,19e6,3,2,0,0],
-  ['india','India',356,20,77,1380e6,2,2,1,1],
-  ['bangladesh','Bangladesh',50,24,90,170e6,2,1,1,0],
-  ['myanmar','Myanmar',104,20,96,55e6,2,1,1,0],
-  ['thailand','Thailand',764,15,100,70e6,2,2,1,1],
-  ['vietnam','Vietnam',704,16,106,98e6,2,1,1,0],
-  ['malaysia','Malaysia',458,3,109,33e6,2,2,1,1],
-  ['china','China',156,35,105,1400e6,1,2,1,1],
+  ['pakistan','Pakistan',586,29.5,69.5,225e6,0,1,1,1],
+  ['afghanistan','Afghanistan',4,33.8,66,39e6,0,1,0,0],
+  ['kazakhstan','Kazakhstan',398,48,67,19e6,3,2,0,0],
+  ['india','India',356,21.5,78.5,1380e6,2,2,1,1],
+  ['bangladesh','Bangladesh',50,23.8,90.3,170e6,2,1,1,0],
+  ['myanmar','Myanmar',104,21,96,55e6,2,1,1,0],
+  ['thailand','Thailand',764,15.5,101,70e6,2,2,1,1],
+  ['vietnam','Vietnam',704,14.5,108.3,98e6,2,1,1,1],
+  ['malaysia','Malaysia',458,3.8,102,33e6,2,2,1,1],
+  ['china','China',156,34,104,1400e6,1,2,1,1],
   ['mongolia','Mongolia',496,47,103,3e6,3,1,0,0],
-  ['northkorea','N. Korea',408,40,127,26e6,3,1,0,0],
-  ['southkorea','S. Korea',410,36,128,52e6,1,3,1,1],
-  ['japan','Japan',392,36,138,126e6,1,3,1,1],
-  ['philippines','Philippines',608,12,122,115e6,2,1,1,1],
-  ['indonesia','Indonesia',360,0,120,275e6,2,2,1,1],
-  ['australia','Australia',36,-25,133,26e6,0,3,1,1],
-  ['newzealand','New Zealand',554,-42,174,5e6,1,3,1,1],
-  ['papuang','Papua NG',598,-7,145,10e6,2,1,1,0],
-  ['greenland','Greenland',304,72,-42,57e3,3,1,0,0],
-  ['ecuador','Ecuador',218,-2,-78,18e6,2,1,1,0],
-  ['paraguay','Paraguay',600,-23,-58,8e6,2,1,0,0],
-  ['uruguay','Uruguay',858,-33,-56,4e6,1,2,0,0],
-  ['chad','Chad',148,15,19,17e6,0,1,0,0],
-  ['niger','Niger',562,17,9,25e6,0,1,0,0],
-  ['mali','Mali',466,17,-4,22e6,0,1,0,0],
-  ['car','C.A. Republic',140,7,21,5e6,2,1,0,0],
-  ['namibia','Namibia',516,-22,18,3e6,0,2,1,0],
-  ['botswana','Botswana',72,-22,24,3e6,0,2,0,0],
-  ['senegal','Senegal',686,14,-14,17e6,2,1,1,0],
-  ['ivoire','Cote dIvoire',384,7,-6,27e6,2,1,1,0],
-  ['syria','Syria',760,35,38,22e6,0,1,0,0],
-  ['jordan','Jordan',400,31,36,11e6,0,1,0,0],
-  ['nepal','Nepal',524,28,84,30e6,1,1,0,0],
-  ['srilanka','Sri Lanka',144,8,81,22e6,2,1,1,0],
-  ['cambodia','Cambodia',116,12,105,17e6,2,1,0,0],
+  ['northkorea','N. Korea',408,40.2,127,26e6,3,1,0,0],
+  ['southkorea','S. Korea',410,36.3,127.9,52e6,1,3,1,1],
+  ['japan','Japan',392,36.5,138.5,126e6,1,3,1,1],
+  ['philippines','Philippines',608,12,122.5,115e6,2,1,1,1],
+  ['indonesia','Indonesia',360,-1.5,114,275e6,2,2,1,1],
+  ['australia','Australia',36,-25,134,26e6,0,3,1,1],
+  ['newzealand','New Zealand',554,-41.5,173,5e6,1,3,1,1],
+  ['papuang','Papua NG',598,-6.5,145,10e6,2,1,1,0],
+  ['greenland','Greenland',304,73,-41,57e3,3,1,1,0],
+  ['ecuador','Ecuador',218,-1.5,-78.3,18e6,2,1,1,0],
+  ['paraguay','Paraguay',600,-23.3,-58,8e6,2,1,0,0],
+  ['uruguay','Uruguay',858,-32.8,-56,4e6,1,2,1,0],
+  ['chad','Chad',148,15,18.7,17e6,0,1,0,0],
+  ['niger','Niger',562,17.4,9.4,25e6,0,1,0,0],
+  ['mali','Mali',466,17.4,-3.5,22e6,0,1,0,0],
+  ['car','C.A. Republic',140,6.6,20.9,5e6,2,1,0,0],
+  ['namibia','Namibia',516,-22.5,17.5,3e6,0,2,1,0],
+  ['botswana','Botswana',72,-22.3,24.4,3e6,0,2,0,0],
+  ['senegal','Senegal',686,14.5,-14.5,17e6,2,1,1,0],
+  ['ivoire','Ivory Coast',384,7.6,-5.5,27e6,2,1,1,0],
+  ['syria','Syria',760,35,38.5,22e6,0,1,1,0],
+  ['jordan','Jordan',400,31,36.4,11e6,0,1,0,0],
+  ['nepal','Nepal',524,28.3,84,30e6,1,1,0,0],
+  ['srilanka','Sri Lanka',144,7.8,80.7,22e6,2,1,1,0],
+  ['cambodia','Cambodia',116,12.6,105,17e6,2,1,0,0],
 ];
 
-const CONN_PAIRS = [
-  'usa-canada','usa-mexico','usa-cuba','usa-uk','usa-japan',
-  'canada-greenland','canada-uk',
-  'mexico-colombia',
-  'cuba-colombia',
-  'colombia-venezuela','colombia-brazil','colombia-peru',
-  'venezuela-brazil',
-  'brazil-peru','brazil-bolivia','brazil-argentina','brazil-nigeria',
-  'peru-bolivia','peru-chile',
-  'bolivia-chile','bolivia-argentina',
-  'chile-argentina','argentina-southafrica',
-  'uk-ireland','uk-france','uk-norway',
-  'france-spain','france-germany','france-italy','france-morocco','france-nigeria',
-  'spain-portugal','spain-morocco',
-  'germany-poland','germany-italy','germany-ukraine',
-  'italy-turkey',
-  'poland-ukraine','poland-russia',
-  'ukraine-russia','ukraine-turkey',
-  'sweden-norway','sweden-russia','norway-russia',
-  'russia-kazakhstan','russia-mongolia','russia-china','russia-northkorea',
-  'morocco-algeria',
-  'algeria-libya','algeria-egypt',
-  'libya-egypt','libya-sudan',
-  'egypt-sudan','egypt-saudi',
-  'sudan-southsudan','sudan-ethiopia',
-  'southsudan-ethiopia','southsudan-drcongo','southsudan-uganda','southsudan-kenya',
-  'ethiopia-somalia','ethiopia-kenya',
-  'somalia-kenya',
-  'nigeria-cameroon','nigeria-ghana',
-  'ghana-nigeria',
-  'cameroon-drcongo',
-  'drcongo-uganda','drcongo-tanzania','drcongo-angola','drcongo-zambia',
-  'uganda-kenya','uganda-tanzania',
-  'kenya-tanzania',
-  'angola-zambia','angola-southafrica',
-  'zambia-zimbabwe','zambia-mozambique','zambia-southafrica','zambia-tanzania',
-  'zimbabwe-mozambique','zimbabwe-southafrica',
-  'mozambique-southafrica','mozambique-tanzania',
-  'tanzania-madagascar',
-  'southafrica-madagascar',
-  'turkey-iran','turkey-iraq',
-  'iran-iraq','iran-pakistan','iran-afghanistan','iran-saudi',
-  'iraq-saudi',
-  'saudi-egypt','saudi-pakistan',
-  'pakistan-india','pakistan-afghanistan',
-  'afghanistan-iran',
-  'kazakhstan-russia','kazakhstan-china',
-  'india-pakistan','india-china','india-bangladesh','india-myanmar',
-  'bangladesh-myanmar',
-  'myanmar-thailand','myanmar-china',
-  'thailand-malaysia','thailand-vietnam',
-  'vietnam-china','vietnam-malaysia',
-  'malaysia-indonesia','malaysia-philippines',
-  'china-mongolia','china-northkorea',
-  'mongolia-russia',
-  'northkorea-southkorea',
-  'southkorea-japan',
-  'japan-china',
-  'philippines-indonesia',
-  'indonesia-australia','indonesia-papuang',
-  'australia-newzealand','australia-papuang',
-  'india-southafrica','india-indonesia',
-  'brazil-ecuador','colombia-ecuador','ecuador-peru',
-  'brazil-paraguay','brazil-uruguay','argentina-paraguay','argentina-uruguay','paraguay-bolivia',
-  'algeria-mali','algeria-niger','libya-chad','libya-niger','niger-chad','niger-mali','niger-nigeria','chad-sudan','chad-car','chad-nigeria',
-  'mali-senegal','mali-ivoire','mali-ghana','mali-nigeria',
-  'car-sudan','car-drcongo','car-cameroon',
-  'namibia-angola','namibia-southafrica','namibia-botswana','namibia-zambia',
-  'botswana-southafrica','botswana-zimbabwe','botswana-zambia',
-  'senegal-ghana','ivoire-ghana','ivoire-senegal',
-  'syria-turkey','syria-iraq','syria-jordan','jordan-iraq','jordan-saudi','jordan-egypt',
-  'nepal-india','nepal-china',
-  'srilanka-india',
-  'cambodia-thailand','cambodia-vietnam',
-];
+// Land routes: shared borders, or short overland hops through countries the game leaves out.
+const LAND = ('usa-canada usa-mexico mexico-colombia colombia-venezuela colombia-brazil colombia-peru colombia-ecuador '+
+  'venezuela-brazil brazil-peru brazil-bolivia brazil-argentina brazil-ecuador brazil-paraguay brazil-uruguay peru-bolivia '+
+  'peru-chile peru-ecuador bolivia-chile bolivia-argentina bolivia-paraguay chile-argentina argentina-paraguay argentina-uruguay '+
+  'uk-ireland france-spain france-germany france-italy spain-portugal germany-poland germany-italy germany-ukraine '+
+  'poland-ukraine poland-russia ukraine-russia sweden-norway sweden-russia norway-russia russia-kazakhstan russia-mongolia '+
+  'russia-china russia-northkorea morocco-algeria algeria-libya algeria-egypt algeria-mali algeria-niger libya-egypt libya-sudan '+
+  'libya-chad libya-niger egypt-sudan sudan-southsudan sudan-ethiopia sudan-chad sudan-car southsudan-ethiopia southsudan-drcongo '+
+  'southsudan-uganda southsudan-kenya southsudan-car ethiopia-somalia ethiopia-kenya somalia-kenya nigeria-cameroon nigeria-ghana '+
+  'nigeria-niger nigeria-chad cameroon-drcongo cameroon-car cameroon-chad cameroon-niger drcongo-uganda drcongo-tanzania '+
+  'drcongo-angola drcongo-zambia drcongo-car uganda-kenya uganda-tanzania kenya-tanzania angola-zambia angola-namibia '+
+  'angola-southafrica zambia-zimbabwe zambia-mozambique zambia-tanzania zambia-namibia zambia-botswana zambia-southafrica '+
+  'zimbabwe-mozambique zimbabwe-southafrica zimbabwe-botswana mozambique-southafrica mozambique-tanzania namibia-southafrica '+
+  'namibia-botswana botswana-southafrica niger-chad niger-mali mali-senegal mali-ivoire mali-ghana mali-nigeria chad-car '+
+  'senegal-ghana ivoire-ghana ivoire-senegal turkey-iran turkey-iraq turkey-syria iran-iraq iran-pakistan iran-afghanistan '+
+  'iraq-saudi iraq-syria iraq-jordan syria-jordan jordan-saudi pakistan-india pakistan-afghanistan pakistan-china '+
+  'afghanistan-china kazakhstan-china india-china india-bangladesh india-myanmar india-nepal nepal-china bangladesh-myanmar '+
+  'myanmar-thailand myanmar-china thailand-malaysia thailand-vietnam thailand-cambodia cambodia-vietnam vietnam-china '+
+  'china-mongolia china-northkorea northkorea-southkorea indonesia-papuang').split(' ');
+// Sea lanes: ships sail these when both ends keep their ports open.
+const SEA = ('usa-cuba usa-uk usa-japan canada-greenland canada-uk cuba-colombia brazil-nigeria argentina-southafrica '+
+  'uk-france uk-norway france-morocco france-nigeria spain-morocco italy-turkey ukraine-turkey egypt-saudi egypt-jordan '+
+  'tanzania-madagascar southafrica-madagascar mozambique-madagascar iran-saudi saudi-pakistan vietnam-malaysia malaysia-philippines '+
+  'malaysia-indonesia southkorea-japan japan-china philippines-indonesia indonesia-australia australia-newzealand '+
+  'australia-papuang india-southafrica india-indonesia india-srilanka mexico-cuba norway-greenland').split(' ');
 
-// ── EVOLUTION TREE ──────────────────────────────────────────────────────────
+// ── EVOLUTION TREE ──
+// k = tile code. Stats: bs/ws/as spread (base/water/air), sv visibility, lt lethality, cs cure resistance,
+// cb cross-border, svMul stealth multiplier on ALL visibility (also symptoms bought later).
 const EVO = {
   t:[
-    // Water branch
-    {id:'w1',n:'Waterborne 1',c:3,r:[],d:'Contaminates water supplies',fx:v=>{v.ws+=0.04}},
-    {id:'w2',n:'Waterborne 2',c:5,r:['w1'],d:'Infiltrates treatment plants',fx:v=>{v.ws+=0.07}},
-    {id:'w3',n:'Waterborne 3',c:10,r:['w2'],d:'Total water supply takeover',fx:v=>{v.ws+=0.12;v.cb+=0.15}},
-    {id:'sw',n:'Sewage Vector',c:6,r:['w1'],d:'Spreads through waste systems',fx:v=>{v.ws+=0.05;v.bs+=0.02}},
-    // Air branch
-    {id:'a1',n:'Airborne 1',c:5,r:[],d:'Aerosol transmission',fx:v=>{v.as+=0.04}},
-    {id:'a2',n:'Airborne 2',c:9,r:['a1'],d:'Long-range aerosols',fx:v=>{v.as+=0.07;v.cb+=0.3}},
-    {id:'xbio',n:'Extreme Aerosol',c:15,r:['a2'],d:'Massive atmospheric spread',fx:v=>{v.as+=0.12;v.cb+=0.5}},
-    {id:'dp',n:'Droplet Dispersal',c:6,r:['a1'],d:'Explosive sneezing clouds',fx:v=>{v.as+=0.05;v.sv+=0.003}},
-    // Blood/contact branch
-    {id:'bl',n:'Blood Contact',c:4,r:[],d:'Spreads via bodily fluids',fx:v=>{v.bs+=0.03}},
-    {id:'bl2',n:'Blood Contact 2',c:6,r:['bl'],d:'Enhanced fluid transmission',fx:v=>{v.bs+=0.05}},
-    {id:'fm',n:'Fomite Spread',c:7,r:['bl'],d:'Survives hours on surfaces',fx:v=>{v.bs+=0.04;v.cb+=0.1}},
-    // Vector branch
-    {id:'ins',n:'Insect Vector',c:8,r:['bl'],d:'Mosquito transmission',fx:v=>{v.insect=true}},
-    {id:'tick',n:'Tick Vector',c:11,r:['ins'],d:'Cold-climate insects spread virus',fx:v=>{v.bs+=0.04;v.cold=Math.max(v.cold,1)}},
-    {id:'rat',n:'Rodent Vector',c:9,r:['ins'],d:'Rats carry virus across borders',fx:v=>{v.bs+=0.06;v.cb+=0.2}},
-    // Animal/environment
-    {id:'zoo',n:'Zoonotic Shift',c:10,r:[],d:'Wildlife reservoir established',fx:v=>{v.bs+=0.05;v.cb+=0.2}},
-    {id:'ls',n:'Livestock Transfer',c:12,r:['zoo'],d:'Spreads through food chain globally',fx:v=>{v.bs+=0.07;v.cb+=0.3}},
-    {id:'urban',n:'Urban Adaptation',c:8,r:[],d:'Thrives in dense population centres',fx:v=>{v.bs+=0.06;v.ws+=0.03}},
+    {id:'w1',k:'Wa',n:'Waterborne 1',c:4,r:[],d:'Gets into the water supply.',fx:{ws:.05}},
+    {id:'w2',k:'Wa',n:'Waterborne 2',c:8,r:['w1'],d:'Survives treatment plants.',fx:{ws:.07}},
+    {id:'w3',k:'Wa',n:'Waterborne 3',c:14,r:['w2'],d:'Owns the whole water system.',fx:{ws:.10,cb:.15}},
+    {id:'sw',k:'Sw',n:'Sewage Vector',c:7,r:['w1'],d:'Rides the sewers between towns.',fx:{ws:.04,bs:.02}},
+    {id:'a1',k:'Ai',n:'Airborne 1',c:6,r:[],d:'Hangs in the air in tiny droplets.',fx:{as:.05}},
+    {id:'a2',k:'Ai',n:'Airborne 2',c:11,r:['a1'],d:'Travels further on the breeze.',fx:{as:.07,cb:.25}},
+    {id:'xbio',k:'Xa',n:'Extreme Aerosol',c:18,r:['a2'],d:'Rides air vents, planes and ships.',fx:{as:.10,cb:.45}},
+    {id:'dp',k:'Dp',n:'Droplet Spray',c:6,r:['a1'],d:'Sneezes go a long way.',fx:{as:.04,sv:.004}},
+    {id:'bl',k:'Bl',n:'Blood Contact 1',c:4,r:[],d:'Spreads through bodily fluids.',fx:{bs:.03}},
+    {id:'bl2',k:'Bl',n:'Blood Contact 2',c:7,r:['bl'],d:'Needs much less contact.',fx:{bs:.05}},
+    {id:'fm',k:'Fo',n:'Fomite Spread',c:8,r:['bl'],d:'Lives for hours on door handles.',fx:{bs:.04,cb:.10}},
+    {id:'ins',k:'In',n:'Insect Vector',c:9,r:['bl'],d:'Mosquitoes carry it. Big in humid places.',fx:{insect:1}},
+    {id:'tick',k:'Tk',n:'Tick Vector',c:11,r:['ins'],d:'Ticks carry it into the cold north.',fx:{bs:.03,cold:1}},
+    {id:'rat',k:'Ro',n:'Rodent Vector',c:10,r:['ins'],d:'Rats stow away on every ship.',fx:{bs:.04,cb:.25}},
+    {id:'zoo',k:'Zo',n:'Zoonotic Shift',c:10,r:[],d:'Hides in wild animals too.',fx:{bs:.04,cb:.15}},
+    {id:'ls',k:'Lv',n:'Livestock',c:13,r:['zoo'],d:'Travels with the meat trade.',fx:{bs:.06,cb:.30}},
+    {id:'urban',k:'Ur',n:'Urban Adaptation',c:9,r:[],d:'Thrives in crowded cities.',fx:{bs:.05,as:.02}},
   ],
   s:[
-    // Mild entry symptoms
-    {id:'hd',n:'Headache',c:1,r:[],d:'Subtle, rarely detected',fx:v=>{v.bs+=0.01;v.sv+=0.001}},
-    {id:'ft',n:'Fatigue',c:2,r:[],d:'Weakens immune response',fx:v=>{v.bs+=0.015;v.lt+=0.0005}},
-    {id:'mp',n:'Muscle Pain',c:3,r:['ft'],d:'Difficult to diagnose',fx:v=>{v.lt+=0.002;v.sv+=0.003}},
-    {id:'ra',n:'Rash',c:3,r:['ft'],d:'Skin rash, slightly visible',fx:v=>{v.lt+=0.001;v.sv+=0.008}},
-    // Respiratory branch
-    {id:'sn',n:'Sneezing',c:2,r:[],d:'+spread, noticed faster',fx:v=>{v.bs+=0.02;v.sv+=0.005}},
-    {id:'co',n:'Coughing',c:3,r:['sn'],d:'+air spread, alarming',fx:v=>{v.as+=0.03;v.sv+=0.008}},
-    {id:'pn',n:'Pneumonia',c:6,r:['co'],d:'Lung infection, significant lethality',fx:v=>{v.lt+=0.008;v.sv+=0.01}},
-    {id:'resp',n:'Resp. Failure',c:12,r:['pn'],d:'Lungs shut down, extreme lethality',fx:v=>{v.lt+=0.020;v.sv+=0.015}},
-    // GI branch
-    {id:'na',n:'Nausea',c:2,r:[],d:'GI distress, mild lethality',fx:v=>{v.lt+=0.001;v.ws+=0.02}},
-    {id:'vo',n:'Vomiting',c:3,r:['na'],d:'+lethality, contaminates water',fx:v=>{v.lt+=0.002;v.ws+=0.04}},
-    {id:'di',n:'Diarrhea',c:3,r:['na'],d:'Massive water spread',fx:v=>{v.ws+=0.06;v.sv+=0.005}},
-    {id:'ibl',n:'Internal Bleeding',c:9,r:['vo'],d:'GI haemorrhage, very lethal',fx:v=>{v.lt+=0.014}},
-    // Fever/haemorrhage chain
-    {id:'fv',n:'Fever',c:3,r:[],d:'Lethality, noticed by doctors',fx:v=>{v.lt+=0.002;v.sv+=0.01}},
-    {id:'sk',n:'Skin Lesions',c:4,r:['fv'],d:'+lethality, highly visible',fx:v=>{v.lt+=0.003;v.sv+=0.015}},
-    {id:'hm',n:'Hemorrhaging',c:7,r:['sk'],d:'High lethality, alarming',fx:v=>{v.lt+=0.010;v.sv+=0.02}},
-    {id:'an',n:'Anaemia',c:9,r:['hm'],d:'Blood cell destruction',fx:v=>{v.lt+=0.014;v.sv+=0.008}},
-    {id:'bmd',n:'Bone Marrow Death',c:14,r:['an'],d:'Immune system collapses',fx:v=>{v.lt+=0.022;v.sv+=0.01}},
-    // Neuro chain
-    {id:'pa',n:'Paralysis',c:8,r:['fv'],d:'+lethality, slows cure',fx:v=>{v.lt+=0.005;v.cs+=0.1}},
-    {id:'sz',n:'Seizures',c:9,r:['pa'],d:'High lethality, widespread panic',fx:v=>{v.lt+=0.012;v.sv+=0.01}},
-    {id:'bd',n:'Brain Damage',c:11,r:['sz'],d:'Irreversible, slows cure research',fx:v=>{v.lt+=0.016;v.cs+=0.15}},
-    {id:'cm',n:'Coma',c:13,r:['pa'],d:'Massive lethality',fx:v=>{v.lt+=0.022;v.sv+=0.005}},
-    // End-stage
-    {id:'of',n:'Organ Failure',c:14,r:['hm','sz'],d:'Multiple organs shut down',fx:v=>{v.lt+=0.028}},
-    {id:'nc',n:'Necrosis',c:18,r:['of'],d:'Tissue death, near-max lethality',fx:v=>{v.lt+=0.042}},
-    {id:'sys',n:'Systemic Collapse',c:24,r:['nc','bd'],d:'Total body failure — maximum lethality',fx:v=>{v.lt+=0.06;v.cs+=0.1}},
+    {id:'hd',k:'Hd',n:'Headache',c:2,r:[],d:'Mild and easy to ignore.',fx:{bs:.01,sv:.002}},
+    {id:'ft',k:'Ft',n:'Fatigue',c:2,r:[],d:'Wears people down.',fx:{bs:.01,lt:.0005,sv:.002}},
+    {id:'mp',k:'Mp',n:'Muscle Pain',c:3,r:['ft'],d:'Hard to diagnose.',fx:{lt:.001,sv:.003}},
+    {id:'ra',k:'Ra',n:'Rash',c:3,r:['ft'],d:'Itchy skin, a bit visible.',fx:{bs:.01,sv:.006}},
+    {id:'sn',k:'Sn',n:'Sneezing',c:3,r:[],d:'More spread. People notice.',fx:{bs:.02,sv:.005}},
+    {id:'co',k:'Co',n:'Coughing',c:4,r:['sn'],d:'Much more air spread. Alarming.',fx:{as:.03,sv:.008}},
+    {id:'pn',k:'Pn',n:'Pneumonia',c:8,r:['co'],d:'Lung infection. People start dying.',fx:{lt:.006,sv:.012}},
+    {id:'resp',k:'Rf',n:'Resp. Failure',c:14,r:['pn'],d:'Lungs shut down.',fx:{lt:.016,sv:.015}},
+    {id:'na',k:'Na',n:'Nausea',c:2,r:[],d:'Upset stomach.',fx:{ws:.01,sv:.003}},
+    {id:'vo',k:'Vo',n:'Vomiting',c:4,r:['na'],d:'Messy. Gets into water.',fx:{ws:.03,lt:.001,sv:.006}},
+    {id:'di',k:'Di',n:'Diarrhea',c:4,r:['na'],d:'Huge water spread.',fx:{ws:.05,sv:.006}},
+    {id:'ibl',k:'Ib',n:'Internal Bleeding',c:10,r:['vo'],d:'Very deadly.',fx:{lt:.012,sv:.012}},
+    {id:'fv',k:'Fv',n:'Fever',c:4,r:[],d:'Doctors notice this one.',fx:{lt:.001,sv:.01}},
+    {id:'sk',k:'Sk',n:'Skin Lesions',c:5,r:['fv'],d:'Very visible.',fx:{bs:.02,lt:.002,sv:.014}},
+    {id:'hm',k:'Hm',n:'Hemorrhaging',c:9,r:['sk'],d:'Deadly and terrifying.',fx:{lt:.010,sv:.02}},
+    {id:'an',k:'An',n:'Anaemia',c:10,r:['hm'],d:'Destroys red blood cells.',fx:{lt:.012,sv:.008}},
+    {id:'bmd',k:'Bm',n:'Bone Marrow Death',c:15,r:['an'],d:'The immune system falls apart.',fx:{lt:.02,sv:.01}},
+    {id:'pa',k:'Pa',n:'Paralysis',c:9,r:['fv'],d:'Slows cure work down.',fx:{lt:.004,sv:.012,cs:.10}},
+    {id:'sz',k:'Sz',n:'Seizures',c:10,r:['pa'],d:'Deadly. Mass panic.',fx:{lt:.010,sv:.014}},
+    {id:'bd',k:'Br',n:'Brain Damage',c:12,r:['sz'],d:'Scientists get sick too.',fx:{lt:.014,sv:.01,cs:.15}},
+    {id:'cm',k:'Cm',n:'Coma',c:13,r:['pa'],d:'Massive lethality.',fx:{lt:.018,sv:.006}},
+    {id:'of',k:'Of',n:'Organ Failure',c:16,r:['hm','sz'],d:'Organs shut down one by one.',fx:{lt:.026,sv:.01}},
+    {id:'nc',k:'Nc',n:'Necrosis',c:20,r:['of'],d:'Tissue death. Near max lethality.',fx:{lt:.035,sv:.015}},
+    {id:'sys',k:'Sx',n:'Systemic Collapse',c:26,r:['nc','bd'],d:'Total body failure. Max lethality.',fx:{lt:.05,sv:.01,cs:.10}},
   ],
   a:[
-    // Drug resistance chain
-    {id:'dr1',n:'Drug Resist 1',c:4,r:[],d:'Survives basic medications',fx:v=>{v.cs+=0.15}},
-    {id:'dr2',n:'Drug Resist 2',c:7,r:['dr1'],d:'Resists most pharmaceuticals',fx:v=>{v.cs+=0.25}},
-    {id:'abr',n:'Antibiotic Resist',c:9,r:['dr1'],d:'Defeats antibiotic treatment',fx:v=>{v.cs+=0.2;v.lt+=0.003}},
-    {id:'vxr',n:'Vaccine Resist',c:18,r:['dr2'],d:'Defeats vaccine development',fx:v=>{v.cs+=0.38}},
-    // Climate adaptations
-    {id:'cr1',n:'Cold Resist 1',c:3,r:[],d:'Survives cold climates',fx:v=>{v.cold=1}},
-    {id:'cr2',n:'Cold Resist 2',c:5,r:['cr1'],d:'Thrives in arctic conditions',fx:v=>{v.cold=2}},
-    {id:'hr1',n:'Heat Resist 1',c:3,r:[],d:'Survives hot arid climates',fx:v=>{v.heat=1}},
-    {id:'hr2',n:'Heat Resist 2',c:5,r:['hr1'],d:'Thrives in desert heat',fx:v=>{v.heat=2}},
-    {id:'hum',n:'Humidity Adapt',c:4,r:[],d:'Enhanced spread in humid air',fx:v=>{v.as+=0.03;v.bs+=0.02}},
-    {id:'ext',n:'Extremophile',c:14,r:['cr2','hr2'],d:'Thrives in ANY climate',fx:v=>{v.cold=2;v.heat=2;v.bs+=0.05}},
-    // Cure resistance
-    {id:'gh1',n:'Genetic Hardening',c:6,r:[],d:'Genome hard to analyse',fx:v=>{v.cs+=0.2}},
-    {id:'gh2',n:'Gene Re-shuffle',c:10,r:['gh1'],d:'Resets cure progress −25%',fx:(v,g)=>{g.cure=Math.max(0,g.cure-25);v.cs+=0.15}},
-    {id:'gh3',n:'Gene Splicing',c:16,r:['gh2'],d:'Resets cure progress −40%',fx:(v,g)=>{g.cure=Math.max(0,g.cure-40);v.cs+=0.2}},
-    {id:'lat',n:'Latency',c:9,r:['gh1'],d:'Dormant phase evades all detection',fx:v=>{v.cs+=0.25;v.sv*=0.45}},
-    // Stealth chain
-    {id:'st',n:'Stealthy',c:5,r:[],d:'Symptoms far less noticed',fx:v=>{v.sv*=0.4}},
-    {id:'ie',n:'Immune Evasion',c:9,r:['st'],d:'Mimics normal cells perfectly',fx:v=>{v.cs+=0.15;v.sv*=0.55}},
-    {id:'sym',n:'Symbiosis',c:14,r:['ie'],d:'Appears beneficial — zero detection',fx:v=>{v.sv*=0.2;v.cs+=0.15}},
-    // Speed/mutation
-    {id:'mj',n:'Metabolic Jump',c:7,r:[],d:'+base transmission rate',fx:v=>{v.bs+=0.04}},
-    {id:'mj2',n:'Hyper Evolution',c:12,r:['mj'],d:'Rapid mutation boosts all spread',fx:v=>{v.bs+=0.06;v.ws+=0.04;v.as+=0.04;v.cb+=0.2}},
-    {id:'spore',n:'Sporulation',c:15,r:['mj'],d:'Spores survive outside host — massive cross-border boost',fx:v=>{v.cb+=0.9;v.bs+=0.04}},
+    {id:'dr1',k:'Dr',n:'Drug Resist 1',c:5,r:[],d:'Shrugs off basic medicine.',fx:{cs:.15}},
+    {id:'dr2',k:'Dr',n:'Drug Resist 2',c:9,r:['dr1'],d:'Shrugs off most medicine.',fx:{cs:.25}},
+    {id:'abr',k:'Ab',n:'Antibiotic Resist',c:9,r:['dr1'],d:'Beats antibiotics. A little deadlier.',fx:{cs:.15,lt:.003}},
+    {id:'vxr',k:'Vx',n:'Vaccine Resist',c:20,r:['dr2'],d:'Vaccine work goes nowhere.',fx:{cs:.45}},
+    {id:'cr1',k:'Cr',n:'Cold Resist 1',c:4,r:[],d:'Survives cold countries.',fx:{cold:1}},
+    {id:'cr2',k:'Cr',n:'Cold Resist 2',c:7,r:['cr1'],d:'Thrives in the arctic.',fx:{cold:2}},
+    {id:'hr1',k:'Hr',n:'Heat Resist 1',c:4,r:[],d:'Survives hot, dry countries.',fx:{heat:1}},
+    {id:'hr2',k:'Hr',n:'Heat Resist 2',c:7,r:['hr1'],d:'Thrives in the desert.',fx:{heat:2}},
+    {id:'hum',k:'Hu',n:'Humidity Adapt',c:5,r:[],d:'Loves humid air.',fx:{as:.02,bs:.02}},
+    {id:'ext',k:'Ex',n:'Extremophile',c:14,r:['cr2','hr2'],d:'Any climate, anywhere.',fx:{bs:.04,cb:.15}},
+    {id:'gh1',k:'Gh',n:'Genetic Hardening 1',c:7,r:[],d:'Its genome is a pain to read.',fx:{cs:.20}},
+    {id:'gh2',k:'Gh',n:'Genetic Reshuffle',c:12,r:['gh1'],d:'Sets the cure back 20%.',fx:{cs:.10,cure:-20}},
+    {id:'gh3',k:'Gh',n:'Genetic Splice',c:18,r:['gh2'],d:'Sets the cure back 30%.',fx:{cs:.15,cure:-30}},
+    {id:'lat',k:'La',n:'Latency',c:10,r:['gh1'],d:'Lies dormant. Very hard to spot.',fx:{cs:.15,svMul:.6}},
+    {id:'st',k:'St',n:'Stealth 1',c:6,r:[],d:'Symptoms get noticed less.',fx:{svMul:.7}},
+    {id:'ie',k:'St',n:'Immune Evasion',c:10,r:['st'],d:'Looks just like a normal cell.',fx:{cs:.10,svMul:.7}},
+    {id:'sym',k:'Sy',n:'Symbiosis',c:15,r:['ie'],d:'Seems harmless. Almost invisible.',fx:{cs:.10,svMul:.6}},
+    {id:'mj',k:'Mj',n:'Metabolic Jump',c:7,r:[],d:'Copies itself faster.',fx:{bs:.04}},
+    {id:'mj2',k:'Hy',n:'Hyper Evolution',c:13,r:['mj'],d:'Every route spreads faster.',fx:{bs:.04,ws:.03,as:.03,cb:.15}},
+    {id:'spore',k:'Sp',n:'Sporulation',c:16,r:['mj'],d:'Tough spores cross any border.',fx:{bs:.03,cb:.6}},
   ]
 };
+const EVO_ALL = [...EVO.t, ...EVO.s, ...EVO.a];
+const EVO_BY = Object.fromEntries(EVO_ALL.map(e => [e.id, e]));
 
-// ── STATE ────────────────────────────────────────────────────────────────────
-const G = {
-  started:false, picking:false, speed:1,
-  day:0, dna:3, cure:0, cureOn:false,
-  name:'PATHOGEN', owned:new Set(),
-  milestones:new Set(),
-  v:{bs:0.10,ws:0,as:0,lt:0,sv:0,cs:0,cb:1,insect:false,cold:0,heat:0},
-  countries:[], conns:[], passiveTick:0,
+// ── BALANCE DIALS ──
+const K = {
+  startDNA: 4,
+  spread: 1.0,        // in-country spread multiplier
+  leth: 0.7,          // deaths per day = infected * lt * leth
+  collapse: 3,        // extra death rate in a country where nearly everyone is already sick
+  xLand: 0.12,        // land border jump chance scale
+  closedLand: 0.12,   // land spread left once borders shut
+  leak: 0.20,         // trips that still get through closed ports/airports
+  flightsPerDay: 2.2,
+  shipChance: 0.05,   // per sea lane per day
+  refugee: 0.25,      // refugee boats per lane per day from a country that is dying
+  carry: 0.6,         // how likely a trip from an infected country carries it
+  detect: 0.10,       // first country alert that starts cure work
+  cureRate: 0.024,    // fraction per day at full alert, full labs
+  csK: 0.9,           // cure resistance strength
+  sickWork: 0.6,      // how much research a sick country still does
+  alertSv: 0.55, alertDead: 9, alertMass: 0.03, alertPanic: 0.012,
+  closeAir: 0.40, closeSea: 0.55, closeLand: 0.72,
+  bubbleBase: 0.10, bubblePer: 0.007, bubbleMax: 0.36,
+  dripEvery: 25,
+  lastFew: 5000,      // the world counts as dead below this many living people
 };
+const DETECT_W = [0, 0.6, 1.0, 1.4];   // how fast a country notices, by wealth
+const FUND_W = [0, 1, 2.6, 5.5];       // how much cure research a country pays for, by wealth
+const MILESTONES = [
+  ['i',1e3,1,'1K infected'],['i',1e5,2,'100K infected'],['i',1e6,2,'1M infected'],['i',1e7,3,'10M infected'],
+  ['i',1e8,4,'100M infected'],['i',5e8,4,'500M infected'],['i',1e9,5,'1B infected'],['i',3e9,6,'3B infected'],['i',6e9,8,'6B infected'],
+  ['d',1e3,2,'First 1K dead'],['d',1e5,3,'100K dead'],['d',1e6,3,'1M dead'],['d',1e7,4,'10M dead'],['d',1e8,5,'100M dead'],
+  ['d',1e9,6,'1B dead'],['d',3e9,8,'3B dead'],['d',6e9,10,'6B dead'],
+  ['c',10,3,'In 10 countries'],['c',25,4,'In 25 countries'],['c',50,5,'In 50 countries'],['c',84,8,'In every country'],
+];
 
-let bubbles = []; // {x, y, dna, born, vy}
+let rng = Math.random;
+function mulberry(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+// Stochastic rounding: small numbers still move (a country of 3 healthy people does get infected).
+function sround(x){ if(!(x > 0)) return 0; const f = Math.floor(x); return f + (rng() < x - f ? 1 : 0); }
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 
-// Build ISO numeric -> game country id lookup
-const isoToGame = {};
-CD.forEach(([id,name,isoNum])=>{ isoToGame[isoNum]=id; });
+const G = { countries:[], byId:{}, conns:[], trips:[], v:null, owned:new Set(), milestones:new Set(), hist:[] };
+let emit = () => {};
 
-function initWorld(){
-  G.countries = CD.map(([id,name,isoNum,lat,lon,pop,cl,wl,pt,ap])=>({
-    id,name,isoNum,lat,lon,pop,healthy:pop,infected:0,dead:0,cl,wl,pt,ap,
-    x:0,y:0, path:null
+function freshVirus(){ return {bs:.16, ws:0, as:0, sv:0, svMul:1, lt:0, cs:0, cb:1, insect:0, cold:0, heat:0}; }
+
+function newGame(seed){
+  rng = seed == null ? Math.random : mulberry(seed);
+  Object.assign(G, { day:0, dna:K.startDNA, cure:0, detected:false, detectDay:0, panic:0, over:null, started:false,
+    picking:false, name:G.name || 'PATHOGEN', owned:new Set(), milestones:new Set(), trips:[], hist:[], drip:0,
+    peakInf:0, reached:0, origin:null, cureMarks:new Set() });
+  G.v = freshVirus();
+  G.countries = CD.map(([id,name,iso,lat,lon,pop,cl,wl,pt,ap], i) => ({ i, id, name, iso, lat, lon, pop, cl, wl, pt, ap,
+    healthy:pop, infected:0, dead:0, alert:0, air:false, sea:false, land:false, fallen:false, overrun:false, day:-1,
+    entry:null, nb:[] }));
+  G.byId = Object.fromEntries(G.countries.map(c => [c.id, c]));
+  const mk = (p, type) => { const [a, b] = p.split('-'); return { a:G.byId[a], b:G.byId[b], type }; };
+  G.conns = [...LAND.map(p => mk(p, 'land')), ...SEA.map(p => mk(p, 'sea'))];
+  G.conns.forEach(k => { k.a.nb.push(k); k.b.nb.push(k); k.near = Math.hypot(k.a.lat - k.b.lat, k.a.lon - k.b.lon) < 18 || Math.min(k.a.pop, k.b.pop) < 1e6 ? 3 : 1; });
+  G.airports = G.countries.filter(c => c.ap);
+  G.airports.forEach(c => { c.apw = Math.sqrt(c.pop / 1e6) + 3; });
+  G.apW = G.airports.reduce((s, c) => s + c.apw, 0);
+}
+
+function infectStart(c){
+  c.infected = 5; c.healthy = c.pop - 5; c.day = 0; c.entry = [c.lat, c.lon];
+  G.origin = c.id; G.started = true; G.picking = false; G.reached = 1;
+  emit('start', c);
+}
+
+// ── evolving ──
+function evoState(e){
+  if (G.owned.has(e.id)) return 'owned';
+  if (!e.r.every(r => G.owned.has(r))) return 'locked';
+  return G.dna >= e.c ? 'buy' : 'poor';
+}
+function applyFx(v, fx, sign){
+  for (const [k, x] of Object.entries(fx)){
+    if (k === 'svMul') v.svMul *= sign > 0 ? x : 1 / x;
+    else if (k === 'cold' || k === 'heat') v[k] = Math.max(v[k], x);
+    else if (k === 'insect') v.insect = 1;
+    else if (k === 'cure') { if (sign > 0) G.cure = Math.max(0, G.cure + x); }
+    else v[k] += x * sign;
+  }
+}
+function buyEvo(e){
+  const s = evoState(e);
+  if (s !== 'buy') return s;
+  G.dna -= e.c; G.owned.add(e.id); applyFx(G.v, e.fx, 1);
+  emit('evolve', e);
+  return 'ok';
+}
+const svEff = () => G.v.sv * G.v.svMul;
+// The three meters in the evolve panel (0..1).
+function meters(){
+  const v = G.v;
+  return { inf: clamp((v.bs + v.ws + v.as - 0.1) / 0.75 + (v.cb - 1) * 0.12, 0, 1),
+           sev: clamp(svEff() / 0.14, 0, 1), leth: clamp(v.lt / 0.22, 0, 1) };
+}
+
+function climateMul(c){
+  const v = G.v; let m = 1;
+  if (c.cl === 3) m = [0.4, 0.85, 1.25][v.cold];
+  else if (c.cl === 0) m = [0.5, 0.85, 1.2][v.heat];
+  else if (c.cl === 2 && v.insect) m = 1.45;
+  if (v.insect && c.cl === 1) m *= 1.1;
+  return m;
+}
+// How readily a virus jumps borders into a country (climate gates it).
+function entryMul(c){
+  const v = G.v;
+  if (c.cl === 3 && !v.cold) return 0.35;
+  if (c.cl === 0 && !v.heat) return 0.55;
+  return 1;
+}
+
+function seed(to, n, from){
+  if (to.healthy <= 0) return;
+  const k = Math.min(to.healthy, Math.max(1, n));
+  const fresh = to.infected === 0 && to.dead === 0;
+  to.healthy -= k; to.infected += k;
+  if (fresh){
+    to.day = G.day; to.entry = from ? [from.lat, from.lon] : [to.lat, to.lon]; G.reached++;
+    G.dna += 1;
+    emit('reach', to, from);
+  }
+}
+
+function step(){
+  if (!G.started || G.over) return;
+  G.day++;
+  const v = G.v, sv = svEff();
+  // 1. inside each country
+  for (const c of G.countries){
+    if (c.infected <= 0) continue;
+    const alive = c.healthy + c.infected;
+    const wMod = [0, 1.3, 1.0, 0.7][c.wl], aMod = c.cl === 0 ? 1.2 : 1;
+    const care = 1 - (c.wl - 1) * 0.07 - c.alert * 0.25;     // rich + alarmed countries slow it
+    const r = (v.bs + v.ws * wMod + v.as * aMod) * climateMul(c) * care * K.spread;
+    const ni = Math.min(c.healthy, sround(c.infected * r * (c.healthy / alive) * (0.9 + rng() * 0.2)));
+    c.healthy -= ni; c.infected += ni;
+    if (v.lt > 0){
+      const sat = 1 - c.healthy / alive;   // once nearly everyone is sick, hospitals collapse and deaths speed up
+      const nd = Math.min(c.infected, sround(c.infected * v.lt * K.leth * (1 + K.collapse * sat * sat * sat)));
+      c.infected -= nd; c.dead += nd;
+    }
+  }
+  // 2. land borders and the odd smuggled case
+  for (const k of G.conns){
+    if (k.type !== 'land') continue;
+    landJump(k.a, k.b); landJump(k.b, k.a);
+  }
+  // 3. planes and ships
+  launchTrips();
+  for (const t of G.trips){
+    t.t += 1 / t.dur;
+    if (t.t >= 1 && !t.done){
+      t.done = true;
+      if (t.carry && t.to.healthy > 0){
+        seed(t.to, 2 + Math.floor(rng() * 6), t.from);
+      }
+      emit('land', t);
+    }
+  }
+  G.trips = G.trips.filter(t => !t.done);
+  // 4. the world notices
+  worldResponse(sv);
+  // 5. cure research
+  if (G.detected) cureWork();
+  // 6. DNA: milestones, bubbles, drip
+  rewards();
+  // 7. country states + end check
+  let totH = 0, totI = 0, totD = 0;
+  for (const c of G.countries){
+    totH += c.healthy; totI += c.infected; totD += c.dead;
+    if (!c.overrun && c.healthy === 0 && c.infected > 0){ c.overrun = true; emit('overrun', c); }
+    if (!c.fallen && c.healthy === 0 && c.infected === 0 && c.dead > 0){ c.fallen = true; emit('fall', c); }
+  }
+  G.peakInf = Math.max(G.peakInf, totI);
+  if (G.day % 2 === 0 || G.hist.length === 0) G.hist.push([G.day, totI, totD, G.cure]);
+  if (G.hist.length > 600){ G.hist = G.hist.filter((_, i) => i % 2 === 0); }
+  if (totH + totI <= K.lastFew) return end('win');   // a few scattered stragglers can't restart humanity
+  if (G.cure >= 100){ G.cure = 100; return end('cure'); }
+  if (totI === 0) return end('burnout');
+}
+
+function landJump(from, to){
+  if (from.infected <= 0 || to.healthy <= 0) return;
+  let p = Math.min(0.6, reachG(from.infected) * K.xLand * G.v.cb) * entryMul(to);
+  if (from.land || to.land) p *= Math.min(1, K.closedLand * G.v.cb + from.dead / from.pop * 0.5);   // guards desert dying countries
+  if (rng() < p) seed(to, 3 + Math.floor(rng() * 8), from);
+}
+
+// How much an outbreak exports: grows with the number of sick people, on a log scale.
+function reachG(n){ return n < 10 ? 0 : Math.pow(clamp((Math.log10(n) - 1) / 6, 0, 1), 1.5); }
+// Closed ports and airports still leak a little: smugglers, cargo, stragglers. Cross-border traits widen the leak.
+function tripChance(c, kind){ return c[kind] ? Math.min(1, K.leak * G.v.cb) : 1; }
+function launchTrips(){
+  let n = sround(K.flightsPerDay);
+  while (n-- > 0){
+    const a = pickAirport(), b = pickAirport();
+    if (a === b) continue;
+    if (rng() > Math.min(tripChance(a, 'air'), tripChance(b, 'air'))) continue;
+    addTrip(a, b, 'air');
+  }
+  for (const k of G.conns){
+    if (k.type !== 'sea') continue;
+    for (const [a, b] of [[k.a, k.b], [k.b, k.a]]){
+      // cargo ships, when both ends have a port
+      if (a.pt && b.pt && rng() < K.shipChance * k.near * 0.5 && rng() < Math.min(tripChance(a, 'sea'), tripChance(b, 'sea'))) addTrip(a, b, 'sea');
+      // refugee boats: people flee a dying country, and closed ports don't stop all of them
+      const dying = a.infected > 0 ? a.dead / a.pop : 0;
+      if (dying > 0.05 && b.healthy > 0 && rng() < K.refugee * dying && rng() < Math.max(0.5, tripChance(b, 'sea'))) addTrip(a, b, 'sea', true);
+    }
+  }
+}
+// Busy airports get more flights: weight by the square root of population.
+function pickAirport(){
+  let x = rng() * G.apW;
+  for (const c of G.airports){ x -= c.apw; if (x <= 0) return c; }
+  return G.airports[G.airports.length - 1];
+}
+function addTrip(a, b, mode, refugees){
+  let dl = b.lon - a.lon; if (dl > 180) dl -= 360; if (dl < -180) dl += 360;
+  const dist = Math.hypot(dl, b.lat - a.lat);
+  const carry = a.infected > 0 && b.healthy > 0 && rng() < Math.min(0.95, reachG(a.infected) * K.carry * G.v.cb * entryMul(b));
+  const t = { from:a, to:b, mode, dl, t:0, dur: mode === 'air' ? clamp(dist / 60, 1, 3) : clamp(dist / 22, 2, 7), carry, ref:!!refugees };
+  G.trips.push(t); emit('trip', t);
+}
+
+function worldResponse(sv){
+  let deadC = 0, totD = 0;
+  for (const c of G.countries){ totD += c.dead; if (c.dead > 0) deadC++; }
+  G.panic = clamp(Math.log10(1 + totD) / 9 * 0.6 + deadC / G.countries.length * 0.4, 0, 1);
+  for (const c of G.countries){
+    const w = DETECT_W[c.wl];
+    let gain = 0;
+    if (c.infected > 0 || c.dead > 0){
+      const f = c.infected / c.pop, d = c.dead / c.pop;
+      gain += (sv * K.alertSv * Math.sqrt(f) + d * K.alertDead + f * K.alertMass) * w;
+    }
+    if (G.detected) gain += G.panic * K.alertPanic * w;
+    if (c.fallen) continue;
+    if (gain > 0) c.alert = Math.min(1, c.alert + gain);
+    if (!G.detected && c.alert >= K.detect){ G.detected = true; G.detectDay = G.day; emit('detect', c); }
+    if (c.ap && !c.air && c.alert >= K.closeAir - (c.wl - 2) * 0.06){ c.air = true; emit('close', c, 'air'); }
+    if (c.pt && !c.sea && c.alert >= K.closeSea - (c.wl - 2) * 0.06){ c.sea = true; emit('close', c, 'sea'); }
+    if (!c.land && c.alert >= K.closeLand - (c.wl - 2) * 0.05){ c.land = true; emit('close', c, 'land'); }
+  }
+}
+
+function cureWork(){
+  let labs = 0, all = 0;
+  for (const c of G.countries){
+    const w = FUND_W[c.wl] * Math.sqrt(c.pop / 1e8);
+    all += w;
+    if (c.fallen) continue;
+    const working = (c.healthy + c.infected * K.sickWork) / c.pop;   // the sick do less research, the dead none
+    labs += w * c.alert * Math.sqrt(working);
+  }
+  const rate = K.cureRate * (labs / all) * (1 + G.panic) / (1 + G.v.cs * K.csK);
+  const before = G.cure;
+  G.cure = Math.min(100, G.cure + rate * 100);
+  for (const m of [10, 25, 50, 75, 90]) if (before < m && G.cure >= m && !G.cureMarks.has(m)){ G.cureMarks.add(m); emit('curemark', m); }
+}
+
+function rewards(){
+  let totI = 0, totD = 0, affC = 0;
+  for (const c of G.countries){ totI += c.infected + c.dead; totD += c.dead; if (c.infected > 0 || c.dead > 0) affC++; }
+  for (const [k, th, d, msg] of MILESTONES){
+    const key = k + th;
+    if (G.milestones.has(key)) continue;
+    const val = k === 'i' ? totI : k === 'd' ? totD : affC;
+    if (val >= th){ G.milestones.add(key); G.dna += d; emit('milestone', k, msg, d); }
+  }
+  // DNA bubbles pop up over infected countries; the player clicks them.
+  const live = G.countries.filter(c => c.infected > 0);
+  if (live.length){
+    const lam = Math.min(K.bubbleMax, K.bubbleBase + K.bubblePer * live.length);
+    if (rng() < lam){
+      const c = live[Math.floor(rng() * live.length)];
+      const roll = rng();
+      emit('bubble', c, roll < 0.15 ? 4 : roll < 0.55 ? 2 : 1);
+    }
+    if (++G.drip >= K.dripEvery){ G.drip = 0; G.dna += 1; }
+  }
+}
+
+function end(kind){
+  const t = totals();
+  G.hist.push([G.day, t.i, t.d, G.cure]);
+  G.over = kind;
+  emit('end', kind);
+}
+function totals(){
+  let h = 0, i = 0, d = 0, aff = 0;
+  for (const c of G.countries){ h += c.healthy; i += c.infected; d += c.dead; if (c.infected > 0 || c.dead > 0) aff++; }
+  return { h, i, d, aff, pop: h + i + d };
+}
+// ═════ SIM-END ═════
+
+// ═════════════════════════════════ PRESENTATION ═════════════════════════════════
+const $ = (id) => document.getElementById(id);
+const HASH = location.hash;
+const TEST = /smoke|mute/.test(HASH);
+const DAY_MS = [0, 750, 375, 190];
+const NAMES = ['BLIGHT','RED TIDE','HUSH','GREY FEVER','MOTH','KESTREL','NOVA-7','WHISPER','DUSK FLU','SILT','CINDER','LOCUST'];
+const COL = { paper:'#ECE5D3', card:'#F6F1E4', land:'#EFE8D8', nodata:'#DDD3BC', ocean:'#C9D5D1', ink:'#211D18', ink2:'#4F473B', ink3:'#857A66',
+  border:'#968A73', coast:'#5D5445', red:'#B3261E', ox:'#4A1A16', dead:'#2A2320', blue:'#1D6380', amber:'#E1A92C', amberD:'#A86F07' };
+const RAMP = [[0,[239,232,216]],[0.08,[242,205,176]],[0.25,[234,152,110]],[0.5,[214,90,52]],[0.75,[179,38,30]],[1,[130,24,22]]];
+const DEADC = [52,38,34];
+
+function fmt(n){
+  n = Math.max(0, n);
+  if (n >= 1e9) return (n / 1e9).toFixed(n >= 1e10 ? 1 : 2) + 'B';
+  if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e8 ? 0 : n >= 1e7 ? 1 : 2) + 'M';
+  if (n >= 1e4) return (n / 1e3).toFixed(0) + 'K';
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+  return String(Math.floor(n));
+}
+const lerp = (a, b, t) => a + (b - a) * t;
+function rampColor(t, deadShare){
+  t = clamp(t, 0, 1);
+  let i = 0; while (i < RAMP.length - 2 && t > RAMP[i + 1][0]) i++;
+  const [t0, c0] = RAMP[i], [t1, c1] = RAMP[i + 1], u = (t - t0) / (t1 - t0);
+  let c = c0.map((v, k) => lerp(v, c1[k], u));
+  if (deadShare > 0) c = c.map((v, k) => lerp(v, DEADC[k], clamp(deadShare, 0, 1) * 0.85));
+  return `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+}
+
+// ── state that only the screen cares about ──
+const UI = { speed:1, acc:0, sel:null, hover:null, tab:'t', pick:null, bubbles:[], ripples:[], toasts:[], drawerOpen:false,
+  gclock:0, lastFrame:0, epiDirty:true, baseDirty:true, shown:{i:0,d:0,h:0}, evoSig:'', world:null, ended:false, endTimer:0 };
+
+// ── map geometry ──
+const cv = $('map'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+const base = document.createElement('canvas'), epi = document.createElement('canvas');
+const hitCtx = document.createElement('canvas').getContext('2d');
+const view = { s:100, ox:0, oy:0, s0:100, z:1, cu:null };
+const LAT_TOP = 80, LAT_BOT = -56;
+function ne(lon, lat){
+  const l = lon * Math.PI / 180, p = lat * Math.PI / 180, p2 = p * p, p4 = p2 * p2;
+  return [l * (0.8707 - 0.131979 * p2 + p4 * (-0.013791 + p4 * (0.003971 * p2 - 0.001529 * p4))),
+          p * (1.007226 + p2 * (0.015085 + p4 * (-0.044475 + 0.028874 * p2 - 0.005916 * p4)))];
+}
+const NE_X = ne(180, 0)[0], NE_T = ne(0, LAT_TOP)[1], NE_B = ne(0, LAT_BOT)[1];
+const toPx = (u) => [view.ox + u[0] * view.s, view.oy - u[1] * view.s];
+const proj = (lon, lat) => toPx(ne(lon, lat));
+function fitView(){
+  const pad = W < 700 ? 6 : 16;
+  view.s0 = Math.min((W - pad * 2) / (NE_X * 2), (H - pad * 2) / (NE_T - NE_B));
+  if (!view.cu) view.cu = [0, (NE_T + NE_B) / 2];
+  applyView();
+}
+// Zoom 1-5x around a centre point (unit space); the map can't slide off screen.
+function applyView(){
+  view.z = clamp(view.z, 1, 5);
+  view.s = view.s0 * view.z;
+  const hw = W / 2 / view.s, hh = H / 2 / view.s, mid = (NE_T + NE_B) / 2;
+  const mx = Math.max(0, NE_X - hw + 0.04), my = Math.max(0, (NE_T - NE_B) / 2 - hh + 0.04);
+  view.cu[0] = clamp(view.cu[0], -mx, mx);
+  view.cu[1] = clamp(view.cu[1], mid - my, mid + my);
+  view.ox = W / 2 - view.cu[0] * view.s;
+  view.oy = H / 2 + view.cu[1] * view.s;
+}
+function zoomAt(mx, my, f){
+  const u = [(mx - view.ox) / view.s, (view.oy - my) / view.s];
+  view.z *= f; view.s = view.s0 * clamp(view.z, 1, 5);
+  view.cu = [u[0] - (mx - W / 2) / view.s, u[1] + (my - H / 2) / view.s];
+  applyView(); gesture();
+}
+function panBy(dx, dy){ view.cu[0] -= dx / view.s; view.cu[1] += dy / view.s; applyView(); gesture(); }
+// While zooming/panning, the cached layers are stretched; they're redrawn sharp once it settles.
+function gesture(){ UI.gesturing = true; UI.gestT = performance.now(); hideCard(); UI.hover = null; }
+function layerXform(){
+  const p = UI.pv || view, k = view.s / p.s;
+  return [k, view.ox - k * p.ox, view.oy - k * p.oy];
+}
+
+// Tiny TopoJSON reader: just what this map needs (polygons, quantized arcs).
+function topoRead(topo){
+  const tf = topo.transform;
+  const arcs = topo.arcs.map((arc) => {
+    let x = 0, y = 0;
+    return arc.map((p) => {
+      if (!tf) return [p[0], p[1]];
+      x += p[0]; y += p[1];
+      return [x * tf.scale[0] + tf.translate[0], y * tf.scale[1] + tf.translate[1]];
+    });
+  });
+  const ring = (ids) => {
+    const pts = [];
+    ids.forEach((i, k) => {
+      const a = i < 0 ? arcs[~i].slice().reverse() : arcs[i];
+      for (let j = k > 0 ? 1 : 0; j < a.length; j++) pts.push(a[j]);
+    });
+    return pts;
+  };
+  return topo.objects.countries.geometries.map((g) => ({
+    iso: +g.id,
+    polys: g.type === 'Polygon' ? [g.arcs.map(ring)] : g.type === 'MultiPolygon' ? g.arcs.map((p) => p.map(ring)) : [],
   }));
-  const idx = o => G.countries.find(c=>c.id===o);
-  G.conns = CONN_PAIRS.map(p=>{
-    const [a,b]=p.split('-');
-    return {a:idx(a),b:idx(b)};
-  }).filter(({a,b})=>a&&b);
 }
 
-// ── CANVAS ───────────────────────────────────────────────────────────────────
-const cv = document.getElementById('map');
-const cx = cv.getContext('2d');
-let W=0, H=0;
-
-// Offscreen canvas for static base map
-let staticCanvas = null;
-let staticDirty = true;
-let worldData = null; // parsed topojson
-
-// Mercator projection, clipped at ±85°
-const _MMAX = Math.log(Math.tan(Math.PI/4 + 85*Math.PI/360));
-function ll2xy(lat, lon){
-  const x = (lon+180)/360*W;
-  const clat = Math.max(-85, Math.min(85, lat));
-  const mN = Math.log(Math.tan(Math.PI/4 + clat*Math.PI/360));
-  const y = (1 - (mN + _MMAX)/(2*_MMAX)) * H;
-  return [x, y];
+async function loadAtlas(){
+  // Plain string literals: the GLITCHBOX Download button packs these for offline play.
+  const urls = ['https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json', 'https://unpkg.com/world-atlas@2/countries-110m.json'];
+  for (const u of urls){
+    try {
+      const r = await fetch(u);
+      if (!r.ok) continue;
+      const topo = await r.json();
+      setWorld(topoRead(topo));
+      return true;
+    } catch (e) { /* try the next mirror */ }
+  }
+  UI.atlasFailed = true; UI.baseDirty = true;
+  return false;
 }
 
-// Convert GeoJSON geometry to Path2D using equirectangular projection
-function geoToPath(geometry){
-  if(!geometry) return null;
-  const p = new Path2D();
-
-  function addRing(coords){
-    if(!coords||coords.length===0) return;
-    let first=true, prevLon=null;
-    for(const [lon,lat] of coords){
-      const [x,y] = ll2xy(lat,lon);
-      if(first){ p.moveTo(x,y); first=false; }
-      else if(prevLon!==null && Math.abs(lon-prevLon)>180){ p.moveTo(x,y); }
-      else p.lineTo(x,y);
-      prevLon=lon;
+function setWorld(feats){
+  const byIso = Object.fromEntries(CD.map((c) => [c[2], c[0]]));
+  UI.world = feats.filter((f) => f.iso !== 10).map((f) => {      // no Antarctica
+    // unit-space rings (Natural Earth), reused for every resize
+    const rings = [];
+    for (const poly of f.polys) for (const r of poly){
+      const out = []; let prev = null;
+      for (const [lon, lat] of r){ out.push([ne(lon, lat), prev !== null && Math.abs(lon - prev) > 180]); prev = lon; }
+      rings.push(out);
     }
-    p.closePath();
-  }
-
-  function addLineString(coords){
-    if(!coords||coords.length===0) return;
-    let first=true, prevLon=null;
-    for(const [lon,lat] of coords){
-      const [x,y] = ll2xy(lat,lon);
-      if(first){ p.moveTo(x,y); first=false; }
-      else if(prevLon!==null && Math.abs(lon-prevLon)>180){ p.moveTo(x,y); }
-      else p.lineTo(x,y);
-      prevLon=lon;
-    }
-  }
-
-  const t = geometry.type;
-  if(t==='Polygon'){
-    geometry.coordinates.forEach(addRing);
-  } else if(t==='MultiPolygon'){
-    geometry.coordinates.forEach(poly=>poly.forEach(addRing));
-  } else if(t==='LineString'){
-    addLineString(geometry.coordinates);
-  } else if(t==='MultiLineString'){
-    geometry.coordinates.forEach(addLineString);
-  }
-  return p;
+    return { iso:f.iso, id:byIso[f.iso] || null, rings, path:null };
+  });
+  makeDots();
+  UI.baseDirty = true; UI.epiDirty = true;
+  buildPaths();
 }
-
-// ── MAP RENDERING ─────────────────────────────────────────────────────────────
-
-// Build paths for all countries from world atlas data
-let allCountryPaths = []; // [{id, isoNum, path}]
-let meshPath = null;
-const gameCountryMap = {}; // id -> country object
 
 function buildPaths(){
-  if(!worldData) return;
-  allCountryPaths = [];
-  gameCountryMap;
-
-  // Build game country lookup
-  G.countries.forEach(c=>{ gameCountryMap[c.id]=c; });
-
-  const countries = topojson.feature(worldData, worldData.objects.countries);
-
-  countries.features.forEach(feature=>{
-    const isoNum = +feature.id;
-    const path = geoToPath(feature.geometry);
-    const gameId = isoToGame[isoNum];
-    allCountryPaths.push({isoNum, path, gameId: gameId||null});
-    if(gameId && gameCountryMap[gameId]){
-      gameCountryMap[gameId].path = path;
+  UI.pv = { s:view.s, ox:view.ox, oy:view.oy };
+  for (const c of G.countries){ c.u = ne(c.lon, c.lat); [c.x, c.y] = toPx(c.u); }
+  if (!UI.world) return;
+  for (const f of UI.world){
+    const p = new Path2D();
+    for (const r of f.rings){
+      r.forEach(([u, jump], i) => { const [x, y] = toPx(u); if (i === 0 || jump) p.moveTo(x, y); else p.lineTo(x, y); });
+      p.closePath();
     }
-  });
-
-  // Build border mesh
-  const mesh = topojson.mesh(worldData, worldData.objects.countries);
-  meshPath = geoToPath(mesh);
-
-  // Update dot positions
-  G.countries.forEach(c=>{
-    const [x,y] = ll2xy(c.lat,c.lon);
-    c.x=x; c.y=y;
-  });
-
-  staticDirty = true;
+    f.path = p;
+  }
+  UI.landPath = new Path2D();
+  for (const f of UI.world) UI.landPath.addPath(f.path);
+  for (const c of G.countries){
+    const f = UI.world.find((w) => w.id === c.id);
+    c.path = f ? f.path : null;
+  }
 }
 
-function drawStaticLayer(){
-  if(!staticCanvas || staticCanvas.width!==W || staticCanvas.height!==H){
-    staticCanvas = new OffscreenCanvas(W, H);
+// Stipple dots: each game country gets an even, jittered grid of dots inside its outline.
+// Dot k turns red (infected) or near-black (dead) as the outbreak spreads out from where it came in.
+function makeDots(){
+  const S = 160, rnd = mulberry(7);
+  hitCtx.canvas.width = 4; hitCtx.canvas.height = 4;
+  for (const c of G.countries){
+    const f = UI.world.find((w) => w.id === c.id);
+    c.dots = [];
+    if (!f) continue;
+    const p = new Path2D();
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const r of f.rings) r.forEach(([u, jump], i) => {
+      const x = u[0] * S, y = -u[1] * S;
+      if (i === 0 || jump) p.moveTo(x, y); else p.lineTo(x, y);
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    });
+    // area by fine sampling, then spacing for the target dot count
+    const want = clamp(Math.round(Math.sqrt(c.pop / 1e6) * 3.2), 6, 120);
+    let inside = 0, tot = 0; const st = Math.max(0.5, Math.min(x1 - x0, y1 - y0) / 40);
+    for (let y = y0; y <= y1; y += st) for (let x = x0; x <= x1; x += st){ tot++; if (hitCtx.isPointInPath(p, x, y)) inside++; }
+    const area = inside * st * st;
+    let d = Math.max(1.9, Math.sqrt(area / want));
+    for (let tries = 0; tries < 4; tries++){
+      const pts = [];
+      for (let y = y0 + d / 2; y <= y1; y += d) for (let x = x0 + d / 2; x <= x1; x += d){
+        const jx = x + (rnd() - 0.5) * d * 0.7, jy = y + (rnd() - 0.5) * d * 0.7;
+        if (hitCtx.isPointInPath(p, jx, jy)) pts.push([jx / S, -jy / S]);
+      }
+      if (pts.length >= Math.min(want, 4) || d < 1.2){ c.dots = pts; break; }
+      d *= 0.7;
+    }
+    if (!c.dots.length) c.dots = [ne(c.lon, c.lat)];
+    c.dotR = d / S;
+    orderDots(c);
   }
-  const sc = staticCanvas.getContext('2d');
-  sc.clearRect(0,0,W,H);
-
-  // Ocean — radial gradient for depth feel
-  const og = sc.createRadialGradient(W*0.5,H*0.42,0, W*0.5,H*0.42,Math.max(W,H)*0.65);
-  og.addColorStop(0,'#082030');
-  og.addColorStop(0.5,'#051620');
-  og.addColorStop(1,'#020b12');
-  sc.fillStyle=og;
-  sc.fillRect(0,0,W,H);
-
-  if(!worldData){ staticDirty=false; return; }
-
-  // Graticule
-  sc.strokeStyle='#0c2218'; sc.lineWidth=0.35;
-  [-60,-30,0,30,60].forEach(lat=>{
-    sc.beginPath();
-    for(let lo=-180;lo<=180;lo+=3){const[x,y]=ll2xy(lat,lo);lo===-180?sc.moveTo(x,y):sc.lineTo(x,y);}
-    sc.stroke();
-  });
-  for(let lo=-150;lo<180;lo+=30){
-    sc.beginPath();
-    for(let la=-85;la<=85;la+=3){const[x,y]=ll2xy(la,lo);la===-85?sc.moveTo(x,y):sc.lineTo(x,y);}
-    sc.stroke();
-  }
-
-  // Non-game country land fill
-  allCountryPaths.forEach(({path,gameId})=>{
-    if(gameId||!path) return;
-    sc.fillStyle='#143614'; sc.fill(path);
-  });
-
-  // Subtle inner coastline glow on all land
-  sc.shadowColor='#1a4a1a'; sc.shadowBlur=4;
-  allCountryPaths.forEach(({path})=>{ if(path){ sc.strokeStyle='#163016'; sc.lineWidth=0.8; sc.stroke(path); }});
-  sc.shadowBlur=0;
-
-  // Border mesh on top
-  if(meshPath){ sc.strokeStyle='#1e3e1e'; sc.lineWidth=0.4; sc.stroke(meshPath); }
-
-  staticDirty=false;
 }
-
-function infectionColor(ifrac, dfrac){
-  if(dfrac>0.9) return '#300000';
-  if(dfrac>0.5) return '#5a0000';
-  if(ifrac>0.7) return '#6a0800';
-  if(ifrac>0.4) return '#6a2a00';
-  if(ifrac>0.15) return '#4a4200';
-  if(ifrac>0.02) return '#2a4800';
-  return '#142814';
-}
-
-function drawMap(){
-  if(staticDirty) drawStaticLayer();
-
-  cx.clearRect(0,0,W,H);
-  if(staticCanvas) cx.drawImage(staticCanvas,0,0);
-  else{ cx.fillStyle='#020b12'; cx.fillRect(0,0,W,H); }
-
-  if(!worldData){
-    cx.fillStyle='#1a4a2a'; cx.font='bold 14px Courier New';
-    cx.textAlign='center'; cx.fillText('LOADING WORLD DATA...',W/2,H/2);
-    return;
-  }
-
-  const now=Date.now();
-
-  // Game country polygons with glow
-  allCountryPaths.forEach(({path,gameId})=>{
-    if(!gameId||!path) return;
-    const c=gameCountryMap[gameId]; if(!c) return;
-    const alive=c.pop-c.dead;
-    const ifrac=alive>0?c.infected/alive:0;
-    const dfrac=c.pop>0?c.dead/c.pop:0;
-
-    if(c.infected>0||c.dead>0){
-      const glowCol = dfrac>0.5?'#ff1100':ifrac>0.4?'#ff5500':'#88cc00';
-      cx.save();
-      cx.shadowColor=glowCol; cx.shadowBlur=25;
-      cx.fillStyle=infectionColor(ifrac,dfrac); cx.fill(path);
-      cx.shadowBlur=10; cx.fill(path);
-      cx.restore();
-    } else {
-      cx.fillStyle='#142814'; cx.fill(path);
-    }
-  });
-
-  // Border mesh on top of game countries
-  if(meshPath){ cx.strokeStyle='#1e3e1e'; cx.lineWidth=0.4; cx.stroke(meshPath); }
-
-  // Connection lines — only draw when either side has infection
-  G.conns.forEach(({a,b})=>{
-    if(!a||!b) return;
-    const aI=a.infected/Math.max(1,a.pop), bI=b.infected/Math.max(1,b.pop);
-    if(aI<0.005&&bI<0.005){ // draw faint uninfected lines
-      cx.beginPath(); cx.moveTo(a.x,a.y); cx.lineTo(b.x,b.y);
-      cx.strokeStyle='#0d2010'; cx.lineWidth=0.5; cx.stroke();
-    } else {
-      const pulse=0.5+0.5*Math.sin(now/600);
-      cx.save();
-      cx.beginPath(); cx.moveTo(a.x,a.y); cx.lineTo(b.x,b.y);
-      cx.shadowColor='#ff7700'; cx.shadowBlur=4+pulse*4;
-      cx.strokeStyle=`rgba(180,100,0,${0.5+pulse*0.3})`; cx.lineWidth=1;
-      cx.stroke(); cx.restore();
-    }
-  });
-
-  // Dots + labels
-  G.countries.forEach(c=>{
-    const alive=c.pop-c.dead;
-    const ifrac=alive>0?c.infected/alive:0;
-    const dfrac=c.pop>0?c.dead/c.pop:0;
-    const infected=c.infected>0||c.dead>0;
-
-    let dotCol,labelCol;
-    if(dfrac>0.9){dotCol='#550000';labelCol='#ff4444';}
-    else if(ifrac>0.6){dotCol='#cc1100';labelCol='#ff8866';}
-    else if(ifrac>0.2){dotCol='#bb5500';labelCol='#ffbb44';}
-    else if(ifrac>0.01){dotCol='#88aa00';labelCol='#ccee44';}
-    else{dotCol='#1a4a1a';labelCol='#336633';}
-
-    cx.save();
-    if(infected){
-      const pulse=0.5+0.5*Math.sin(now/500+c.lat);
-      cx.shadowColor=dotCol; cx.shadowBlur=8+pulse*8;
-    }
-    cx.beginPath(); cx.arc(c.x,c.y,3,0,Math.PI*2);
-    cx.fillStyle=dotCol; cx.fill();
-    cx.strokeStyle='rgba(0,0,0,0.6)'; cx.lineWidth=0.8; cx.stroke();
-    cx.restore();
-
-    // Label with shadow for readability
-    cx.save();
-    cx.shadowColor='#000'; cx.shadowBlur=4;
-    cx.fillStyle=labelCol;
-    cx.font=`${infected?'bold ':''} 9px Courier New`;
-    cx.textAlign='center';
-    cx.fillText(c.name, c.x, c.y-7);
-    cx.restore();
-  });
-
-  // DNA bubbles
-  const nt=Date.now();
-  bubbles.forEach(b=>{
-    const age=nt-b.born;
-    if(age>7000)return;
-    const alpha=Math.max(0,1-age/7000);
-    const by=b.y+(b.vy*age);
-    const pulse=0.75+0.25*Math.sin(nt/180);
-    const sz=b.dna>=5?22:b.dna>=3?18:15; // bigger for rarer bubbles
-    cx.save();
-    cx.globalAlpha=alpha*pulse;
-    cx.shadowColor=b.dna>=5?'#ffdd00':b.dna>=3?'#00ff88':'#00cc66';
-    cx.shadowBlur=12;
-    cx.font=`bold ${sz}px Arial`;
-    cx.fillStyle=b.dna>=5?'#ffee00':b.dna>=3?'#00ffcc':'#00ffaa';
-    cx.textAlign='center';
-    cx.fillText('☣',b.x,by);
-    cx.font=`bold 9px Courier New`;
-    cx.fillStyle='#ffee44';
-    cx.shadowBlur=3; cx.shadowColor='#aa6600';
-    cx.fillText(`+${b.dna}`,b.x+sz*0.6,by-sz*0.4);
-    cx.restore();
-  });
-
-  // Vignette overlay
-  const vign=cx.createRadialGradient(W/2,H/2,H*0.2, W/2,H/2,Math.max(W,H)*0.75);
-  vign.addColorStop(0,'rgba(0,0,0,0)');
-  vign.addColorStop(1,'rgba(0,0,0,0.55)');
-  cx.fillStyle=vign; cx.fillRect(0,0,W,H);
+function orderDots(c){
+  if (!c.dots) return;
+  const e = c.entry ? ne(c.entry[1], c.entry[0]) : ne(c.lon, c.lat);
+  c.order = c.dots.map((u, i) => [i, (u[0] - e[0]) ** 2 + (u[1] - e[1]) ** 2]).sort((a, b) => a[1] - b[1]).map((a) => a[0]);
 }
 
 function resize(){
-  const mc = document.getElementById('map-container');
-  W = cv.width = mc.clientWidth;
-  H = cv.height = mc.clientHeight;
-  buildPaths();
-  staticDirty = true;
+  const r = $('mapwrap').getBoundingClientRect();
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = Math.max(1, Math.round(r.width)); H = Math.max(1, Math.round(r.height));
+  for (const c of [cv, base, epi]){ c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
+  fitView(); buildPaths();
+  UI.baseDirty = true; UI.epiDirty = true;
+  layoutTree();
 }
 
-// ── WORLD ATLAS FETCH ────────────────────────────────────────────────────────
-async function loadWorldAtlas(){
-  try {
-    const resp = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
-    worldData = await resp.json();
-    buildPaths();
-    staticDirty = true;
-  } catch(e){
-    console.error('Failed to load world atlas:', e);
+// ── static layer: ocean, coasts, the countries the game leaves out ──
+let hatch = null, hatchE = null, grain = null;
+function patterns(){
+  if (hatch) return;
+  const h = document.createElement('canvas'); h.width = h.height = 7;
+  const hc = h.getContext('2d'); hc.fillStyle = COL.nodata; hc.fillRect(0, 0, 7, 7);
+  hc.strokeStyle = 'rgba(110,98,78,.38)'; hc.lineWidth = 1; hc.beginPath(); hc.moveTo(-1, 8); hc.lineTo(8, -1); hc.stroke();
+  hatch = base.getContext('2d').createPattern(h, 'repeat');
+  hatchE = epi.getContext('2d').createPattern(h, 'repeat');
+  const g = document.createElement('canvas'); g.width = g.height = 160;
+  const gc = g.getContext('2d'), id = gc.createImageData(160, 160), r = mulberry(3);
+  for (let i = 0; i < id.data.length; i += 4){ const v = r() * 255; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 14 + r() * 16; }
+  gc.putImageData(id, 0, 0);
+  grain = base.getContext('2d').createPattern(g, 'repeat');
+}
+function drawBase(){
+  patterns();
+  const b = base.getContext('2d');
+  b.setTransform(DPR, 0, 0, DPR, 0, 0);
+  b.fillStyle = COL.ocean; b.fillRect(0, 0, W, H);
+  const og = b.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.45, Math.max(W, H) * 0.7);
+  og.addColorStop(0, 'rgba(255,255,255,.18)'); og.addColorStop(1, 'rgba(60,80,78,.16)');
+  b.fillStyle = og; b.fillRect(0, 0, W, H);
+  // graticule
+  b.strokeStyle = 'rgba(70,96,94,.22)'; b.lineWidth = 0.7; b.setLineDash([2, 4]);
+  for (let lat = -30; lat <= 60; lat += 30){ b.beginPath(); for (let lon = -180; lon <= 180; lon += 4){ const [x, y] = proj(lon, lat); lon === -180 ? b.moveTo(x, y) : b.lineTo(x, y); } b.stroke(); }
+  for (let lon = -150; lon <= 180; lon += 30){ b.beginPath(); for (let lat = LAT_BOT; lat <= LAT_TOP; lat += 4){ const [x, y] = proj(lon, lat); lat === LAT_BOT ? b.moveTo(x, y) : b.lineTo(x, y); } b.stroke(); }
+  b.setLineDash([]);
+  // map edge (the Natural Earth outline)
+  b.beginPath();
+  for (let lat = LAT_BOT; lat <= LAT_TOP; lat += 2){ const [x, y] = proj(-180, lat); lat === LAT_BOT ? b.moveTo(x, y) : b.lineTo(x, y); }
+  for (let lat = LAT_TOP; lat >= LAT_BOT; lat -= 2){ const [x, y] = proj(180, lat); b.lineTo(x, y); }
+  b.closePath(); b.strokeStyle = 'rgba(70,96,94,.45)'; b.lineWidth = 1; b.stroke();
+  if (UI.world){
+    // engraved water lines along every coast
+    b.lineJoin = 'round';
+    for (const [w, a] of [[15, 0.06], [10, 0.08], [6, 0.11], [2.5, 0.16]]){ b.strokeStyle = `rgba(55,84,82,${a})`; b.lineWidth = w; b.stroke(UI.landPath); }
+    for (const f of UI.world){ b.fillStyle = f.id ? COL.land : hatch; b.fill(f.path); }
+    // healthy population stipple
+    b.fillStyle = 'rgba(79,71,59,.22)';
+    b.beginPath();
+    for (const c of G.countries){ if (!c.dots) continue; const r = dotR(c); for (const u of c.dots){ const [x, y] = toPx(u); b.moveTo(x + r, y); b.arc(x, y, r, 0, 6.283); } }
+    b.fill();
+    b.strokeStyle = COL.border; b.lineWidth = 0.6; b.stroke(UI.landPath);
+  } else {
+    b.fillStyle = COL.ink3; b.font = '600 14px ' + getComputedStyle(document.body).fontFamily; b.textAlign = 'center';
+    b.fillText(UI.atlasFailed ? 'MAP DATA COULD NOT LOAD. CHECK YOUR CONNECTION.' : 'LOADING MAP...', W / 2, H / 2);
   }
+  b.fillStyle = grain; b.fillRect(0, 0, W, H);
+  UI.baseDirty = false;
 }
+const dotR = (c) => clamp(c.dotR * view.s * 0.3, 0.9, 2.4);
 
-// ── GAME TICK ────────────────────────────────────────────────────────────────
-let lastT=0;
-const SPEEDS=[0,1000,500,333];
-
-function tick(now){
-  if(!G.started||G.speed===0)return;
-  if(now-lastT<SPEEDS[G.speed])return;
-  lastT=now;
-  G.day++;
-  const v=G.v;
-
-  G.countries.forEach(c=>{
-    if(c.infected===0)return;
-    const alive=c.pop-c.dead;
-    if(alive<=0)return;
-    let cm=1;
-    if(c.cl===3){cm=v.cold===2?1.3:v.cold===1?0.9:0.45;}
-    if(c.cl===0){cm=v.heat===2?1.2:v.heat===1?0.85:0.6;}
-    if(c.cl===2&&v.insect)cm*=1.4;
-    const wm=1-(c.wl-1)*0.05;
-    const sr=(v.bs+v.ws+v.as)*cm*wm;
-    const ni=Math.min(Math.floor(c.infected*sr*(c.healthy/alive)*(0.85+Math.random()*0.3)),c.healthy);
-    c.healthy-=ni;c.infected+=ni;
-    if(v.lt>0){
-      const nd=Math.min(Math.floor(c.infected*v.lt),c.infected);
-      c.infected-=nd;c.dead+=nd;
+// ── epidemic layer: redrawn when the numbers change ──
+function drawEpi(){
+  const e = epi.getContext('2d');
+  e.setTransform(DPR, 0, 0, DPR, 0, 0);
+  e.clearRect(0, 0, W, H);
+  if (!UI.world){
+    // no map data: still playable, as a chart of circles
+    for (const c of G.countries){
+      const aff = c.infected + c.dead, r = 3 + Math.sqrt(c.pop / 1e6) * 0.55;
+      e.beginPath(); e.arc(c.x, c.y, r, 0, 6.283);
+      e.fillStyle = aff ? rampColor(Math.sqrt(aff / c.pop), c.dead / c.pop) : COL.land; e.fill();
+      e.strokeStyle = c === UI.sel ? COL.ink : COL.border; e.lineWidth = c === UI.sel ? 2 : 1; e.stroke();
     }
-  });
-
-  G.conns.forEach(({a,b})=>{xspread(a,b);xspread(b,a);});
-
-  // Spawn DNA bubbles on infected countries
-  if(G.started){
-    G.countries.forEach(c=>{
-      if(c.infected<=0)return;
-      const ifrac=c.infected/c.pop;
-      // Higher spawn rate + chance for rare 5-DNA bubble
-      if(Math.random()<ifrac*0.22*G.speed){
-        const angle=Math.random()*Math.PI*2;
-        const r=8+Math.random()*20;
-        const roll=Math.random();
-        bubbles.push({
-          x:c.x+Math.cos(angle)*r,
-          y:c.y+Math.sin(angle)*r,
-          dna:roll<0.05?5:roll<0.2?3:roll<0.5?2:1,
-          born:Date.now(),
-          vy:-(0.35+Math.random()*0.35),
-        });
+    drawLabels(e); UI.epiDirty = false; return;
+  }
+  const sel = UI.sel;
+  for (const c of G.countries){
+    if (!c.path) continue;
+    const aff = c.infected + c.dead;
+    if (aff > 0){
+      const t = Math.sqrt(aff / c.pop);
+      e.fillStyle = c.fallen ? COL.dead : rampColor(t, Math.pow(c.dead / c.pop, 0.7));
+      e.fill(c.path);
+      if (c.fallen){ patterns(); e.fillStyle = hatchE; e.globalAlpha = 0.25; e.fill(c.path); e.globalAlpha = 1; }
+      // stipple: red = infected, near-black = dead, spreading from where it came in
+      if (c.dots){
+        const n = c.dots.length, shown = Math.min(n, Math.max(1, Math.round(Math.sqrt(aff / c.pop) * n)));
+        const nd = Math.round(shown * c.dead / aff), r = dotR(c) * 1.15;
+        e.beginPath();
+        for (let k = nd; k < shown; k++){ const [x, y] = toPx(c.dots[c.order[k]]); e.moveTo(x + r, y); e.arc(x, y, r, 0, 6.283); }
+        e.fillStyle = t > 0.6 ? '#FBE3D0' : COL.red; e.fill();
+        if (nd > 0 && !c.fallen){
+          e.beginPath();
+          for (let k = 0; k < nd; k++){ const [x, y] = toPx(c.dots[c.order[k]]); e.moveTo(x + r, y); e.arc(x, y, r, 0, 6.283); }
+          e.fillStyle = COL.dead; e.fill();
+        }
       }
-    });
-    bubbles=bubbles.filter(b=>Date.now()-b.born<7000);
-    if(bubbles.length>50)bubbles=bubbles.slice(-50);
-  }
-
-  const affC=G.countries.filter(c=>c.infected>0||c.dead>0).length;
-  const totI=G.countries.reduce((s,c)=>s+c.infected+c.dead,0);
-  const ifrac=totI/7.9e9;
-  if(affC>2||ifrac>0.01)G.cureOn=true;
-  if(G.cureOn){
-    const wsum=G.countries.filter(c=>c.infected>0||c.dead>0).reduce((s,c)=>s+c.wl,0);
-    let spd=(v.sv+0.003+ifrac*0.15)*(1+wsum*0.02)*(1-Math.min(0.85,v.cs));
-    spd=Math.max(0.015,Math.min(4,spd));
-    G.cure=Math.min(100,G.cure+spd);
-  }
-
-  const totAll=G.countries.reduce((s,c)=>s+c.infected+c.dead,0);
-  const totDead=G.countries.reduce((s,c)=>s+c.dead,0);
-
-  // Infection milestones
-  [[1e3,1,'1K infected'],[1e5,2,'100K infected'],[1e6,2,'1M infected'],
-   [1e7,3,'10M infected'],[1e8,4,'100M infected'],[5e8,5,'500M infected'],
-   [1e9,6,'1B infected'],[3e9,8,'3B infected'],[7e9,12,'All humans infected']
-  ].forEach(([th,d,msg])=>{
-    if(totAll>=th&&!G.milestones.has('i'+th)){G.milestones.add('i'+th);G.dna+=d;notify(`${msg} (+${d} DNA)🧬`,'#ccaa00');}
-  });
-
-  // Death milestones — separate pool, fire as lethality increases
-  [[1e4,2,'10K dead'],[1e5,3,'100K dead'],[1e6,3,'1M dead'],
-   [1e7,4,'10M dead'],[5e7,5,'50M dead'],[1e8,6,'100M dead'],
-   [5e8,8,'500M dead'],[1e9,10,'1B dead'],[3e9,12,'3B dead'],
-   [6e9,18,'6B dead — nearly done']
-  ].forEach(([th,d,msg])=>{
-    if(totDead>=th&&!G.milestones.has('d'+th)){G.milestones.add('d'+th);G.dna+=d;notify(`${msg} (+${d} DNA)💀`,'#ff4444');}
-  });
-
-  // Country saturation milestones
-  [[10,3,'Virus in 10 countries'],[20,4,'Virus in 20 countries'],[40,6,'Virus in 40 countries'],
-   [affC>=G.countries.length?affC:Infinity,10,'Every country infected']
-  ].forEach(([th,d,msg])=>{
-    if(affC>=th&&!G.milestones.has('c'+th)){G.milestones.add('c'+th);G.dna+=d;notify(`${msg} (+${d} DNA)🌍`,'#00ffaa');}
-  });
-
-  // Passive DNA drip — 1 DNA every 30 ticks while any country is infected
-  if(G.started && affC>0){
-    G.passiveTick=(G.passiveTick||0)+1;
-    if(G.passiveTick>=30){G.passiveTick=0;G.dna+=1;}
-  }
-
-  const totH=G.countries.reduce((s,c)=>s+c.healthy,0);
-  if(G.cure>=100){endGame(false);return;}
-  if(totH<=0&&v.lt>0){endGame(true);return;}
-}
-
-function xspread(from,to){
-  if(!from||!to||from.infected===0||to.healthy===0)return;
-  const ifrac=from.infected/from.pop;
-  let p=Math.min(0.8,Math.pow(ifrac,0.4)*0.22*G.v.cb);
-  if(to.cl===3&&G.v.cold===0)p*=0.35;
-  if(to.cl===0&&G.v.heat===0)p*=0.55;
-  if(Math.random()<p){
-    const seed=Math.max(5,Math.floor(from.infected*0.0008));
-    if(to.infected===0&&to.dead===0){
-      notify(`${G.name} reaches ${to.name}!`,'#ffaa00');
-      G.dna+=2;
+      e.strokeStyle = 'rgba(40,30,25,.55)'; e.lineWidth = 0.7; e.stroke(c.path);
     }
-    const actual=Math.min(seed,to.healthy);
-    to.infected+=actual;to.healthy-=actual;
+    if (c.land){ e.save(); e.setLineDash([3, 2.5]); e.strokeStyle = COL.blue; e.lineWidth = 1.6; e.stroke(c.path); e.restore(); }
+  }
+  if (sel && sel.path){ e.strokeStyle = COL.ink; e.lineWidth = 2.2; e.stroke(sel.path); }
+  drawLabels(e);
+  UI.epiDirty = false;
+}
+
+function drawLabels(e){
+  const small = W < 760;
+  const fs = small ? 9 : 10.5;
+  e.font = `600 ${fs}px "IBM Plex Sans Condensed", "Arial Narrow", sans-serif`;
+  e.textAlign = 'center'; e.textBaseline = 'middle';
+  try { e.letterSpacing = '0.5px'; } catch (_) {}
+  const list = G.countries.filter((c) => c.path || !UI.world).map((c) => {
+    let pr = c.pop / 1e6;
+    if (c === UI.sel || c === UI.hover) pr += 1e9;
+    else if (c.infected + c.dead > 0) pr += 2000;
+    if (c.air || c.sea) pr += 500;
+    return [pr, c];
+  }).sort((a, b) => b[0] - a[0]);
+  const boxes = [];
+  const maxN = small ? 26 : 48;
+  let n = 0;
+  for (const [pr, c] of list){
+    if (n >= maxN && pr < 1e9) break;
+    const label = c.name.toUpperCase();
+    const w = e.measureText(label).width + 6, h = fs + 4;
+    const x = c.x, y = c.y;
+    const bx = [x - w / 2, y - h / 2, x + w / 2, y + h / 2 + (c.air || c.sea ? 9 : 0)];
+    if (bx[0] < 2 || bx[2] > W - 2 || bx[1] < 2 || bx[3] > H - 2) continue;
+    if (pr < 1e9 && boxes.some((b) => !(bx[2] < b[0] || bx[0] > b[2] || bx[3] < b[1] || bx[1] > b[3]))) continue;
+    boxes.push(bx); n++;
+    const aff = c.infected + c.dead > 0;
+    e.lineWidth = 3; e.strokeStyle = c.fallen ? 'rgba(42,35,32,.9)' : 'rgba(246,241,228,.92)';
+    e.strokeText(label, x, y);
+    e.fillStyle = c.fallen ? '#E9DFCB' : aff ? '#5A1410' : COL.ink2;
+    e.fillText(label, x, y);
+    if (c.air || c.sea){
+      let ix = x - (c.air && c.sea ? 6 : 0);
+      if (c.air){ glyphPlane(e, ix, y + fs * 0.5 + 5, 0, 4, COL.blue); slash(e, ix, y + fs * 0.5 + 5); ix += 12; }
+      if (c.sea){ glyphShip(e, ix, y + fs * 0.5 + 5, 0, 4, COL.blue); slash(e, ix, y + fs * 0.5 + 5); }
+    }
+  }
+}
+function slash(e, x, y){ e.strokeStyle = COL.red; e.lineWidth = 1.3; e.beginPath(); e.moveTo(x - 4.5, y + 4); e.lineTo(x + 4.5, y - 4); e.stroke(); }
+function glyphPlane(e, x, y, ang, s, col){
+  e.save(); e.translate(x, y); e.rotate(ang); e.scale(s / 5, s / 5);
+  e.beginPath(); e.moveTo(6, 0); e.lineTo(2, -1); e.lineTo(-1, -5.5); e.lineTo(-2.5, -5.5); e.lineTo(-1, -1); e.lineTo(-4, -1); e.lineTo(-5.5, -3);
+  e.lineTo(-6.5, -3); e.lineTo(-5.5, 0); e.lineTo(-6.5, 3); e.lineTo(-5.5, 3); e.lineTo(-4, 1); e.lineTo(-1, 1); e.lineTo(-2.5, 5.5); e.lineTo(-1, 5.5); e.lineTo(2, 1); e.closePath();
+  e.fillStyle = col; e.fill(); e.restore();
+}
+function glyphShip(e, x, y, ang, s, col){
+  e.save(); e.translate(x, y); e.rotate(ang); e.scale(s / 5, s / 5);
+  e.beginPath(); e.moveTo(6, 0); e.lineTo(3, -2.6); e.lineTo(-5, -2.6); e.lineTo(-5, 2.6); e.lineTo(3, 2.6); e.closePath();
+  e.fillStyle = col; e.fill(); e.fillStyle = 'rgba(255,255,255,.55)'; e.fillRect(-3, -1, 4, 2); e.restore();
+}
+
+// ── per-frame layer: planes, ships, ripples, DNA bubbles ──
+function tripPoint(t, u){
+  const lon = t.from.lon + t.dl * u;
+  const bulge = t.mode === 'air' ? Math.min(16, Math.hypot(t.dl, t.to.lat - t.from.lat) * 0.16) : 2;
+  const mid = (t.from.lat + t.to.lat) / 2;
+  const lat = t.from.lat + (t.to.lat - t.from.lat) * u + Math.sin(Math.PI * u) * bulge * (mid >= -10 ? 1 : -1);
+  let l = lon; if (l > 180) l -= 360; if (l < -180) l += 360;
+  return proj(l, clamp(lat, LAT_BOT, LAT_TOP));
+}
+function drawTrips(dayFrac){
+  for (const t of G.trips){
+    const u = clamp(t.t + dayFrac / t.dur, 0, 1);
+    const col = t.carry ? COL.red : t.ref ? '#8A5A2B' : 'rgba(79,71,59,.75)';
+    // trail
+    ctx.beginPath();
+    let px = null;
+    const steps = 18;
+    for (let i = 0; i <= steps; i++){
+      const v = u * i / steps, [x, y] = tripPoint(t, v);
+      if (px === null || Math.abs(x - px) > W / 2) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      px = x;
+    }
+    ctx.setLineDash(t.mode === 'air' ? [2, 3] : [1, 2.5]); ctx.lineWidth = t.carry ? 1.4 : 1; ctx.strokeStyle = col;
+    ctx.globalAlpha = t.carry ? 0.85 : 0.5; ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    const [x, y] = tripPoint(t, u), [x2, y2] = tripPoint(t, Math.min(1, u + 0.02));
+    const ang = Math.abs(x2 - x) > W / 2 ? 0 : Math.atan2(y2 - y, x2 - x);
+    const sz = W < 760 ? 4.2 : 5;
+    (t.mode === 'air' ? glyphPlane : glyphShip)(ctx, x, y, ang, sz, t.carry ? COL.red : t.ref ? '#8A5A2B' : COL.ink2);
   }
 }
 
-function endGame(won){
-  G.speed=0;
-  const totD=G.countries.reduce((s,c)=>s+c.dead,0);
-  if(won){
-    document.getElementById('wmsg').textContent=`${G.name} eliminated ${fmt(totD)} humans in ${G.day} days. Humanity is extinct.`;
-    document.getElementById('ov-win').style.display='flex';
-  }else{
-    const totI=G.countries.reduce((s,c)=>s+c.infected+c.dead,0);
-    document.getElementById('lmsg').textContent=`A cure was synthesized on day ${G.day}. ${fmt(totI)} were infected. ${fmt(totD)} died. You failed.`;
-    document.getElementById('ov-lose').style.display='flex';
+function addRipple(c, kind){ if (c && c.x != null) UI.ripples.push({ x:c.x, y:c.y, c, t0:UI.gclock, kind }); }
+function drawRipples(){
+  UI.ripples = UI.ripples.filter((r) => UI.gclock - r.t0 < 1800);
+  for (const r of UI.ripples){
+    const a = (UI.gclock - r.t0) / 1800;
+    const col = r.kind === 'fall' ? '33,26,22' : r.kind === 'close' ? '29,99,128' : r.kind === 'start' ? '179,38,30' : '179,38,30';
+    for (const off of [0, 0.25]){
+      const k = a - off; if (k < 0 || k > 0.75) continue;
+      const q = k / 0.75;
+      const [rx, ry] = toPx(r.c.u);
+      ctx.beginPath(); ctx.arc(rx, ry, 4 + q * (r.kind === 'start' ? 70 : 36), 0, 6.283);
+      ctx.strokeStyle = `rgba(${col},${(1 - q) * 0.85})`; ctx.lineWidth = 2.2 * (1 - q) + 0.5; ctx.stroke();
+    }
   }
 }
 
-// ── EVOLUTION UI ─────────────────────────────────────────────────────────────
-let curTab='t';
-const allEvos=()=>[...EVO.t,...EVO.s,...EVO.a];
-
-function renderEvo(){
-  const el=document.getElementById('evo');
-  el.innerHTML='';
-  EVO[curTab].forEach(e=>{
-    const owned=G.owned.has(e.id);
-    const locked=!e.r.every(r=>G.owned.has(r));
-    const d=document.createElement('div');
-    d.className='enode'+(owned?' eowned':'')+(locked?' elocked':'');
-    const reqNames=e.r.map(r=>allEvos().find(x=>x.id===r)?.n||r).join(', ');
-    d.innerHTML=`<div class="ename">${e.n}</div>
-<div class="ecost">${owned?'OWNED':`🧬 ${e.c}`}</div>
-<div class="edesc">${locked&&reqNames?`Req: ${reqNames}`:e.d}</div>`;
-    if(!owned&&!locked)d.addEventListener('click',()=>buyEvo(e));
-    el.appendChild(d);
-  });
-  document.getElementById('dnacount').textContent=G.dna;
+// DNA bubbles: live 7 s of unpaused time. Click / tap to collect.
+const BUB_LIFE = 7000;
+function spawnBubble(c, dna){
+  if (UI.bubbles.length >= 6) return;   // keep the map readable at 3x
+  const u = c.dots && c.dots.length ? c.dots[Math.floor(Math.random() * c.dots.length)] : [c.u[0] + (Math.random() - 0.5) * 0.04, c.u[1] + (Math.random() - 0.5) * 0.04];
+  UI.bubbles.push({ c, u, dna, t0:UI.gclock, ph:Math.random() * 6 });
 }
-
-function buyEvo(e){
-  if(G.dna<e.c){notify('Not enough DNA!','#ff4444');return;}
-  if(G.owned.has(e.id))return;
-  G.dna-=e.c;G.owned.add(e.id);
-  e.fx(G.v,G);
-  notify(`Evolved: ${e.n}`,'#00ff88');
-  renderEvo();
+function bubbleXY(b){
+  const [x, y] = toPx(b.u);
+  const age = UI.gclock - b.t0;
+  return [x, y - 8 - Math.min(10, age / 300) + Math.sin(age / 400 + b.ph) * 2];
 }
-
-// ── HOVER / CLICK DETECTION ──────────────────────────────────────────────────
-function cAt(mx, my){
-  // First try path hit-test for game countries
-  for(const c of G.countries){
-    if(c.path && cx.isPointInPath(c.path, mx, my)) return c;
+function drawBubbles(){
+  UI.bubbles = UI.bubbles.filter((b) => UI.gclock - b.t0 < BUB_LIFE);
+  const R = W < 760 ? 13 : 12;
+  for (const b of UI.bubbles){
+    const age = UI.gclock - b.t0;
+    const sIn = Math.min(1, age / 260), pop = sIn < 1 ? 1 + Math.sin(sIn * Math.PI) * 0.35 : 1;
+    const fade = age > BUB_LIFE - 900 ? (BUB_LIFE - age) / 900 : 1;
+    const [x, y] = bubbleXY(b);
+    const r = R * sIn * pop * (b.dna >= 4 ? 1.25 : b.dna >= 2 ? 1.1 : 1);
+    ctx.save(); ctx.globalAlpha = fade;
+    ctx.beginPath(); ctx.arc(x + 1.5, y + 2, r, 0, 6.283); ctx.fillStyle = 'rgba(33,29,24,.25)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fillStyle = COL.amber; ctx.fill();
+    ctx.lineWidth = 1.6; ctx.strokeStyle = COL.ink; ctx.stroke();
+    // helix mark
+    ctx.beginPath();
+    for (let i = 0; i <= 12; i++){ const v = i / 12, yy = y - r * 0.55 + v * r * 1.1, xx = x + Math.sin(v * 6.283 + age / 500) * r * 0.32; i ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); }
+    for (let i = 0; i <= 12; i++){ const v = i / 12, yy = y - r * 0.55 + v * r * 1.1, xx = x - Math.sin(v * 6.283 + age / 500) * r * 0.32; i ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); }
+    ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.3; ctx.stroke();
+    if (b.dna > 1){
+      ctx.font = '600 10px "IBM Plex Mono", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.beginPath(); ctx.arc(x + r * 0.8, y - r * 0.8, 7, 0, 6.283); ctx.fillStyle = COL.ink; ctx.fill();
+      ctx.fillStyle = COL.amber; ctx.fillText(b.dna, x + r * 0.8, y - r * 0.8 + 0.5);
+    }
+    ctx.restore();
   }
-  // Fallback: dot proximity
-  let best=null, bd=Infinity;
-  G.countries.forEach(c=>{
-    const d=Math.hypot(c.x-mx,c.y-my);
-    if(d<12&&d<bd){bd=d;best=c;}
-  });
+}
+function hitBubble(mx, my, touch){
+  const rr = touch ? 30 : 22;
+  for (let i = UI.bubbles.length - 1; i >= 0; i--){
+    const b = UI.bubbles[i], [x, y] = bubbleXY(b);
+    if (Math.hypot(mx - x, my - y) < rr) return i;
+  }
+  return -1;
+}
+function collectBubble(i){
+  const b = UI.bubbles[i]; UI.bubbles.splice(i, 1);
+  G.dna += b.dna;
+  sfx('pop', { rate: 0.95 + Math.random() * 0.15 });
+  const [x, y] = bubbleXY(b), r = cv.getBoundingClientRect();
+  flyNumber('+' + b.dna, r.left + x, r.top + y);
+  bumpDNA();
+}
+function flyNumber(txt, x, y){
+  const target = UI.compact ? $('fab') : $('dnabox');
+  const tr = target.getBoundingClientRect();
+  const d = document.createElement('div'); d.className = 'fly'; d.textContent = txt;
+  d.style.left = x - 10 + 'px'; d.style.top = y - 12 + 'px';
+  document.body.appendChild(d);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    d.style.transform = `translate(${tr.left + tr.width / 2 - x}px,${tr.top + tr.height / 2 - y}px) scale(.6)`; d.style.opacity = '0.2';
+  }));
+  setTimeout(() => d.remove(), 750);
+}
+function bumpDNA(){ const el = $('dnabox'); el.classList.add('bump'); setTimeout(() => el.classList.remove('bump'), 160); }
+
+function frame(now){
+  const dt = Math.min(250, now - (UI.lastFrame || now)); UI.lastFrame = now;
+  const running = G.started && !G.over && UI.speed > 0 && !UI.blocked;
+  if (running){
+    UI.gclock += dt;
+    UI.acc += dt;
+    const ms = DAY_MS[UI.speed];
+    let n = 0;
+    while (UI.acc >= ms && n < 4 && !G.over){ UI.acc -= ms; step(); n++; UI.epiDirty = true; }
+    if (n >= 4) UI.acc = 0;
+  } else if (!G.started) UI.gclock += dt;
+  if (UI.gesturing && now - UI.gestT > 140){ UI.gesturing = false; buildPaths(); UI.baseDirty = true; UI.epiDirty = true; }
+  if (!UI.gesturing){ if (UI.baseDirty) drawBase(); if (UI.epiDirty) drawEpi(); }
+  const [k, tx, ty] = layerXform();
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (k !== 1 || tx || ty){ ctx.fillStyle = COL.ocean; ctx.fillRect(0, 0, W, H); }
+  ctx.setTransform(DPR * k, 0, 0, DPR * k, DPR * tx, DPR * ty);
+  ctx.drawImage(base, 0, 0, W, H);
+  ctx.drawImage(epi, 0, 0, W, H);
+  if (G.picking && UI.sel && UI.sel.path){
+    const q = 0.5 + 0.5 * Math.sin(now / 220);
+    ctx.strokeStyle = `rgba(179,38,30,${0.5 + q * 0.5})`; ctx.lineWidth = (2 + q * 1.5) / k; ctx.stroke(UI.sel.path);
+  }
+  const h = UI.hover;
+  if (h && h.path && h !== UI.sel && !UI.gesturing){ ctx.strokeStyle = G.picking ? COL.red : COL.ink2; ctx.lineWidth = G.picking ? 2.2 : 1.4; ctx.stroke(h.path); }
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  {
+    const dayFrac = running ? clamp(UI.acc / DAY_MS[UI.speed], 0, 1) : (UI.speed === 0 ? UI.frozenFrac || 0 : 0);
+    if (running) UI.frozenFrac = dayFrac;
+    drawTrips(dayFrac);
+    drawRipples();
+    drawBubbles();
+  }
+  hud(now);
+  requestAnimationFrame(frame);
+}
+
+// ── HUD ──
+let hudLast = 0;
+function setText(id, s){ const el = $(id); if (el.textContent !== s) el.textContent = s; }
+function hud(now){
+  const t = totals();
+  const k = 0.18;
+  UI.shown.i = lerp(UI.shown.i, t.i, k); UI.shown.d = lerp(UI.shown.d, t.d, k); UI.shown.h = lerp(UI.shown.h, t.h, k);
+  if (Math.abs(UI.shown.i - t.i) < 1) UI.shown.i = t.i;
+  if (Math.abs(UI.shown.d - t.d) < 1) UI.shown.d = t.d;
+  if (Math.abs(UI.shown.h - t.h) < 1) UI.shown.h = t.h;
+  if (now - hudLast < 60) return;
+  hudLast = now;
+  setText('n-inf', fmt(UI.shown.i)); setText('n-dead', fmt(UI.shown.d)); setText('n-hl', fmt(UI.shown.h));
+  setText('n-cty', `${t.aff}/${G.countries.length}`);
+  setText('n-day', String(G.day));
+  setText('n-cure', G.cure.toFixed(1) + '%');
+  $('curefill').style.width = G.cure.toFixed(2) + '%';
+  let note = 'Nobody has noticed yet';
+  if (G.detected){
+    const closed = G.countries.filter((c) => c.air || c.sea || c.land).length;
+    note = G.cure >= 75 ? 'Cure almost ready!' : G.cure >= 50 ? 'Cure trials have started' : closed ? `Research underway, ${closed} ${closed === 1 ? 'country' : 'countries'} closing up` : 'Research underway';
+  } else if (G.started && t.i > 0) note = 'Spreading quietly';
+  setText('cure-note', note);
+  $('cureblk').classList.toggle('hot', G.cure >= 75 && !G.over);
+  setText('n-dna', String(G.dna)); setText('fab-dna', String(G.dna));
+  const m = meters();
+  $('m-inf').querySelector('b').style.width = (m.inf * 100).toFixed(1) + '%';
+  $('m-sev').querySelector('b').style.width = (m.sev * 100).toFixed(1) + '%';
+  $('m-leth').querySelector('b').style.width = (m.leth * 100).toFixed(1) + '%';
+  refreshEvo();
+  if (UI.card && UI.card.c) fillCard(UI.card.c);
+}
+
+// ── toasts, breaking news, the wire ──
+function toast(text, kind, dna){
+  const box = $('toasts');
+  // merge bursts of the same kind into one line
+  const last = UI.toasts[UI.toasts.length - 1];
+  if (last && last.kind === kind && (kind === 'reach' || kind === 'close' || kind === 'fall') && performance.now() - last.t < 1400){
+    last.more++; last.t = performance.now();
+    last.el.firstChild.textContent = `${last.text} and ${last.more} more`;
+    clearTimeout(last.timer); last.timer = setTimeout(() => dropToast(last), 4200);
+    return;
+  }
+  const el = document.createElement('div'); el.className = 'toast ' + (kind || '');
+  el.appendChild(document.createTextNode(text));
+  if (dna){ const em = document.createElement('em'); em.textContent = '+' + dna + ' DNA'; el.appendChild(em); }
+  box.appendChild(el);
+  const T = { el, kind, text, more:0, t:performance.now() };
+  T.timer = setTimeout(() => dropToast(T), 4200);
+  UI.toasts.push(T);
+  while (UI.toasts.length > 3) dropToast(UI.toasts[0]);
+}
+function dropToast(T){
+  const i = UI.toasts.indexOf(T); if (i >= 0) UI.toasts.splice(i, 1);
+  clearTimeout(T.timer);
+  T.el.classList.add('out'); setTimeout(() => T.el.remove(), 400);
+}
+function breaking(text, blue){
+  const b = $('breaking');
+  $('breaking-t').textContent = text;
+  b.classList.toggle('blue', !!blue);
+  b.classList.add('on');
+  clearTimeout(UI.brT); UI.brT = setTimeout(() => b.classList.remove('on'), 3600);
+  sfx('print');
+}
+const WIRE = {
+  quiet:['Doctors in {c} puzzled by a cluster of odd flu cases','Pharmacies in {c} sell out of cold medicine','{c} hospital reports a busy week, nothing unusual','Local football final draws record crowd in {c}','Markets steady as {c} reports strong trade figures','Heat wave tips: drink water, stay in the shade','Celebrity wedding dominates the gossip pages','New phone launch draws queues around the block'],
+  alarm:['Health ministers hold an emergency call','Labs in {r} race to sequence {v}','Fever checks added at {c} airports','Masks sell out across {c}','Schools close early in {c}','Scientists share {v} genome data worldwide','Panic buying empties shelves in {c}','Hospitals in {c} cancel routine surgery'],
+  grim:['Streets empty in {c} as curfew begins','Radio silence from parts of {c}','Army trucks deliver food in {c}','Governments plan to keep power running','Field hospitals overflow in {c}','{c} asks the world for help','Last flights leave {c}','Survivors gather in the hills of {c}'],
+};
+function wireLine(){
+  const inf = G.countries.filter((c) => c.infected > 0);
+  const rich = G.countries.filter((c) => c.wl === 3 && !c.fallen);
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const pool = !G.detected ? WIRE.quiet : G.panic > 0.6 ? WIRE.grim : WIRE.alarm;
+  const c = inf.length && (G.detected || Math.random() < 0.6) ? pick(inf) : pick(G.countries);
+  return pick(pool).replace('{c}', c.name).replace('{r}', rich.length ? pick(rich).name : 'Japan').replace('{v}', G.name);
+}
+function wire(text){
+  const el = $('wire-t');
+  UI.wireQ = text; UI.wireAt = performance.now();
+  clearInterval(UI.wireTimer);
+  let i = 0; el.textContent = '';
+  UI.wireTimer = setInterval(() => { i += 2; el.textContent = text.slice(0, i); if (i >= text.length) clearInterval(UI.wireTimer); }, 22);
+}
+setInterval(() => { if (G.started && !G.over && UI.speed > 0 && performance.now() - (UI.wireAt || 0) > 9000) wire(wireLine()); }, 1500);
+
+// ── what the sim tells the screen ──
+emit = (type, a, b, c) => {
+  if (UI.silent) return;
+  switch (type){
+    case 'start': addRipple(a, 'start'); UI.epiDirty = true; orderDots(a); wire(`Doctors in ${a.name} look into an unusual illness`); break;
+    case 'reach':
+      orderDots(a); addRipple(a, 'reach'); UI.epiDirty = true;
+      toast(`${G.name} reaches ${a.name}`, 'reach');
+      sfx('geiger', { gap:0.35, vol:0.8 });
+      break;
+    case 'close': {
+      const what = b === 'air' ? 'airports' : b === 'sea' ? 'ports' : 'borders';
+      toast(`${a.name} closes its ${what}`, 'close');
+      sfx('slam', { gap:0.9, vol:0.55 });
+      addRipple(a, 'close');
+      if (!UI.firstClose){ UI.firstClose = true; wire(`${a.name} is the first country to shut its ${what}`); }
+      break;
+    }
+    case 'detect':
+      breaking(`New disease spotted in ${a.name}. Labs start work on a cure.`, true);
+      wire(`Doctors in ${a.name} confirm a new disease: ${G.name}`);
+      break;
+    case 'curemark':
+      if (a >= 50){ breaking(a >= 90 ? `Cure ${a}% done. Factories getting ready.` : `Cure research passes ${a}%`, true); }
+      else toast(`Cure research passes ${a}%`, 'cure');
+      for (let i = 0; i < (a >= 75 ? 3 : 2); i++) sfx('beep', { delay:i * 0.16, gap:0 });
+      break;
+    case 'milestone': toast(b, 'dna', c); sfx('bell', { gap:0.5, vol:0.7 }); bumpDNA(); break;
+    case 'bubble': spawnBubble(a, b); break;
+    case 'overrun': UI.epiDirty = true; break;
+    case 'fall': toast(`${a.name} has fallen silent`, 'fall'); addRipple(a, 'fall'); sfx('toll', { gap:2.5, vol:0.6 }); if (Math.random() < 0.5) wire(`No word from ${a.name} for days`); break;
+    case 'end': onEnd(a); break;
+  }
+};
+
+// ── country card ──
+function statusOf(c){
+  if (c.fallen) return ['FALLEN', COL.dead];
+  if (c.overrun) return ['OVERRUN', COL.red];
+  if (c.infected > 0) return ['INFECTED', COL.red];
+  if (c.dead > 0) return ['RECOVERING', COL.ink2];
+  return ['HEALTHY', COL.ink2];
+}
+function fillCard(c){
+  setText('c-name', c.name);
+  const [st, col] = statusOf(c);
+  const s = $('c-st'); s.textContent = st; s.style.color = col;
+  setText('c-pop', fmt(c.pop)); setText('c-inf', fmt(c.infected)); setText('c-dead', fmt(c.dead));
+  $('c-ibar').style.width = (c.infected / c.pop * 100).toFixed(1) + '%';
+  $('c-dbar').style.width = (c.dead / c.pop * 100).toFixed(1) + '%';
+  const flags = [];
+  if (c.ap) flags.push([c.air ? 'AIRPORT SHUT' : 'AIRPORT', c.air]);
+  if (c.pt) flags.push([c.sea ? 'PORT SHUT' : 'PORT', c.sea]);
+  flags.push([c.land ? 'BORDERS SHUT' : 'BORDERS OPEN', c.land]);
+  const sig = flags.map((f) => f.join()).join('|');
+  if ($('c-flags').dataset.sig !== sig){
+    $('c-flags').dataset.sig = sig;
+    $('c-flags').innerHTML = '';
+    for (const [t, shut] of flags){ const sp = document.createElement('span'); sp.textContent = t; if (shut) sp.className = 'shut'; $('c-flags').appendChild(sp); }
+  }
+}
+function showCard(c, mx, my, pinned){
+  const card = $('card');
+  UI.card = { c, pinned };
+  fillCard(c);
+  card.classList.add('on'); card.classList.toggle('pin', !!pinned); card.classList.toggle('pick', !!G.picking);
+  const cw = card.offsetWidth, ch = card.offsetHeight;
+  let x = mx + 16, y = my - ch / 2;
+  if (x + cw > W - 6) x = mx - cw - 16;
+  if (x < 6) x = Math.max(6, Math.min(W - cw - 6, mx - cw / 2));
+  y = clamp(y, 6, H - ch - 6);
+  card.style.left = x + 'px'; card.style.top = y + 'px';
+}
+function hideCard(){ $('card').classList.remove('on', 'pin', 'pick'); UI.card = null; }
+
+// ── input on the map ──
+function countryAt(mx, my, touch){
+  hitCtx.setTransform(1, 0, 0, 1, 0, 0);
+  if (UI.world) for (const c of G.countries) if (c.path && hitCtx.isPointInPath(c.path, mx, my)) return c;
+  let best = null, bd = touch ? 26 : 14;
+  for (const c of G.countries){ const d = Math.hypot(c.x - mx, c.y - my); if (d < bd){ bd = d; best = c; } }
   return best;
 }
-
-cv.addEventListener('mousemove',e=>{
-  const rc=cv.getBoundingClientRect();
-  const mx=e.clientX-rc.left, my=e.clientY-rc.top;
-  const c=cAt(mx,my);
-  const tip=document.getElementById('tip');
-  if(c){
-    document.getElementById('tn').textContent=c.name;
-    document.getElementById('tp').textContent=fmt(c.pop);
-    document.getElementById('ti').textContent=fmt(c.infected);
-    document.getElementById('tdead').textContent=fmt(c.dead);
-    const ts=document.getElementById('ts');
-    const alive=c.pop-c.dead;
-    const ifr=alive>0?c.infected/alive:0;
-    if(c.dead>c.pop*0.9){ts.textContent='EXTINCT';ts.style.color='#ff3300';}
-    else if(ifr>0.5){ts.textContent='OVERWHELMED';ts.style.color='#ff6600';}
-    else if(c.infected>0){ts.textContent='INFECTED';ts.style.color='#ffaa00';}
-    else{ts.textContent='HEALTHY';ts.style.color='#44ff88';}
-    const ibar=alive>0?Math.min(100,(c.infected/alive*100)).toFixed(1):0;
-    const dbar=Math.min(100,(c.dead/c.pop*100)).toFixed(1);
-    document.getElementById('ti-bar').style.width=ibar+'%';
-    document.getElementById('td-bar').style.width=dbar+'%';
-    tip.style.left=Math.min(mx+15,W-165)+'px';
-    tip.style.top=Math.max(5,my-90)+'px';
-    tip.style.display='block';
-  }else{tip.style.display='none';}
+function mapXY(e){ const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+// Tap = select / collect. Drag = pan. Two fingers or the mouse wheel = zoom.
+const PTRS = new Map();
+let downAt = null, pinch = null;
+cv.addEventListener('pointerdown', (e) => {
+  audioUnlock();
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  PTRS.set(e.pointerId, [e.clientX, e.clientY]);
+  if (PTRS.size === 1) downAt = { x:e.clientX, y:e.clientY, lx:e.clientX, ly:e.clientY, type:e.pointerType, drag:false };
+  else { downAt = null; const [a, b] = [...PTRS.values()]; pinch = { d:Math.hypot(a[0] - b[0], a[1] - b[1]), mx:(a[0] + b[0]) / 2, my:(a[1] + b[1]) / 2 }; }
 });
-cv.addEventListener('mouseleave',()=>{document.getElementById('tip').style.display='none';});
-
-cv.addEventListener('click',e=>{
-  const rc=cv.getBoundingClientRect();
-  // Check bubble clicks first
-  const nt2=Date.now();
-  let clickedBubble=false;
-  bubbles=bubbles.filter(b=>{
-    const age=nt2-b.born;
-    const by=b.y+(b.vy*age);
-    if(Math.hypot(e.clientX-rc.left-b.x, e.clientY-rc.top-by)<22){
-      G.dna+=b.dna;
-      document.getElementById('dnacount').textContent=G.dna;
-      renderEvo();
-      // Floating +DNA text
-      notify(`+${b.dna} DNA collected!`,'#00ff88');
-      clickedBubble=true;
-      return false; // remove bubble
+function ptrEnd(e){
+  PTRS.delete(e.pointerId);
+  if (PTRS.size < 2) pinch = null;
+  if (e.type === 'pointerup' && downAt && !downAt.drag && PTRS.size === 0) mapTap(...mapXY(e), downAt.type !== 'mouse');
+  if (PTRS.size === 0) downAt = null;
+}
+cv.addEventListener('pointerup', ptrEnd);
+cv.addEventListener('pointercancel', ptrEnd);
+cv.addEventListener('wheel', (e) => { e.preventDefault(); const [mx, my] = mapXY(e); zoomAt(mx, my, Math.exp(-clamp(e.deltaY, -120, 120) * 0.0022)); }, { passive:false });
+cv.addEventListener('pointermove', (e) => {
+  if (PTRS.has(e.pointerId)){
+    PTRS.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinch && PTRS.size >= 2){
+      const [a, b] = [...PTRS.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      const r = cv.getBoundingClientRect();
+      panBy(mx - pinch.mx, my - pinch.my);
+      if (pinch.d > 10) zoomAt(mx - r.left, my - r.top, d / pinch.d);
+      pinch = { d, mx, my };
+      return;
     }
-    return true;
-  });
-  if(clickedBubble)return; // don't also trigger country selection
-
-  if(!G.picking)return;
-  const c=cAt(e.clientX-rc.left,e.clientY-rc.top);
-  if(!c)return;
-  c.infected=Math.max(1,Math.floor(c.pop*0.00005));
-  c.healthy=c.pop-c.infected;
-  G.picking=false;G.started=true;
-  document.getElementById('hint').style.display='none';
-  notify(`${G.name} emerges in ${c.name}...`,'#00ff88');
-});
-
-// ── ACCOUNT-BACKED SAVE (GLITCHBOX) ──────────────────────────────────────────
-// G holds two Sets and a country list whose geometry (x/y/path) is rebuilt from
-// the map every frame, so the snapshot keeps only the epidemic itself: the
-// evolved traits and each country's healthy/infected/dead split, in CD order.
-if(window.GBSave) GBSave.register({
-  save:()=> G.started ? {
-    day:G.day, dna:G.dna, cure:G.cure, cureOn:G.cureOn, speed:G.speed, name:G.name,
-    owned:[...G.owned], milestones:[...G.milestones], v:{...G.v},
-    passiveTick:G.passiveTick,
-    pops:G.countries.map(c=>[Math.round(c.healthy),Math.round(c.infected),Math.round(c.dead)])
-  } : null,
-  load:d=>{
-    if(!G.countries.length) initWorld();
-    G.day=d.day||0; G.dna=d.dna||0; G.cure=d.cure||0; G.cureOn=!!d.cureOn;
-    G.speed=d.speed||1; G.name=d.name||G.name; G.passiveTick=d.passiveTick||0;
-    G.owned=new Set(d.owned||[]); G.milestones=new Set(d.milestones||[]);
-    Object.assign(G.v, d.v||{});
-    (d.pops||[]).forEach(([h,i,dd],k)=>{ const c=G.countries[k]; if(!c) return;
-      c.healthy=h; c.infected=i; c.dead=dd; });
-    G.picking=false; G.started=true;
-    const hint=document.getElementById('hint'); if(hint) hint.style.display='none';
-    updateHUD();
-  },
-  autosave:30
-});
-
-// ── HUD ──────────────────────────────────────────────────────────────────────
-function updateHUD(){
-  const ti=G.countries.reduce((s,c)=>s+c.infected,0);
-  const td=G.countries.reduce((s,c)=>s+c.dead,0);
-  const th=G.countries.reduce((s,c)=>s+c.healthy,0);
-  document.getElementById('si').textContent=fmt(ti);
-  document.getElementById('sd').textContent=fmt(td);
-  document.getElementById('sh').textContent=fmt(Math.max(0,th));
-  document.getElementById('cure-bar').style.width=G.cure.toFixed(1)+'%';
-  document.getElementById('curepct').textContent=`CURE ${G.cure.toFixed(1)}%`;
-  document.getElementById('sdate').textContent=`Day ${G.day}`;
-  document.getElementById('dnacount').textContent=G.dna;
-}
-
-// ── NOTIFICATIONS ─────────────────────────────────────────────────────────────
-function notify(msg,col='#3a6a3a'){
-  const c=document.getElementById('notifs');
-  if(!c)return;
-  const d=document.createElement('div');
-  d.className='notif';d.textContent=`▶ ${msg}`;d.style.color=col;
-  c.insertBefore(d,c.firstChild);
-  while(c.children.length>3)c.removeChild(c.lastChild);
-  setTimeout(()=>{if(d.parentNode)d.remove();},4000);
-}
-
-// ── NEWS TICKER ───────────────────────────────────────────────────────────────
-const NEWS = [
-  'Health authorities monitoring unusual respiratory illness',
-  'CDC issues advisory on new pathogen',
-  'Hospitals report increase in undiagnosed cases',
-  'Scientists scrambling to identify new disease agent',
-  'Travel advisories issued for affected regions',
-  'Global health emergency declared by WHO',
-  'Pharmaceutical companies begin vaccine trials',
-  'Cure research teams mobilized worldwide',
-  'Airport screenings intensified at major hubs',
-  'Schools and public spaces closing in affected areas',
-  'Morgues overwhelmed as death toll rises',
-  'Panic buying reported in major cities',
-  'Military deployed to enforce quarantine zones',
-  'Last known healthy communities established quarantine',
-];
-let tickerIdx=0;
-function rotateTicker(){
-  const el=document.getElementById('ticker');
-  if(!el)return;
-  const infected=G.countries.filter(c=>c.infected>0||c.dead>0);
-  let msg=NEWS[tickerIdx%NEWS.length];
-  if(infected.length>0){
-    const rc=infected[Math.floor(Math.random()*infected.length)];
-    const custom=[
-      `${G.name} detected in ${rc.name} — authorities alarmed`,
-      `Death toll rises to ${fmt(G.countries.reduce((s,c)=>s+c.dead,0))} worldwide`,
-      `${G.name} now present in ${infected.length} countries`,
-      `Cure research at ${G.cure.toFixed(0)}% — scientists working around the clock`,
-    ];
-    if(Math.random()<0.5)msg=custom[Math.floor(Math.random()*custom.length)];
+    if (downAt){
+      if (!downAt.drag && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 8) downAt.drag = true;
+      if (downAt.drag){ panBy(e.clientX - downAt.lx, e.clientY - downAt.ly); downAt.lx = e.clientX; downAt.ly = e.clientY; cv.style.cursor = 'grabbing'; return; }
+    }
   }
-  tickerIdx++;
-  el.textContent='▶  '+msg+'  ◀';
-  el.style.animation='none';
-  el.offsetHeight; // reflow
-  el.style.animation=`tickerScroll ${Math.max(8,msg.length*0.18)}s linear`;
-}
-setInterval(rotateTicker,10000);
-rotateTicker();
+  if (e.pointerType !== 'mouse' || UI.gesturing) return;
+  const [mx, my] = mapXY(e);
+  if (hitBubble(mx, my, false) >= 0){ cv.style.cursor = 'pointer'; return; }
+  cv.style.cursor = '';
+  const c = countryAt(mx, my, false);
+  if (c !== UI.hover){ UI.hover = c; UI.epiDirty = true; }
+  if (UI.card && UI.card.pinned) return;
+  if (c) showCard(c, mx, my, false); else hideCard();
+});
+cv.addEventListener('pointerleave', () => { UI.hover = null; UI.epiDirty = true; if (UI.card && !UI.card.pinned) hideCard(); });
 
-// ── FORMAT ────────────────────────────────────────────────────────────────────
-function fmt(n){
-  if(n>=1e9)return(n/1e9).toFixed(2)+'B';
-  if(n>=1e6)return(n/1e6).toFixed(2)+'M';
-  if(n>=1e3)return(n/1e3).toFixed(1)+'K';
-  return Math.floor(n).toString();
+function mapTap(mx, my, touch){
+  const bi = hitBubble(mx, my, touch);
+  if (bi >= 0){ collectBubble(bi); return; }
+  if (UI.drawerOpen){ setDrawer(false); return; }
+  const c = countryAt(mx, my, touch);
+  if (G.picking){
+    if (!c){ hideCard(); UI.sel = null; UI.epiDirty = true; return; }
+    UI.sel = c; UI.epiDirty = true; sfx('tick');
+    showCard(c, mx, my, true);
+    return;
+  }
+  if (c){ UI.sel = c; UI.epiDirty = true; showCard(c, mx, my, true); sfx('tick'); }
+  else { UI.sel = null; UI.epiDirty = true; hideCard(); }
 }
-
-// ── LOOP ─────────────────────────────────────────────────────────────────────
-function loop(now){
-  tick(now);
-  drawMap();
-  updateHUD();
-  requestAnimationFrame(loop);
-}
-
-// ── EVENTS ───────────────────────────────────────────────────────────────────
-document.querySelectorAll('.sbtn').forEach(b=>{
-  b.addEventListener('click',()=>{
-    G.speed=+b.dataset.sp;
-    document.querySelectorAll('.sbtn').forEach(x=>x.classList.remove('on'));
-    b.classList.add('on');
-  });
+$('c-go').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const c = UI.card && UI.card.c; if (!c || !G.picking) return;
+  hideCard(); UI.sel = null;
+  infectStart(c);
+  $('mapwrap').classList.remove('picking');
+  sfx('stamp'); sfx('geiger', { delay:0.15, gap:0 });
+  UI.epiDirty = true;
+  setSpeed(1, true);
 });
 
-document.querySelectorAll('.tab').forEach(t=>{
-  t.addEventListener('click',()=>{
-    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
-    t.classList.add('on');curTab=t.dataset.t;renderEvo();
-  });
+// ── evolution panel ──
+const EVO_ACC = { t:'var(--t-acc)', s:'var(--s-acc)', a:'var(--a-acc)' };
+const tabOf = Object.fromEntries(Object.entries(EVO).flatMap(([t, l]) => l.map((e) => [e.id, t])));
+function layoutTab(list){
+  const byId = Object.fromEntries(list.map((e) => [e.id, e]));
+  const depth = {};
+  const dep = (id) => depth[id] != null ? depth[id] : (depth[id] = byId[id].r.length ? 1 + Math.max(...byId[id].r.map(dep)) : 0);
+  list.forEach((e) => dep(e.id));
+  // connected groups (a trait with two parents joins their groups)
+  const grp = {}; const find = (x) => grp[x] === x ? x : (grp[x] = find(grp[x]));
+  list.forEach((e) => { grp[e.id] = e.id; });
+  list.forEach((e) => e.r.forEach((r) => { grp[find(e.id)] = find(r); }));
+  const groups = [];
+  for (const e of list){ const g = find(e.id); let G2 = groups.find((x) => x.root === g); if (!G2) groups.push(G2 = { root:g, items:[] }); G2.items.push(e); }
+  for (const g of groups){
+    const used = {}; let maxRow = -1; g.pos = {};
+    for (const e of g.items){
+      const col = depth[e.id];
+      let row = e.r.length ? Math.min(...e.r.map((r) => g.pos[r].row)) : maxRow + 1;
+      row = Math.max(row, (used[col] ?? -1) + 1);
+      g.pos[e.id] = { col, row }; used[col] = row; maxRow = Math.max(maxRow, row);
+    }
+    const cols = Object.values(g.pos).map((p) => p.col);
+    g.w = Math.max(...cols) + 1; g.h = maxRow + 1;
+  }
+  // shelf-pack the groups, at most 6 columns wide
+  const sorted = groups.slice().sort((a, b) => b.w - a.w || b.h - a.h);
+  const out = {}; let shelfY = 0, x = 0, shelfH = 0;
+  for (const g of sorted){
+    if (x + g.w > 6){ shelfY += shelfH; x = 0; shelfH = 0; }
+    for (const [id, p] of Object.entries(g.pos)) out[id] = { col:x + p.col, row:shelfY + p.row };
+    x += g.w; shelfH = Math.max(shelfH, g.h);
+  }
+  return { pos:out, rows:shelfY + shelfH };
+}
+const LAYOUT = { t:layoutTab(EVO.t), s:layoutTab(EVO.s), a:layoutTab(EVO.a) };
+function tileNum(e){ const m = e.n.match(/(\d)$/); return m ? m[1] : ''; }
+function layoutTree(){
+  const tree = $('tree'), L = LAYOUT[UI.tab];
+  const cs = getComputedStyle(document.documentElement);
+  const tw = parseFloat(cs.getPropertyValue('--tw')) || 44, tg = parseFloat(cs.getPropertyValue('--tg')) || 10;
+  const step = tw + tg + 2, rowStep = tw + tg + 4;
+  const cols = Math.max(...Object.values(L.pos).map((p) => p.col)) + 1;
+  tree.style.width = (cols * step - tg - 2) + 'px'; tree.style.height = (L.rows * rowStep - tg - 4) + 'px';
+  UI.tileXY = {};
+  for (const [id, p] of Object.entries(L.pos)) UI.tileXY[id] = [p.col * step, p.row * rowStep];
+  for (const el of tree.querySelectorAll('.tile')){ const [x, y] = UI.tileXY[el.dataset.id]; el.style.left = x + 'px'; el.style.top = y + 'px'; }
+  drawLinks(tw);
+}
+function drawLinks(tw){
+  const svg = $('links'); let html = '';
+  for (const e of EVO[UI.tab]) for (const r of e.r){
+    const [x1, y1] = UI.tileXY[r], [x2, y2] = UI.tileXY[e.id];
+    const ax = x1 + tw, ay = y1 + tw / 2, bx = x2, by = y2 + tw / 2, mx = (ax + bx) / 2;
+    const on = G.owned.has(r);
+    html += `<path d="M${ax} ${ay}H${mx}V${by}H${bx}" fill="none" stroke="${on ? '#211D18' : '#B4A78C'}" stroke-width="${on ? 2 : 1.5}" ${on ? '' : 'stroke-dasharray="3 3"'}/>`;
+  }
+  svg.innerHTML = html;
+  UI.linkSig = [...G.owned].join();
+}
+function buildTree(){
+  const tree = $('tree');
+  tree.querySelectorAll('.tile').forEach((t) => t.remove());
+  tree.style.setProperty('--acc', EVO_ACC[UI.tab]);
+  for (const e of EVO[UI.tab]){
+    const d = document.createElement('div');
+    d.className = 'tile'; d.dataset.id = e.id;
+    d.innerHTML = `<span class="n">${tileNum(e)}</span><span class="k">${e.k}</span><span class="c">${e.c}</span>`;
+    d.addEventListener('click', () => { selectEvo(e); sfx('tick'); });
+    tree.appendChild(d);
+  }
+  layoutTree();
+  UI.evoSig = '';
+  if (!UI.selEvo || tabOf[UI.selEvo.id] !== UI.tab) selectEvo(EVO[UI.tab].find((e) => evoState(e) === 'buy') || EVO[UI.tab].find((e) => evoState(e) !== 'owned') || EVO[UI.tab][0]);
+  refreshEvo(true);
+}
+function fxChips(e){
+  const f = e.fx, out = [];
+  const spread = (f.bs || 0) + (f.ws || 0) + (f.as || 0);
+  if (f.ws) out.push(['Water spread', 'up-inf']);
+  if (f.as) out.push(['Air spread', 'up-inf']);
+  if (f.bs && !f.ws && !f.as) out.push([spread >= 0.04 ? 'Infectivity ++' : 'Infectivity +', 'up-inf']);
+  if (f.cb) out.push([f.cb >= 0.4 ? 'Crosses borders ++' : 'Crosses borders', 'up-inf']);
+  if (f.insect) out.push(['Humid countries', 'up-inf']);
+  if (f.cold) out.push(['Cold countries', 'up-inf']);
+  if (f.heat) out.push(['Hot countries', 'up-inf']);
+  if (f.sv) out.push([f.sv >= 0.012 ? 'Severity ++' : 'Severity +', 'up-sev']);
+  if (f.svMul) out.push(['Harder to notice', 'up-cure']);
+  if (f.lt) out.push([f.lt >= 0.015 ? 'Lethality ++' : 'Lethality +', 'up-leth']);
+  if (f.cs) out.push([f.cs >= 0.3 ? 'Cure much slower' : 'Cure slower', 'up-cure']);
+  if (f.cure) out.push([`Cure ${f.cure}%`, 'up-cure']);
+  return out;
+}
+function selectEvo(e){
+  UI.selEvo = e;
+  const dt = $('d-tile');
+  dt.style.setProperty('--acc', EVO_ACC[tabOf[e.id]]);
+  dt.querySelector('.k').textContent = e.k;
+  setText('d-name', e.n);
+  setText('d-desc', e.d);
+  const fx = $('d-fx'); fx.innerHTML = '';
+  for (const [t, cls] of fxChips(e)){ const s = document.createElement('span'); s.textContent = t; s.className = cls; fx.appendChild(s); }
+  UI.evoSig = '';
+  refreshEvo(true);
+}
+function refreshEvo(force){
+  const sig = G.dna + '|' + G.owned.size + '|' + UI.tab + '|' + (UI.selEvo && UI.selEvo.id);
+  if (!force && sig === UI.evoSig) return;
+  UI.evoSig = sig;
+  for (const el of $('tree').querySelectorAll('.tile')){
+    const e = EVO_BY[el.dataset.id], s = evoState(e);
+    el.className = 'tile ' + s + (UI.selEvo === e ? ' sel' : '') + (el.classList.contains('flash') ? ' flash' : '');
+  }
+  if (UI.linkSig !== [...G.owned].join()) drawLinks(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw')) || 44);
+  for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('can', EVO[b.dataset.t].some((e) => evoState(e) === 'buy'));
+  const any = EVO_ALL.some((e) => evoState(e) === 'buy');
+  $('fab').classList.toggle('can', any && G.started && !G.over);
+  const e = UI.selEvo; if (!e) return;
+  const s = evoState(e), btn = $('evolve'), dt = $('d-tile');
+  dt.className = 'tile ' + s;
+  const req = e.r.filter((r) => !G.owned.has(r)).map((r) => EVO_BY[r].n);
+  setText('d-req', s === 'owned' ? 'EVOLVED' : req.length ? 'NEEDS ' + req.join(' + ').toUpperCase() : `COSTS ${e.c} DNA`);
+  btn.disabled = s !== 'buy' || !G.started || !!G.over;
+  btn.textContent = s === 'owned' ? 'EVOLVED' : s === 'locked' ? 'LOCKED' : s === 'poor' ? `NEED ${e.c - G.dna} MORE DNA` : !G.started ? 'PICK A COUNTRY FIRST' : `EVOLVE  ·  ${e.c} DNA`;
+}
+$('evolve').addEventListener('click', () => {
+  const e = UI.selEvo; if (!e) return;
+  const r = buyEvo(e);
+  if (r !== 'ok'){ sfx('denied'); return; }
+  sfx('squish'); sfx('tink', { delay:0.07, gap:0 });
+  if (e.fx.cure){ sfx('crinkle', { delay:0.12 }); toast(`Cure research set back ${-e.fx.cure}%`, 'cure'); }
+  const el = $('tree').querySelector(`.tile[data-id="${e.id}"]`);
+  if (el){ el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 600); }
+  // jump to the next thing worth buying in this branch
+  const next = EVO[UI.tab].find((x) => x.r.includes(e.id) && evoState(x) !== 'owned');
+  selectEvo(next || e);
+  UI.epiDirty = true;
+});
+document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => {
+  if (UI.tab === b.dataset.t) return;
+  UI.tab = b.dataset.t; sfx('click');
+  document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
+  buildTree();
+}));
+function setDrawer(open){
+  UI.drawerOpen = open && UI.compact;
+  $('side').classList.toggle('open', UI.drawerOpen);
+}
+$('fab').addEventListener('click', () => { audioUnlock(); sfx('click'); setDrawer(true); hideCard(); });
+$('side-x').addEventListener('click', () => { sfx('click'); setDrawer(false); });
+
+// ── speed, sound ──
+function setSpeed(s, quiet){
+  UI.speed = s;
+  document.querySelectorAll('#speeds button').forEach((b) => b.classList.toggle('on', +b.dataset.sp === s));
+  $('app').classList.toggle('paused', s === 0 && G.started && !G.over);
+  if (!quiet) sfx('click');
+}
+document.querySelectorAll('#speeds button').forEach((b) => b.addEventListener('click', () => { audioUnlock(); setSpeed(+b.dataset.sp); }));
+document.addEventListener('keydown', (e) => {
+  if (e.target && e.target.tagName === 'INPUT') return;
+  if (e.code === 'Space'){ e.preventDefault(); setSpeed(UI.speed === 0 ? (UI.lastSpeed || 1) : (UI.lastSpeed = UI.speed, 0)); }
+  else if (e.key === '1' || e.key === '2' || e.key === '3') setSpeed(+e.key);
+  else if (e.key === 'Escape'){ setDrawer(false); hideCard(); }
 });
 
-document.getElementById('startbtn').addEventListener('click',()=>{
-  const v=document.getElementById('vname').value.trim();
-  G.name=v||'PATHOGEN';
-  document.getElementById('dname').textContent=G.name;
-  document.getElementById('ov-start').style.display='none';
-  G.picking=true;
-  document.getElementById('hint').style.display='block';
-  renderEvo();
+// Real CC0 recordings in one sprite (credits: sfx/CREDITS-virus.txt). Silent if it can't load.
+const SFX_URL = 'sfx/virus-sfx.m4a';
+const SFX_MAP = {"click":[[0.1,0.13]],"tick":[[0.48,0.14],[0.87,0.14]],"squish":[[1.26,0.45]],"tink":[[1.96,0.65]],"denied":[[2.86,0.42]],"pop":[[3.53,0.35],[4.13,0.22]],"geiger":[[4.6,0.85],[5.7,0.9]],"bell":[[6.85,0.85]],"toll":[[7.95,3.05]],"slam":[[11.25,1.05]],"print":[[12.55,0.9]],"beep":[[13.7,0.25]],"stamp":[[14.2,0.43],[14.88,0.5]],"thunder":[[15.63,2.55]],"cheer":[[18.43,2.45]],"crinkle":[[21.13,0.71]],"type":[[22.09,0.45]]};
+const AUD = { ctx:null, buf:null, on:true, last:{} };
+try { AUD.on = localStorage.getItem('pathogen.sound') !== '0'; } catch (_) {}
+if (TEST) AUD.on = false;
+function audioUnlock(){
+  if (!AUD.on) return;
+  if (!AUD.ctx){
+    try {
+      AUD.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      fetch(SFX_URL).then((r) => r.arrayBuffer()).then((b) => AUD.ctx.decodeAudioData(b)).then((buf) => { AUD.buf = buf; }).catch(() => {});
+    } catch (_) { AUD.ctx = null; }
+  }
+  if (AUD.ctx && AUD.ctx.state === 'suspended') AUD.ctx.resume().catch(() => {});
+}
+function sfx(name, o = {}){
+  if (!AUD.on || !AUD.ctx || !AUD.buf || UI.silent) return;
+  const now = AUD.ctx.currentTime, gap = o.gap ?? 0.05;
+  if (gap && AUD.last[name] && now - AUD.last[name] < gap) return;
+  AUD.last[name] = now;
+  const v = SFX_MAP[name]; if (!v) return;
+  const [off, dur] = v[Math.floor(Math.random() * v.length)];
+  const src = AUD.ctx.createBufferSource(); src.buffer = AUD.buf; src.playbackRate.value = o.rate || 1;
+  const g = AUD.ctx.createGain(); g.gain.value = o.vol ?? 1;
+  src.connect(g); g.connect(AUD.ctx.destination);
+  src.start(now + (o.delay || 0), off, dur);
+}
+function syncSnd(){ $('snd').classList.toggle('off', !AUD.on); $('snd-w').style.display = AUD.on ? '' : 'none'; $('snd-x').style.display = AUD.on ? 'none' : ''; }
+$('snd').addEventListener('click', () => {
+  AUD.on = !AUD.on;
+  try { localStorage.setItem('pathogen.sound', AUD.on ? '1' : '0'); } catch (_) {}
+  syncSnd(); if (AUD.on){ audioUnlock(); sfx('click'); }
 });
+syncSnd();
+document.addEventListener('pointerdown', audioUnlock, { capture:true, passive:true });
+document.addEventListener('keydown', audioUnlock, { capture:true });
 
-window.addEventListener('resize',()=>{ resize(); });
+// ── start, end, restart ──
+function suggestName(){ $('vname').placeholder = NAMES[Math.floor(Math.random() * NAMES.length)]; }
+$('vname').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('startbtn').click(); });
+$('startbtn').addEventListener('click', () => {
+  audioUnlock();
+  G.name = ($('vname').value.trim() || $('vname').placeholder || 'PATHOGEN').toUpperCase().slice(0, 16);
+  setText('vn', G.name);
+  $('ov-start').hidden = true;
+  G.picking = true;
+  $('mapwrap').classList.add('picking');
+  sfx('stamp');
+  wire('Somewhere, someone feels a little unwell');
+  refreshEvo(true);
+});
+function onEnd(kind){
+  setSpeed(UI.speed, true);
+  $('app').classList.remove('paused');
+  UI.endTimer = setTimeout(() => showEnd(kind), 1100);
+}
+function showEnd(kind){
+  const t = totals();
+  const st = $('end-stamp');
+  st.className = 'stamp ' + kind;
+  st.textContent = kind === 'win' ? 'EXTINCT' : kind === 'cure' ? 'CURED' : 'BURNED OUT';
+  setText('end-day', 'DAY ' + G.day);
+  const left = t.h + t.i;
+  setText('end-title', kind === 'win' ? `${G.name} wiped out humanity` : kind === 'cure' ? 'Humanity found a cure' : `${G.name} burned itself out`);
+  const holdouts = G.countries.filter((c) => c.healthy > 0).sort((a, b) => b.healthy - a.healthy).slice(0, 2).map((c) => c.name);
+  setText('end-sub', kind === 'win' ? `Day ${G.day}. ${fmt(t.d)} dead. The planet is quiet now.`
+    : kind === 'cure' ? `Day ${G.day}. The cure went out with ${fmt(left)} people still alive.`
+    : `Day ${G.day}. Nobody is sick any more, and ${fmt(left)} survivors are left${holdouts.length ? ', mostly in ' + holdouts.join(' and ') : ''}.`);
+  const peakCure = Math.max(G.cure, ...G.hist.map((h) => h[3]));
+  const stats = [['DEAD', fmt(t.d)], ['PEAK INFECTED', fmt(G.peakInf)], ['SURVIVORS', fmt(left)],
+    ['COUNTRIES', `${t.aff}/${G.countries.length}`], ['TRAITS', String(G.owned.size)], ['CURE PEAK', peakCure.toFixed(0) + '%']];
+  $('end-stats').innerHTML = '';
+  for (const [k, v] of stats){ const d = document.createElement('div'); d.innerHTML = `<span>${k}</span><b></b>`; d.querySelector('b').textContent = v; $('end-stats').appendChild(d); }
+  $('ov-end').hidden = false;
+  drawChart();
+  st.classList.remove('slam'); void st.offsetWidth; st.classList.add('slam');
+  sfx('stamp', { delay:0.12, gap:0 });
+  sfx(kind === 'win' ? 'thunder' : 'cheer', { delay:0.55, vol:0.8 });
+  UI.ended = true;
+}
+function drawChart(){
+  const c = $('end-chart'), r = c.getBoundingClientRect();
+  const d = Math.min(2, window.devicePixelRatio || 1);
+  c.width = Math.max(10, r.width * d); c.height = Math.max(10, r.height * d);
+  const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
+  const w = r.width, h = r.height, P = 6;
+  const hist = G.hist.length ? G.hist : [[0, 0, 0, 0]];
+  const maxD = Math.max(1, hist[hist.length - 1][0]), pop = G.countries.reduce((s, x) => s + x.pop, 0);
+  const top = Math.max(pop * 0.02, ...hist.map((p) => Math.max(p[1], p[2])));
+  const Pt = 16, X = (day) => P + (w - 2 * P) * day / maxD, Y = (v) => h - P - (h - P - Pt) * v;
+  g.strokeStyle = '#E2D9C2'; g.lineWidth = 1;
+  for (let i = 1; i < 4; i++){ g.beginPath(); g.moveTo(P, Y(i / 4)); g.lineTo(w - P, Y(i / 4)); g.stroke(); }
+  g.font = '600 10px "IBM Plex Mono", monospace'; g.fillStyle = COL.ink3; g.textBaseline = 'top';
+  g.textAlign = 'left'; g.fillText(fmt(top) + ' PEOPLE', P + 2, 3);
+  g.textAlign = 'right'; g.fillStyle = COL.blue; g.fillText('CURE 100%', w - P - 2, 3);
+  g.beginPath(); g.moveTo(X(hist[0][0]), Y(0));
+  for (const p of hist) g.lineTo(X(p[0]), Y(p[1] / top));
+  g.lineTo(X(hist[hist.length - 1][0]), Y(0)); g.closePath();
+  g.fillStyle = 'rgba(179,38,30,.28)'; g.fill();
+  g.beginPath(); hist.forEach((p, i) => (i ? g.lineTo : g.moveTo).call(g, X(p[0]), Y(p[1] / top))); g.strokeStyle = COL.red; g.lineWidth = 2; g.stroke();
+  g.beginPath(); hist.forEach((p, i) => (i ? g.lineTo : g.moveTo).call(g, X(p[0]), Y(p[2] / top))); g.strokeStyle = COL.ink; g.lineWidth = 2; g.stroke();
+  g.beginPath(); hist.forEach((p, i) => (i ? g.lineTo : g.moveTo).call(g, X(p[0]), Y(p[3] / 100))); g.strokeStyle = COL.blue; g.lineWidth = 1.6; g.setLineDash([4, 3]); g.stroke(); g.setLineDash([]);
+}
+$('againbtn').addEventListener('click', () => { sfx('click'); resetGame(); });
+function resetGame(){
+  clearTimeout(UI.endTimer);
+  newGame();
+  Object.assign(UI, { sel:null, hover:null, bubbles:[], ripples:[], ended:false, acc:0, firstClose:false, selEvo:null });
+  for (const T of UI.toasts.slice()) dropToast(T);
+  hideCard(); setDrawer(false);
+  if (UI.world){ makeDots(); buildPaths(); }
+  $('ov-end').hidden = true; $('ov-start').hidden = false;
+  $('vname').value = G.name && G.name !== 'PATHOGEN' ? G.name : '';
+  suggestName();
+  $('mapwrap').classList.remove('picking');
+  setSpeed(1, true);
+  UI.shown = { i:0, d:0, h:totals().h };
+  UI.baseDirty = true; UI.epiDirty = true;
+  buildTree();
+  $('wire-t').textContent = '';
+}
 
-// ── INIT ─────────────────────────────────────────────────────────────────────
-initWorld();
+// ── GLITCHBOX account save: the epidemic itself (traits are re-applied from the owned list) ──
+function virusFromOwned(){
+  const v = freshVirus();
+  for (const id of G.owned){ const e = EVO_BY[id]; if (e){ const fx = Object.assign({}, e.fx); delete fx.cure; applyFx(v, fx, 1); } }
+  return v;
+}
+function adapterSave(){
+  return (G.started && !G.over) ? {
+    v:2, day:G.day, dna:G.dna, cure:G.cure, detected:G.detected, detectDay:G.detectDay, name:G.name, speed:UI.speed,
+    owned:[...G.owned], milestones:[...G.milestones], cureMarks:[...G.cureMarks], drip:G.drip, peakInf:G.peakInf, reached:G.reached,
+    origin:G.origin, hist:G.hist.slice(-300),
+    c:G.countries.map((c) => [c.healthy, c.infected, c.dead, Math.round(c.alert * 1000), (c.air ? 1 : 0) | (c.sea ? 2 : 0) | (c.land ? 4 : 0) | (c.fallen ? 8 : 0) | (c.overrun ? 16 : 0), c.day, c.entry]),
+  } : null;
+}
+function adapterLoad(d){
+    if (!d) return;
+    newGame();
+    G.day = d.day || 0; G.dna = d.dna || 0; G.cure = d.cure || 0; G.name = String(d.name || 'PATHOGEN').slice(0, 16);
+    G.owned = new Set((d.owned || []).filter((id) => EVO_BY[id])); G.milestones = new Set(d.milestones || []);
+    G.cureMarks = new Set(d.cureMarks || []); G.drip = d.drip || 0; G.hist = Array.isArray(d.hist) ? d.hist : [];
+    if (d.v === 2){
+      G.detected = !!d.detected; G.detectDay = d.detectDay || 0; G.peakInf = d.peakInf || 0; G.reached = d.reached || 0; G.origin = d.origin || null;
+      (d.c || []).forEach((r, k) => { const c = G.countries[k]; if (!c || !r) return;
+        [c.healthy, c.infected, c.dead] = [r[0], r[1], r[2]]; c.alert = (r[3] || 0) / 1000; const f = r[4] || 0;
+        c.air = !!(f & 1); c.sea = !!(f & 2); c.land = !!(f & 4); c.fallen = !!(f & 8); c.overrun = !!(f & 16); c.day = r[5] ?? -1; c.entry = r[6] || null; });
+    } else {
+      // first version of the game: per-country healthy/infected/dead in the same country order
+      (d.pops || []).forEach(([h, i, dd], k) => { const c = G.countries[k]; if (c){ c.healthy = h; c.infected = i; c.dead = dd; } });
+      G.detected = !!d.cureOn;
+    }
+    G.v = virusFromOwned();
+    G.started = true; G.picking = false; G.over = null;
+    G.countries.forEach((c) => { c.healthy = Math.max(0, Math.round(c.healthy)); c.infected = Math.max(0, Math.round(c.infected)); c.dead = Math.max(0, Math.round(c.dead)); if (c.infected > 0 && !c.entry) c.entry = [c.lat, c.lon]; });
+    clearTimeout(UI.endTimer);
+    $('ov-start').hidden = true; $('ov-end').hidden = true; $('mapwrap').classList.remove('picking');
+    setText('vn', G.name);
+    Object.assign(UI, { bubbles:[], ripples:[], sel:null, ended:false });
+    hideCard();
+    if (UI.world){ makeDots(); buildPaths(); }
+    G.countries.forEach(orderDots);
+    UI.shown = { i:0, d:0, h:totals().h };
+    setSpeed([0, 1, 2, 3].includes(d.speed) ? d.speed : 1, true);
+    buildTree();
+    UI.epiDirty = true;
+}
+if (window.GBSave) GBSave.register({ save:adapterSave, load:adapterLoad, autosave:30 });
+
+// ── layout mode + phone orientation ──
+function applyMode(){
+  UI.compact = matchMedia('(max-width:900px),(max-height:520px)').matches;
+  if (!UI.compact) setDrawer(false);
+  UI.blocked = matchMedia('(hover:none) and (orientation:portrait)').matches;
+}
+let resizeT = 0;
+function onResize(){ applyMode(); clearTimeout(resizeT); resizeT = setTimeout(() => { resize(); if (UI.ended) drawChart(); }, 60); }
+window.addEventListener('resize', onResize);
+if (window.ResizeObserver) new ResizeObserver(onResize).observe($('mapwrap'));
+
+// ── boot ──
+newGame();
+G.name = 'PATHOGEN';
+applyMode();
+suggestName();
 resize();
-loadWorldAtlas(); // async fetch; will call buildPaths() and set staticDirty when done
-requestAnimationFrame(loop);
+buildTree();
+UI.shown.h = totals().h;
+loadAtlas();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { UI.baseDirty = true; UI.epiDirty = true; layoutTree(); });
+requestAnimationFrame(frame);
+if (/smoke/.test(HASH)) setTimeout(runSmoke, 300);
+if (/debug/.test(HASH)) window.__V = { G, UI, K, step, newGame, infectStart, buyEvo, evoState, EVO_BY, totals, resetGame, setSpeed, showEnd, collectBubble, spawnBubble, countryAt, mapTap, setDrawer };
+
+// ── #smoke: headless self-test. Writes "SMOKE PASS n/n" to the title and #smokeout. ──
+async function runSmoke(){
+  const out = []; let pass = 0, fail = 0;
+  const ok = (name, cond, info) => { if (cond) pass++; else fail++; out.push((cond ? 'ok   ' : 'FAIL ') + name + (info !== undefined ? '  [' + info + ']' : '')); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const realEmit = emit;
+  try {
+    // data
+    ok('84 countries', G.countries.length === 84);
+    const ids = new Set(CD.map((c) => c[0]));
+    ok('every route names real countries', [...LAND, ...SEA].every((p) => p.split('-').length === 2 && p.split('-').every((x) => ids.has(x))));
+    const keys = [...LAND, ...SEA].map((p) => p.split('-').sort().join('-'));
+    ok('no duplicate routes', new Set(keys).size === keys.length);
+    const seen = new Set(['china']), q = ['china'];
+    while (q.length){ const id = q.shift(); for (const k of G.byId[id].nb){ for (const n of [k.a.id, k.b.id]) if (!seen.has(n)){ seen.add(n); q.push(n); } } }
+    ok('every country reachable by land or sea', seen.size === 84, seen.size);
+    ok('trait ids unique', new Set(EVO_ALL.map((e) => e.id)).size === EVO_ALL.length);
+    ok('trait prerequisites exist', EVO_ALL.every((e) => e.r.every((r) => EVO_BY[r])));
+    ok('evolution trees fit 6 columns', Object.values(LAYOUT).every((L) => Object.values(L.pos).every((p) => p.col >= 0 && p.col < 6)));
+    ok('no two tiles overlap', Object.values(LAYOUT).every((L) => new Set(Object.values(L.pos).map((p) => p.col + ',' + p.row)).size === Object.keys(L.pos).length));
+    const text = document.body.innerText + JSON.stringify(EVO_ALL.map((e) => [e.n, e.d])) + JSON.stringify(WIRE) + JSON.stringify(MILESTONES) + CD.map((c) => c[1]).join();
+    ok('no em dashes in player text', !/\u2014/.test(text));
+    ok('says CPU, never AI', !/\bAI\b/.test(text));
+    ok('sound sprite map is sane', Object.values(SFX_MAP).every((v) => v.every(([o, d]) => o >= 0 && d > 0 && d < 4)) &&
+      ['click','tick','squish','tink','denied','pop','geiger','bell','toll','slam','print','beep','stamp','thunder','cheer','crinkle','type'].every((n) => SFX_MAP[n]));
+    ok('map urls are plain literals for offline download', /'https:\/\/cdn\.jsdelivr\.net\/npm\/world-atlas@2\/countries-110m\.json'/.test(document.scripts[document.scripts.length - 2].textContent) && /'sfx\/virus-sfx\.m4a'/.test(document.scripts[document.scripts.length - 2].textContent));
+
+    // map (needs the atlas from the CDN)
+    for (let i = 0; i < 60 && !UI.world && !UI.atlasFailed; i++) await wait(100);
+    if (UI.world){
+      ok('map: every country has an outline', G.countries.every((c) => c.path));
+      ok('map: every country has stipple dots', G.countries.every((c) => c.dots && c.dots.length >= 1), Math.min(...G.countries.map((c) => c.dots.length)));
+      ok('map: dot total is sensible', (() => { const n = G.countries.reduce((s, c) => s + c.dots.length, 0); return n > 800 && n < 6000; })(), G.countries.reduce((s, c) => s + c.dots.length, 0));
+      ok('map: country labels sit on the map', G.countries.every((c) => c.x > 0 && c.x < W && c.y > 0 && c.y < H));
+      ok('map: clicking the middle of Brazil finds Brazil', countryAt(G.byId.brazil.x, G.byId.brazil.y, false) === G.byId.brazil);
+      ok('map: Antarctica left off', !UI.world.some((f) => f.iso === 10));
+    } else out.push('skip map tests (atlas did not load)');
+
+    // start flow through the real buttons
+    $('vname').value = 'smoke';
+    $('startbtn').click();
+    ok('RELEASE closes the case file and starts picking', $('ov-start').hidden && G.picking && $('mapwrap').classList.contains('picking'));
+    ok('virus name shown in the report strip', $('vn').textContent === 'SMOKE');
+    const cn = G.byId.china;
+    mapTap(cn.x, cn.y, true);
+    ok('tapping a country opens its card with START HERE', UI.card && UI.card.c === cn && $('card').classList.contains('pick') && getComputedStyle($('c-go')).display !== 'none');
+    $('c-go').click();
+    ok('START HERE infects patient zero', G.started && cn.infected > 0 && !G.picking && $('card').classList.contains('on') === false);
+    const d0 = G.day; setSpeed(3, true); await wait(700);
+    ok('the real game loop advances days', G.day > d0, G.day - d0);
+    setSpeed(0, true); const d1 = G.day; await wait(300);
+    ok('pause stops time', G.day === d1 && $('app').classList.contains('paused'));
+    setSpeed(1, true);
+
+    // sim invariants through the real step
+    UI.silent = true;
+    for (let i = 0; i < 160 && !G.over; i++) step();
+    ok('population conserved, nothing negative or NaN', G.countries.every((c) => [c.healthy, c.infected, c.dead].every(Number.isInteger) && c.healthy >= 0 && c.infected >= 0 && c.dead >= 0 && c.healthy + c.infected + c.dead === c.pop));
+    ok('spreads past patient zero by day 160', totals().aff > 3, totals().aff);
+    UI.silent = false;
+
+    // evolving through the panel
+    G.dna = 200;
+    document.querySelector('#tabs button[data-t="s"]').click();
+    ok('symptoms tab shows its tiles', $('tree').querySelectorAll('.tile').length === EVO.s.length);
+    $('tree').querySelector('.tile[data-id="pa"]').click();
+    ok('locked trait cannot be evolved', $('evolve').disabled && /LOCKED/.test($('evolve').textContent));
+    $('tree').querySelector('.tile[data-id="fv"]').click();
+    const dnaB = G.dna; $('evolve').click();
+    ok('EVOLVE buys the trait and charges DNA', G.owned.has('fv') && G.dna === dnaB - EVO_BY.fv.c);
+    ok('a child is unlocked after evolving', evoState(EVO_BY.pa) === 'buy' && $('tree').querySelector('.tile[data-id="pa"]').classList.contains('buy'));
+    G.dna = 0; refreshEvo(true);
+    $('tree').querySelector('.tile[data-id="pa"]').click();
+    ok('not enough DNA disables EVOLVE', $('evolve').disabled && /MORE DNA/.test($('evolve').textContent));
+    G.dna = 4; refreshEvo(true);
+    document.querySelector('#tabs button[data-t="t"]').click();
+
+    // trait maths
+    newGame(5); infectStart(G.byId.usa);
+    G.dna = 99; buyEvo(EVO_BY.st); buyEvo(EVO_BY.fv);
+    ok('stealth also hides symptoms bought later', Math.abs(svEff() - EVO_BY.fv.fx.sv * 0.7) < 1e-9, svEff());
+    const cs0 = G.v.cs; buyEvo(EVO_BY.dr1);
+    ok('drug resistance adds cure resistance', G.v.cs > cs0);
+    G.cure = 50; buyEvo(EVO_BY.gh1); buyEvo(EVO_BY.gh2);
+    ok('genetic reshuffle sets the cure back', Math.abs(G.cure - 30) < 1e-9, G.cure);
+    ok('cannot buy twice', buyEvo(EVO_BY.fv) === 'owned');
+
+    // stochastic rounding: tiny numbers still move
+    newGame(6); infectStart(G.byId.greenland); UI.silent = true;
+    const gl = G.byId.greenland; gl.healthy = 3; gl.infected = 5; gl.dead = gl.pop - 8; G.v.lt = 0.1;
+    for (let i = 0; i < 120 && gl.healthy + gl.infected > 0; i++) step();
+    ok('a handful of people does not get stuck forever', gl.healthy + gl.infected === 0 || G.over);
+    UI.silent = false;
+
+    // world response: closures and leaks
+    newGame(7); infectStart(G.byId.usa); UI.silent = true;
+    const jp = G.byId.japan; jp.alert = 0.99; worldResponse(0);
+    ok('an alarmed country shuts airport, port and borders', jp.air && jp.sea && jp.land);
+    G.trips = []; let fromJp = 0, total = 0;
+    for (let i = 0; i < 400; i++){ launchTrips(); total += G.trips.length; fromJp += G.trips.filter((t) => t.from === jp || t.to === jp).length; G.trips = []; }
+    ok('closed airports only leak a trickle', fromJp > 0 && fromJp < total * 0.03, `${fromJp}/${total}`);
+    // detection and cure
+    newGame(8); infectStart(G.byId.india); G.v.sv = 0.1;
+    for (let i = 0; i < 200 && !G.detected; i++) step();
+    ok('symptoms get the virus noticed', G.detected);
+    const c0 = G.cure; for (let i = 0; i < 40 && !G.over; i++) step();
+    ok('cure research moves once noticed', G.cure > c0);
+    const cureA = G.cure; cureWork(); const fast = G.cure - cureA;
+    G.cure = cureA; G.v.cs += 2; cureWork(); const slow = G.cure - cureA;
+    ok('cure resistance slows research', slow > 0 && slow < fast * 0.5, `${slow.toFixed(3)} vs ${fast.toFixed(3)} per day`);
+    UI.silent = false;
+
+    // endings through the real flow
+    for (const [kind, rig, stampTxt] of [
+      ['win', () => G.countries.forEach((c) => { c.dead = c.pop; c.healthy = 0; c.infected = 0; }), 'EXTINCT'],
+      ['cure', () => { G.detected = true; G.cure = 99.999; G.countries.forEach((c) => { c.alert = 1; }); }, 'CURED'],
+      ['burnout', () => G.countries.forEach((c) => { c.healthy += c.infected; c.infected = 0; }), 'BURNED OUT'],
+    ]){
+      resetGame(); $('startbtn').click(); mapTap(G.byId.brazil.x, G.byId.brazil.y, true); $('c-go').click();
+      UI.silent = true; for (let i = 0; i < 30; i++) step(); UI.silent = false;
+      rig(); setSpeed(0, true); step();
+      ok(`${kind}: the game ends`, G.over === kind, G.over);
+      await wait(1300);
+      ok(`${kind}: final report shows with stamp and stats`, !$('ov-end').hidden && $('end-stamp').textContent === stampTxt &&
+        $('end-stats').children.length === 6 && !/NaN|undefined/.test($('ov-end').innerText), $('end-stamp').textContent);
+      ok(`${kind}: time is frozen after the end`, (() => { const d = G.day; step(); return G.day === d; })());
+    }
+    // restart in place
+    $('againbtn').click();
+    ok('PLAY AGAIN resets everything', !$('ov-start').hidden && $('ov-end').hidden && G.owned.size === 0 && G.dna === K.startDNA && G.day === 0 &&
+      !G.started && G.countries.every((c) => c.infected === 0 && c.dead === 0 && !c.air) && UI.bubbles.length === 0);
+
+    // account save round trip (through the GBSave adapter if present)
+    $('startbtn').click(); mapTap(G.byId.egypt.x, G.byId.egypt.y, true); $('c-go').click();
+    UI.silent = true; G.dna = 60; buyEvo(EVO_BY.a1); buyEvo(EVO_BY.st); for (let i = 0; i < 90; i++) step(); UI.silent = false;
+    const snap = JSON.stringify(adapterSave());
+    const before = { day:G.day, dna:G.dna, inf:totals().i, own:[...G.owned].join(), sv:svEff(), cb:G.v.cb };
+    resetGame();
+    adapterLoad(JSON.parse(snap));
+    ok('save then load restores the epidemic', G.day === before.day && G.dna === before.dna && totals().i === before.inf && [...G.owned].join() === before.own && Math.abs(svEff() - before.sv) < 1e-12 && $('ov-start').hidden && G.started, snap.length);
+    ok('load closes the case file and shows the right speed', $('ov-start').hidden && document.querySelector('#speeds button.on') !== null);
+
+    // DNA bubbles: on screen, clickable, worth DNA
+    UI.bubbles = []; spawnBubble(G.byId.egypt, 3);
+    const bub = UI.bubbles[0];
+    ok('bubble spawns over its country', bub && (() => { const [x, y] = bubbleXY(bub); return x > 0 && x < W && y > 0 && y < H; })());
+    const dB = G.dna; const [bx, by] = bubbleXY(bub); mapTap(bx, by, true);
+    ok('tapping a bubble collects its DNA', G.dna === dB + 3 && UI.bubbles.length === 0);
+
+    // balance: a player who reads the game beats a button-masher
+    const bal = balanceCheck();
+    ok('smart bot wins most games', bal.smart >= 8, bal.smart + '/10');
+    ok('button-masher loses most games', bal.masher <= 3, bal.masher + '/10');
+    ok('doing nothing always loses', bal.idle === 0, bal.idle + '/10');
+    ok('going loud early loses', bal.loud <= 1, bal.loud + '/10');
+
+    // layout
+    ok('no sideways page scroll', document.documentElement.scrollWidth <= innerWidth + 1);
+    const top = $('top').getBoundingClientRect();
+    ok('report strip fits its row', [...$('top').children].filter((el) => getComputedStyle(el).display !== 'none').every((el) => el.getBoundingClientRect().right <= top.right + 1));
+    ok('top strip clears the GLITCHBOX buttons', $('top').firstElementChild.getBoundingClientRect().left >= 80);
+  } catch (e){
+    ok('no exception: ' + (e && e.stack || e), false);
+  }
+  emit = realEmit; UI.silent = false;
+  const res = `SMOKE ${fail ? 'FAIL' : 'PASS'} ${pass}/${pass + fail}`;
+  document.title = res;
+  $('smokeout').style.display = 'block';
+  $('smokeout').textContent = res + '\n' + out.join('\n');
+  resetGame();
+}
+
+// Seeded bot games on the pure rules (no screen). Used by #smoke.
+function balanceCheck(){
+  const realEmit = emit, res = { smart:0, masher:0, idle:0, loud:0 };
+  const SMART_EARLY = ['bl','a1','w1','st','bl2','mj','urban','a2','cr1','hr1','w2','fm','dr1','gh1','ie','ls','zoo','mj2','cr2','hr2','sw','dp','rat','ins','hum','lat','spore','dr2'];
+  const SMART_LATE = ['sn','fv','co','sk','pn','hm','pa','sz','an','resp','of','nc','cm','bd','ibl','bmd','sys','gh2','abr','vxr','gh3','ext','xbio','w3'];
+  const LOUD = ['fv','sk','hm','sn','co','pn','an','resp','pa','sz','cm','of','nc','bd','sys'];
+  const starts = ['china','usa','brazil','nigeria','india','germany','egypt','australia','russia','mexico'];
+  const bots = {
+    idle(){},
+    loud(){ for (const id of LOUD) if (evoState(EVO_BY[id]) === 'buy') buyEvo(EVO_BY[id]); },
+    masher(r){ for (let k = 0; k < 6; k++){ const can = EVO_ALL.filter((e) => evoState(e) === 'buy'); if (!can.length) break; buyEvo(can[Math.floor(r() * can.length)]); } },
+    smart(){
+      const t = totals();
+      const late = t.aff >= 84 || G.cure > 40 || (t.aff >= 80 && G.cure > 20);
+      if (G.cure > 45){ if (evoState(EVO_BY.gh2) === 'buy') buyEvo(EVO_BY.gh2); if (evoState(EVO_BY.gh3) === 'buy') buyEvo(EVO_BY.gh3); }
+      for (const id of late ? [...SMART_LATE, ...SMART_EARLY] : SMART_EARLY){ const s = evoState(EVO_BY[id]); if (s === 'buy') buyEvo(EVO_BY[id]); else if (s === 'poor') break; }
+    },
+  };
+  for (const bot of Object.keys(bots)) for (let s = 1; s <= 10; s++){
+    newGame(s * 31 + 7);
+    const r = mulberry(s * 977);
+    emit = (type, a, b) => { if (type === 'bubble' && r() < 0.7) G.dna += b; };
+    infectStart(G.byId[starts[s - 1]]);
+    while (!G.over && G.day < 1500){ step(); bots[bot](r); }
+    if (G.over === 'win') res[bot]++;
+  }
+  emit = realEmit;
+  return res;
+}
 </script>
 <script src="glitchbox-menu.js" defer></script>
 </body>
