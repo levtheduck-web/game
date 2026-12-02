@@ -358,7 +358,7 @@ const JOBS=[
   desc:'Two flights of stairs and no elevator. Lift on the stairs or it slides. Rest on the landings.',
   floors:[[.5,.5,9,6.5,'wood'],[.5,.5,3.5,2.5,'tile'],[.5,7.25,5.5,6.25,'carpet'],[9.75,.5,3.5,4,'conc'],[9.75,9,6,2.5,'conc'],[20.25,7,3.5,6,'tile'],[24.25,0,2.25,14,'walk'],[26.5,0,7.5,14,'street']],
   stairs:[[9.75,4.5,1.75,4.5,'S'],[15.75,9.5,4.5,1.75,'E']],
-  doors:[[2,7,1.25,.25],[9.5,2.25,.25,1.5],[23.75,8.75,.5,1.5]],
+  doors:[[2,7,1.5,.25],[9.5,2.25,.25,1.5],[23.75,8.75,.5,1.5]],
   fix:[[.5,.5,3.5,.6,'counter'],[.5,1.1,.6,2,'counter'],[.5,10.3,2,3.2,'bed'],[8.9,.5,.6,.9,'radiator']],
   labels:[[6.6,6.5,'3F'],[11.5,1.3,'3F'],[12.7,10.2,'2F'],[22,12.4,'1F'],[25.3,1.2,'OAK AVE']],
   van:[27.3,7.7],spawn:[[11,2],[12,2],[11,3],[12,3]],
@@ -431,7 +431,13 @@ function buildLevel(J){
   const walk=new Uint8Array(N);
   for(let j=1;j<gh-1;j++)for(let i=1;i<gw-1;i++){let ok=1;for(let dj=-1;dj<=1&&ok;dj++)for(let di=-1;di<=1;di++)if(solidCell[(j+dj)*gw+i+di]){ok=0;break}walk[j*gw+i]=ok}
   const stairs=J.stairs.map(s=>({x:s[0],y:s[1],w:s[2],h:s[3],dir:s[4],d:DIRV[s[4]]}));
-  return {J,w:J.w,h:J.h,gw,gh,ft,wall,rects,solids,vanWalls,van,walk,solidCell,stairs};
+  // doorways: ax = the way you walk through, pc = where the wall is, lo..hi = the opening across it
+  const doors=J.doors.map(d=>d[2]<d[3]?{ax:'x',pc:d[0]+d[2]/2,lo:d[1],hi:d[1]+d[3],t:d[2]}:{ax:'y',pc:d[1]+d[3]/2,lo:d[0],hi:d[0]+d[2],t:d[3]});
+  // the van's open back is a doorway too (into the cargo floor from the ramp side)
+  doors.push({ax:'x',pc:van.x,lo:van.y,hi:van.y+van.h,t:.1,van:1});
+  // the tightest squeeze on the way out (a doorway or a flight of stairs)
+  const narrow=Math.min(...doors.map(d=>d.hi-d.lo),...stairs.map(s=>s.d[0]?s.h:s.w));
+  return {J,w:J.w,h:J.h,gw,gh,ft,wall,rects,solids,vanWalls,van,walk,solidCell,stairs,doors,narrow};
 }
 function floorAt(lv,x,y){const i=Math.floor(x/RES),j=Math.floor(y/RES);if(i<0||j<0||i>=lv.gw||j>=lv.gh)return 0;
   if(x>=lv.van.x&&x<=lv.van.x+lv.van.w&&y>=lv.van.y&&y<=lv.van.y+lv.van.h)return 9;return lv.ft[j*lv.gw+i]}
@@ -508,17 +514,21 @@ function nearestItem(g,px,py,reach){let best=null,bq=null;
     if(q.d<=reach&&(!bq||q.d<bq.d)){best=it;bq=q}}
   return best?{it:best,q:bq}:null}
 function tryGrab(g,m){const p=m.body.getPosition();const n=nearestItem(g,p.x,p.y,PH.reach);if(!n){ev(g,{k:'miss',s:m.seat});return false}
-  const it=n.it;m.joint=g.world.createJoint(new pl.RevoluteJoint({collideConnected:false},m.body,it.body,p));
-  m.hold=it;m.gripL={x:n.q.lx,y:n.q.ly};const hl=it.body.getLocalPoint(p);m.handleL={x:hl.x,y:hl.y};it.grabbers.push(m);
+  // step in snug to the piece (never out), so a crew is as short as it can be in a doorway
+  const it=n.it,dq=hyp(p.x-n.q.x,p.y-n.q.y)||1,sd=Math.min(dq,PH.moverR+.06);
+  const sx=n.q.x+(p.x-n.q.x)/dq*sd,sy=n.q.y+(p.y-n.q.y)/dq*sd;
+  m.joint=g.world.createJoint(new pl.RevoluteJoint({collideConnected:false,localAnchorA:V(0,0),localAnchorB:it.body.getLocalPoint(V(sx,sy))},m.body,it.body));
+  m.hold=it;m.gripL={x:n.q.lx,y:n.q.ly};const hl=it.body.getLocalPoint(V(sx,sy));m.handleL={x:hl.x,y:hl.y};it.grabbers.push(m);
   ev(g,{k:'grab',s:m.seat,id:it.id,x:n.q.x,y:n.q.y});return true}
 function release(g,m,say){if(!m.hold)return;const it=m.hold;if(m.joint){try{g.world.destroyJoint(m.joint)}catch(e){}}
   m.joint=null;it.grabbers=it.grabbers.filter(x=>x!==m);m.hold=null;m.gripL=null;m.lifting=false;if(say)ev(g,{k:'rel',s:m.seat,id:it.id})}
 function dropItemBody(g,it){for(const m of it.grabbers.slice())release(g,m);if(it.fj){try{g.world.destroyJoint(it.fj)}catch(e){}it.fj=null}
   if(it.body){g.world.destroyBody(it.body);it.body=null}}
-function inVanZone(lv,it){const v=lv.van,c=Math.cos(it.a),s=Math.sin(it.a),m=.03;
+function inVanZone(lv,it){if(!isFinite(it.x)||!isFinite(it.y)||!isFinite(it.a))return false;const v=lv.van,c=Math.cos(it.a),s=Math.sin(it.a),m=.03;
   for(const p of it.K.parts){const pts=it.K.round?[[it.K.w/2,0],[-it.K.w/2,0],[0,it.K.w/2],[0,-it.K.w/2]]:[[-p[2]/2,-p[3]/2],[p[2]/2,-p[3]/2],[p[2]/2,p[3]/2],[-p[2]/2,p[3]/2]];
     for(const q of pts){const lx=p[0]+q[0],ly=p[1]+q[1];const x=it.x+lx*c-ly*s,y=it.y+lx*s+ly*c;
-      if(x<v.x+m||x>v.x+v.w-m||y<v.y+m||y>v.y+v.h-m)return false}}
+      // the open back counts from the door hinges (a corner can poke out over the ramp lip)
+      if(x<v.x-.12||x>v.x+v.w-m||y<v.y+m||y>v.y+v.h-m)return false}}
   return true}
 function loadItem(g,it){dropItemBody(g,it);it.state='loaded';it.pay=Math.round(it.K.val*Math.max(0,it.cond));g.cash+=it.pay;
   ev(g,{k:'load',id:it.id,pay:it.pay,x:it.x,y:it.y})}
@@ -533,7 +543,13 @@ function simStep(g,dt){
   for(const it of g.items){if(it.state!=='floor')continue;itemPre(g,it,dt)}
   g.hits.length=0;
   g.world.step(dt,8,3);
-  // read back poses
+  // read back poses (a body that went non-finite is put back where it last was, so one bad
+  // number can never spread through the contacts and teleport the whole job into the van)
+  const fin=(b,a)=>{const p=b.getPosition(),v=b.getLinearVelocity();return isFinite(p.x)&&isFinite(p.y)&&isFinite(v.x)&&isFinite(v.y)&&isFinite(a==null?0:b.getAngle())};
+  let bad=false;for(const m of g.movers)if(!fin(m.body))bad=true;for(const it of g.items)if(it.body&&!fin(it.body,1))bad=true;
+  if(bad){g.nanFix=(g.nanFix|0)+1;
+    for(const m of g.movers){m.body.setPosition(V(m.x,m.y));m.body.setLinearVelocity(V(0,0));m.body.setAngularVelocity(0)}
+    for(const it of g.items)if(it.body){it.body.setPosition(V(it.x,it.y));it.body.setAngle(it.a);it.body.setLinearVelocity(V(0,0));it.body.setAngularVelocity(0)}}
   for(const m of g.movers){const p=m.body.getPosition(),v=m.body.getLinearVelocity();m.x=p.x;m.y=p.y;m.vx=v.x;m.vy=v.y}
   for(const it of g.items){if(!it.body)continue;const p=it.body.getPosition(),v=it.body.getLinearVelocity();it.x=p.x;it.y=p.y;it.a=it.body.getAngle();it.vx=v.x;it.vy=v.y;it.va=it.body.getAngularVelocity()}
   // impacts
@@ -560,7 +576,7 @@ function moverStep(g,m,dt,playing){
   if(inp.c!==m.cSeen){m.cSeen=inp.c;if(inp.cc>=0&&inp.cc<4){m.call={c:inp.cc,t:1.6};g.lastCall={s:m.seat,c:inp.cc,t:g.t};ev(g,{k:'call',s:m.seat,c:inp.cc})}}
   if(m.tired>0)m.tired-=dt;
   m.liftWant=!!inp.l&&m.tired<=0&&m.st>0&&!!m.hold;
-  let mx=playing?inp.mx:0,my=playing?inp.my:0;const l=hyp(mx,my);if(l>1){mx/=l;my/=l}
+  let mx=playing?inp.mx:0,my=playing?inp.my:0;if(!isFinite(mx)||!isFinite(my))mx=my=0;const l=hyp(mx,my);if(l>1){mx/=l;my/=l}
   const p=m.body.getPosition();let sp=m.hold?PH.holdSpeed:PH.speed;if(stairsAt(g.lv,p.x,p.y))sp*=PH.stairsMul;
   const v=m.body.getLinearVelocity();let fx=(mx*sp-v.x)*m.mass/PH.tau,fy=(my*sp-v.y)*m.mass/PH.tau;
   const fl=hyp(fx,fy),fm=PH.fMax*(m.tired>0?.6:1);if(fl>fm){fx*=fm/fl;fy*=fm/fl}
@@ -574,6 +590,7 @@ function itemPre(g,it,dt){const K=it.K,b=it.body;
   for(const m of it.grabbers)m.lifting=it.lifted&&m.liftWant;
   if(it.lifted!==was){if(it.lifted)ev(g,{k:'lift',id:it.id,s:lifters[0].seat});else ev(g,{k:'set',id:it.id,x:it.x,y:it.y})}
   const c=b.getWorldCenter(),st=stairsAt(g.lv,c.x,c.y);
+  if(it.grabbers.length)doorAssist(g,it,b);
   if(it.lifted){it.fj.setMaxForce(it.mass*PH.liftDrag);it.fj.setMaxTorque(it.mass*.3);b.setLinearDamping(1.6);b.setAngularDamping(3.5)}
   else{const fp=FPROP[floorAt(g.lv,c.x,c.y)]||FPROP[1];const f=PH.floorMu*K.wt*fp.mu*(st?.22:1);
     it.fj.setMaxForce(f);it.fj.setMaxTorque(f*K.r*.7);
@@ -581,6 +598,30 @@ function itemPre(g,it,dt){const K=it.K,b=it.body;
     b.setLinearDamping(st?.3:3.2);b.setAngularDamping(st?2.5:4.5);
     if(st)b.applyForceToCenter(V(st.d[0]*it.mass*PH.stairPull,st.d[1]*it.mass*PH.stairPull),true)}
 }
+// Doorways forgive a near miss. While a held piece is being moved through an opening it would fit
+// through by sliding sideways, it gets eased onto the opening instead of catching a corner on the
+// frame; and a piece that is already almost lined up (within ~17°) gets straightened. Anything
+// that only fits after a real turn gets no help: that is still the crew's job (pivot!).
+function doorAssist(g,it,b){const K=it.K,c=Math.cos(it.a),s=Math.sin(it.a);
+  for(const d of g.lv.doors){const X=d.ax==='x';
+    const along=(X?it.x:it.y)-d.pc,lat=X?it.y:it.x;
+    if(Math.abs(along)>K.r+.3||lat<d.lo-.7||lat>d.hi+.7)continue;
+    // which way it's going: how it moves, or (when it's jammed and not moving) how the crew pushes
+    let va=X?it.vx:it.vy;const vl=X?it.vy:it.vx;
+    if(Math.abs(va)<.08){let p=0;for(const m of it.grabbers)p+=X?m.in.mx:m.in.my;if(Math.abs(p)<.3)continue;va=Math.sign(p)*.1}
+    // heading out of the doorway and already mostly through: leave it alone
+    if(along*va>0&&Math.abs(along)>K.r*.6)continue;
+    let lo=1e9,hi=-1e9,alo=1e9,ahi=-1e9;
+    for(const p of K.parts){const hw=K.round?K.w/2:p[2]/2,hh=K.round?K.w/2:p[3]/2;
+      for(const sx of[-1,1])for(const sy of[-1,1]){const lx=p[0]+sx*hw,ly=p[1]+sy*hh;const w=X?lx*s+ly*c:lx*c-ly*s,u=X?lx*c-ly*s:lx*s+ly*c;
+        lo=Math.min(lo,w);hi=Math.max(hi,w);alo=Math.min(alo,u);ahi=Math.max(ahi,u)}}
+    // only while it is in the doorway or about to enter it
+    if(along+alo>d.t/2+.18||along+ahi<-d.t/2-.18)continue;
+    lo+=lat;hi+=lat;const m=.07;
+    if(hi-lo<=d.hi-d.lo-2*m+.001){let push=0;if(lo<d.lo+m)push=d.lo+m-lo;else if(hi>d.hi-m)push=d.hi-m-hi;
+      if(push){const f=clamp(it.mass*(30*push-3*vl),-it.mass*5,it.mass*5);b.applyForceToCenter(X?V(0,f):V(f,0),true)}}
+    if(!K.round&&K.parts.length===1&&K.w>K.h*1.3){const want=X?0:Math.PI/2;let e=angDiff(want,it.a);if(e>Math.PI/2)e-=Math.PI;if(e<-Math.PI/2)e+=Math.PI;
+      if(Math.abs(e)<.3){const I=b.getInertia();b.applyTorque(clamp(-I*(14*e+2.5*(it.va||0)),-I*6,I*6),true)}}}}
 function itemPost(g,it,dt,playing){const K=it.K;const sp=hyp(it.vx,it.vy);
   const st=stairsAt(g.lv,it.x,it.y);
   it.slide=!!st&&!it.lifted&&sp>.4;
@@ -625,12 +666,18 @@ class Heap{constructor(){this.k=[];this.v=[]}push(key,val){const k=this.k,v=this
     while(i>0){const p=(i-1)>>1;if(k[p]<=key)break;k[i]=k[p];v[i]=v[p];i=p}k[i]=key;v[i]=val}
   pop(){const k=this.k,v=this.v,top=v[0],lk=k.pop(),lv=v.pop();const n=k.length;if(n){let i=0;while(1){let c=2*i+1;if(c>=n)break;if(c+1<n&&k[c+1]<k[c])c++;if(k[c]>=lk)break;k[i]=k[c];v[i]=v[c];i=c}k[i]=lk;v[i]=lv}return top}
   get size(){return this.k.length}}
-function planRoute(lv,K,start,opt){opt=opt||{};
+function planRoute(lv,K,start,opt){const gen=planRouteGen(lv,K,start,opt);let r;do{r=gen.next()}while(!r.done);return r.value}
+// the same search in slices (one angle's collision map, or a few thousand expansions, per slice)
+// so the CPU buddy can plan while the game keeps running
+function* planRouteGen(lv,K,start,opt){opt=opt||{};
   const R=.125,gw=Math.ceil(lv.w/R),gh=Math.ceil(lv.h/R),N=gw*gh;
   const solid=new Uint8Array(N);
   for(let j=0;j<gh;j++)for(let i=0;i<gw;i++){const x=(i+.5)*R,y=(j+.5)*R;const ci=Math.floor(x/RES),cj=Math.floor(y/RES);
     if(ci<0||cj<0||ci>=lv.gw||cj>=lv.gh||!lv.ft[cj*lv.gw+ci])solid[j*gw+i]=1}
   for(const s of lv.solids){for(let j=Math.max(0,Math.floor(s[1]/R));j<Math.min(gh,Math.ceil((s[1]+s[3])/R));j++)for(let i=Math.max(0,Math.floor(s[0]/R));i<Math.min(gw,Math.ceil((s[0]+s[2])/R));i++)solid[j*gw+i]=1}
+  // furniture still standing around counts as solid too (opt.items: [{K,x,y,a}])
+  if(opt.items)for(const o of opt.items){const r=o.K.r;for(let j=Math.max(0,Math.floor((o.y-r)/R));j<Math.min(gh,Math.ceil((o.y+r)/R));j++)for(let i=Math.max(0,Math.floor((o.x-r)/R));i<Math.min(gw,Math.ceil((o.x+r)/R));i++)
+    if(closestOnPose(o.K,o.x,o.y,o.a,(i+.5)*R,(j+.5)*R).d<0)solid[j*gw+i]=1}
   const B=[];for(let j=0;j<gh;j++)for(let i=0;i<gw;i++){const k=j*gw+i;if(!solid[k])continue;
     if(i===0||j===0||i===gw-1||j===gh-1||!solid[k-1]||!solid[k+1]||!solid[k-gw]||!solid[k+gw])B.push(k)}
   const sym=K.round?1:(K.parts.length===1?Math.PI:Math.PI*2);
@@ -650,7 +697,7 @@ function planRoute(lv,K,start,opt){opt=opt||{};
     ext.push([x0,x1,y0,y1]);
     const cm=new Uint8Array(N);
     for(const k of B){const bx=k%gw,by=(k/gw)|0;for(let q=0;q<st.length;q+=2){const x=bx-st[q],y=by-st[q+1];if(x>=0&&y>=0&&x<gw&&y<gh)cm[y*gw+x]=1}}
-    coll.push(cm)}
+    coll.push(cm);yield 0}
   const goal=opt.goal||lv.van;
   const isGoal=(x,y,ai)=>{const px=(x+.5)*R,py=(y+.5)*R,e=ext[ai];return px+e[0]>=goal.x+.05&&px+e[1]<=goal.x+goal.w-.05&&py+e[2]>=goal.y+.05&&py+e[3]<=goal.y+goal.h-.05};
   const sx=Math.floor(start.x/R),sy=Math.floor(start.y/R),sa=opt.fixAngle?0:(K.round?0:a0);
@@ -662,7 +709,7 @@ function planRoute(lv,K,start,opt){opt=opt||{};
   const H=new Heap(),closed=new Uint8Array(NA*N);G0[S]=0;H.push(hyp(sx-gx,sy-gy),S);
   const rotCost=Math.max(.6,K.r*step/R);const maxExp=opt.maxExp||4e6;let found=-1;
   const D=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[1,-1,1.414],[-1,1,1.414],[-1,-1,1.414]];
-  while(H.size&&res.exp<maxExp){const s=H.pop();if(closed[s])continue;closed[s]=1;res.exp++;const ai=(s/N)|0,r=s-ai*N,y=(r/gw)|0,x=r-y*gw;const gc=G0[s];
+  while(H.size&&res.exp<maxExp){const s=H.pop();if(closed[s])continue;closed[s]=1;res.exp++;if(res.exp%6000===0)yield 1;const ai=(s/N)|0,r=s-ai*N,y=(r/gw)|0,x=r-y*gw;const gc=G0[s];
     if(isGoal(x,y,ai)){found=s;break}
     const tryS=(nx,ny,na,cost)=>{if(nx<0||ny<0||nx>=gw||ny>=gh)return;if(coll[na][ny*gw+nx])return;const ns=na*N+ny*gw+nx,ng=gc+cost;
       if(ng<G0[ns]){G0[ns]=ng;from[ns]=s;H.push(ng+hyp(nx-gx,ny-gy),ns)}};
@@ -689,8 +736,8 @@ function navPath(g,x0,y0,x1,y1,avoid){const lv=g.lv,gw=lv.gw,gh=lv.gh,N=gw*gh;
   if(avoid)for(const it of g.items){if(it.state!=='floor'||avoid.skip===it)continue;const r=it.K.r+.3;
     for(let j=cy(it.y-r);j<=cy(it.y+r);j++)for(let i=cx(it.x-r);i<=cx(it.x+r);i++){const q=closestOnPose(it.K,it.x,it.y,it.a,(i+.5)*RES,(j+.5)*RES);if(q.d<.22)cost[j*gw+i]+=40}}
   const G0=new Float32Array(N).fill(Infinity),from=new Int32Array(N).fill(-1);const H=new Heap();
-  const tx=t%gw,ty=(t/gw)|0;G0[s]=0;H.push(0,s);let n=0;
-  while(H.size&&n<20000){const k=H.pop();n++;if(k===t)break;const i=k%gw,j=(k/gw)|0,gc=G0[k];
+  const tx=t%gw,ty=(t/gw)|0;G0[s]=0;H.push(0,s);let n=0;const closed=new Uint8Array(N);
+  while(H.size&&n<N){const k=H.pop();if(closed[k])continue;closed[k]=1;n++;if(k===t)break;const i=k%gw,j=(k/gw)|0,gc=G0[k];
     for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){if(!di&&!dj)continue;const a=i+di,b=j+dj;if(a<0||b<0||a>=gw||b>=gh)continue;const q=b*gw+a;if(!lv.walk[q])continue;
       if(di&&dj&&(!lv.walk[j*gw+a]||!lv.walk[b*gw+i]))continue;const ng=gc+(di&&dj?1.414:1)+cost[q];
       if(ng<G0[q]){G0[q]=ng;from[q]=k;H.push(ng+hyp(a-tx,b-ty),q)}}}
@@ -1033,12 +1080,16 @@ function botMove(g,m,tx,ty,skip,dt){const B=m.bot;B.pathT-=dt;
   if(sp>.5&&hyp(m.vx,m.vy)<.12)B.stuck+=dt;else B.stuck=Math.max(0,B.stuck-dt);
   if(B.stuck>1.2){B.stuck=0;B.pathT=0;m.in.mx+=(Math.random()-.5);m.in.my+=(Math.random()-.5)}
   return hyp(tx-m.x,ty-m.y)}
-function farGrip(g,it,L){// a walkable spot at the far side of the item from the leader's hands
+// the narrowest the crew (the piece plus everybody's hands on it) gets, over every turn: what has to fit a doorway
+function crewWidth(parts){let best=1e9;for(let k=0;k<24;k++){const a=k*Math.PI/24,c=Math.cos(a),s=Math.sin(a);let lo=1e9,hi=-1e9;
+  for(const p of parts)for(const sx of[-1,1])for(const sy of[-1,1]){const v=-(p[0]+sx*p[2]/2)*s+(p[1]+sy*p[3]/2)*c;if(v<lo)lo=v;if(v>hi)hi=v}if(hi-lo<best)best=hi-lo}return best}
+function farGrip(g,it,L){// a walkable spot on the piece that keeps the crew narrow (an end, not a side), away from the leader's hands
   const K=it.K,c=Math.cos(it.a),s=Math.sin(it.a);const cand=[];
   if(K.round){for(let i=0;i<8;i++){const a=i*Math.PI/4;cand.push([Math.cos(a)*K.w/2,Math.sin(a)*K.w/2,Math.cos(a),Math.sin(a)])}}
   else for(const p of K.parts){const hw=p[2]/2,hh=p[3]/2;
     for(const t of[-.7,0,.7]){cand.push([p[0]+hw,p[1]+t*hh,1,0],[p[0]-hw,p[1]+t*hh,-1,0])}
     for(const t of[-.75,-.35,.35,.75]){cand.push([p[0]+t*hw,p[1]+hh,0,1],[p[0]+t*hw,p[1]-hh,0,-1])}}
+  const base=K.round?[[0,0,K.w*.9,K.w*.9]]:K.parts.slice();const lh=L.hold===it&&L.handleL;if(lh)base.push([lh.x,lh.y,.42,.42]);
   let best=null,bs=-1e9;
   for(const q of cand){const px=it.x+q[0]*c-q[1]*s,py=it.y+q[0]*s+q[1]*c;const nx=q[2]*c-q[3]*s,ny=q[2]*s+q[3]*c;const tx=px+nx*.3,ty=py+ny*.3;
     const k=Math.floor(ty/RES)*g.lv.gw+Math.floor(tx/RES);if(!g.lv.walk[k])continue;
@@ -1046,10 +1097,36 @@ function farGrip(g,it,L){// a walkable spot at the far side of the item from the
     const cq=closestOnPose(K,it.x,it.y,it.a,tx,ty);if(cq.d<.15)continue;
     // far from the leader's hands, and close to the line through their hands and the middle (an end, not a corner)
     const lx=L.gx??L.x,ly=L.gy??L.y,ax=it.x-lx,ay=it.y-ly,al=hyp(ax,ay)||1;const qx=px-lx,qy=py-ly;const lat=Math.abs(qx*ay-qy*ax)/al;
-    const sc=hyp(qx,qy)-1.2*lat;if(sc>bs){bs=sc;best={x:tx,y:ty}}}
+    const wdt=crewWidth(base.concat([[q[0]+q[2]*.3,q[1]+q[3]*.3,.42,.42]]));
+    const sc=hyp(qx,qy)-1.2*lat-.5*wdt-(wdt+.17>g.lv.narrow?10:0);if(sc>bs){bs=sc;best={x:tx,y:ty,w:wdt}}}
   return best}
 function nearStairs(g,it){if(stairsAt(g.lv,it.x,it.y))return true;const v=hyp(it.vx,it.vy);if(v<.1)return false;
   for(const k of[.6,1.2]){if(stairsAt(g.lv,it.x+it.vx/v*k,it.y+it.vy/v*k))return true}return false}
+// The buddy plans a route for whatever it carries (a few slices a frame, so nothing hitches) and
+// walks its own end along it. Your end sets the pace: stop and it holds still; drag the piece
+// somewhere the plan never went and it follows you, then plans again from where you are.
+function buddyPlan(g,m,it,crew,dt){const B=m.bot;let P=B.plan;
+  if(P&&(P.it!==it||P.n!==crew.length))P=B.plan=null;
+  if(!P){if(B.planCD>0)return null;
+    const others=g.items.filter(o=>o!==it&&o.state==='floor'&&!o.grabbers.length);
+    P=B.plan={it,n:crew.length,i:0,off:0,path:null,fails:0,withItems:true,
+      gen:planRouteGen(g.lv,crewShape(it.K,crew),{x:it.x,y:it.y,a:it.a},{items:others,maxExp:1.2e6,goal:vanGoal(g.lv)})}}
+  if(P.gen){for(let k=0;k<3;k++){const r=P.gen.next();if(!r.done)continue;P.gen=null;
+      if(r.value.ok){P.path=r.value.path;P.i=0;P.off=0;B.planFails=0}
+      else if(P.withItems){// boxed in by other furniture: plan as if the room were empty
+        P.withItems=false;P.gen=planRouteGen(g.lv,crewShape(it.K,crew),{x:it.x,y:it.y,a:it.a},{maxExp:1.2e6,goal:vanGoal(g.lv)})}
+      else{B.plan=null;B.planCD=2.5;B.planFails=(B.planFails|0)+1}
+      break}}
+  return P&&P.path?P:null}
+const vanGoal=lv=>({x:lv.van.x+.3,y:lv.van.y,w:lv.van.w-.3,h:lv.van.h});
+// where along the plan the piece is now, and where our hands should be `ahead` steps later
+function planTrack(g,m,it,P,ahead,dt){const path=P.path,n=path.length,K=it.K;
+  // the plan is for the piece AND our hands on it, so its angle always matters (even for a round lamp)
+  const wr=d=>{const T=Math.PI*2;d=((d%T)+T)%T;return Math.min(d,T-d)};
+  let bi=P.i,bc=1e9;for(let j=Math.max(0,P.i-4);j<Math.min(n,P.i+40);j++){const p=path[j];const c=hyp(p.x-it.x,p.y-it.y)+.6*wr(p.a-it.a);if(c<bc-1e-6){bc=c;bi=j}}
+  P.i=bi;if(bc>.75)P.off+=dt;else P.off=Math.max(0,P.off-dt*2);
+  const T=path[Math.min(n-1,bi+ahead)],h=m.handleL||{x:0,y:0},c=Math.cos(T.a),s=Math.sin(T.a);
+  return {x:T.x+h.x*c-h.y*s,y:T.y+h.x*s+h.y*c,err:bc,end:bi>=n-2}}
 function botThink(g,m,dt){const B=m.bot,inp=m.in;
   if(g.phase!=='play'){inp.mx=inp.my=0;inp.l=0;return}
   const L=g.movers.find(x=>!x.bot&&x.local)||g.movers.find(x=>!x.bot);
@@ -1057,6 +1134,7 @@ function botThink(g,m,dt){const B=m.bot,inp=m.in;
   if(g.lastCall&&g.lastCall.t!==B.callT&&g.lastCall.s===L.seat){B.callT=g.lastCall.t;const c=g.lastCall.c;
     if(c===0){B.forceLift=true;B.wait=false}else if(c===1){B.forceLift=false;B.drop=1.5}else if(c===2){B.wait=true;B.waitT=5}else if(c===3){B.wait=false;B.forceLift=false}}
   if(B.drop>0)B.drop-=dt;if(B.waitT>0){B.waitT-=dt;if(B.waitT<=0)B.wait=false}
+  if(B.planCD>0)B.planCD-=dt;if(B.regripCD>0)B.regripCD-=dt;
   const it=m.hold;
   if(it){
     if(L.hold===it){// carrying it together
@@ -1066,28 +1144,51 @@ function botThink(g,m,dt){const B=m.bot,inp=m.in;
       inp.l=(B.drop>0)?0:((L.liftWant||L.in.l||B.forceLift||st)&&m.st>.04)?1:0;
       if(B.wait){inp.mx=inp.my=0;return}
       const ux=(m.x-L.x),uy=(m.y-L.y),ul=hyp(ux,uy)||1;const lv=hyp(L.vx,L.vy);
+      // go with the piece: walk at the speed our own hands are being carried, so we never brake the
+      // leader; everything below only steers on top of that
+      const hs=PH.holdSpeed*(stairsAt(g.lv,m.x,m.y)?PH.stairsMul:1);let px=0,py=0;
+      if(m.handleL&&it.body){const c=Math.cos(it.a),s=Math.sin(it.a),rx=m.handleL.x*c-m.handleL.y*s,ry=m.handleL.x*s+m.handleL.y*c;px=(it.vx-(it.va||0)*ry)/hs*.95;py=(it.vy+(it.va||0)*rx)/hs*.95}
+      const go=(dx,dy)=>{dx+=px;dy+=py;const l=hyp(dx,dy);if(l>1){dx/=l;dy/=l}inp.mx=dx;inp.my=dy};
+      const li=hyp(L.in.mx,L.in.my),iv=hyp(it.vx,it.vy);
+      // the plan: steer our end the way the route goes, at the pace the leader walks
+      const P=it.grabbers.length>=2&&it.grabbers.length<=3?buddyPlan(g,m,it,it.grabbers,dt):null;
+      // no way out with our hands where they are (too wide for the doors): put our end down and take a better hold
+      if(!P&&B.planFails>=1&&!st&&!(B.regripCD>0)&&it.grabbers.length===2){const fg=farGrip(g,it,L);
+        const cur=crewWidth((it.K.round?[[0,0,it.K.w*.9,it.K.w*.9]]:it.K.parts).concat(it.grabbers.map(q=>[q.handleL.x,q.handleL.y,.42,.42])));
+        if(fg&&fg.w<cur-.08){B.regripCD=8;B.planFails=0;B.plan=null;inp.g++;inp.l=0;inp.mx=inp.my=0;return}}
+      if(P){const moving=li>.3&&(it.lifted||it.K.wt<=it.grabbers.length);
+        const T=planTrack(g,m,it,P,moving?6:0,dt);
+        if(P.off>1.1){B.plan=null;B.planCD=1.2}
+        else if(T.err<.75){const k=moving?2.6:1.6;go((T.x-m.x)*k,(T.y-m.y)*k);B.jam=0;B.trail=[{x:m.x,y:m.y},{x:L.x,y:L.y}];return}}
       if(lv>.25&&(L.vx*ux+L.vy*uy)/ul>lv*.55){// the leader is pushing it towards us: back up
-        B.trail=[{x:m.x,y:m.y},{x:L.x,y:L.y}];inp.mx=ux/ul*clamp(lv/PH.holdSpeed,0,1);inp.my=uy/ul*clamp(lv/PH.holdSpeed,0,1);return}
+        B.trail=[{x:m.x,y:m.y},{x:L.x,y:L.y}];go(ux/ul*clamp(lv/hs,0,1)*.3,uy/ul*clamp(lv/hs,0,1)*.3);return}
       // walk back along the leader's trail to the point D behind them
       let need=B.D,tx=null,ty=null;for(let i=tr.length-1;i>0;i--){const a=tr[i],b=tr[i-1],d=hyp(a.x-b.x,a.y-b.y);if(d>=need){const f=need/d;tx=a.x+(b.x-a.x)*f;ty=a.y+(b.y-a.y)*f;break}need-=d}
       if(tx==null){tx=L.x+ux/ul*B.D;ty=L.y+uy/ul*B.D}
       // jammed (the leader pushes, nothing moves)? line up straight behind where they're heading, like you would at a doorway
-      const li=hyp(L.in.mx,L.in.my),iv=hyp(it.vx,it.vy);
       if(li>.4&&iv<.18)B.jam=(B.jam||0)+dt;else B.jam=Math.max(0,(B.jam||0)-dt*2);
-      if(B.jam>.35){
-        if(B.jam>2.4){// still stuck: back up a step to free it
-          let bx=ux/ul,by=uy/ul;inp.mx=bx*.8;inp.my=by*.8;if(B.jam>3.1){B.jam=0;B.trail=[{x:m.x,y:m.y},{x:L.x,y:L.y}]}return}
+      if(B.jam>2.4&&li>.4){// still stuck: back up a step to free it
+        let bx=ux/ul,by=uy/ul;go(bx*.8,by*.8);if(B.jam>3.1){B.jam=0;B.trail=[{x:m.x,y:m.y},{x:L.x,y:L.y}]}return}
+      if(B.jam>.35&&li>.4){
         // push the same way you push (slides it along a door frame), while swinging in behind you to straighten it
         const hx=L.in.mx/li,hy=L.in.my/li;const lx=L.x-hx*B.D,ly=L.y-hy*B.D;
-        let dx=L.in.mx*.8+(lx-m.x)*.9,dy=L.in.my*.8+(ly-m.y)*.9;const l=hyp(dx,dy);if(l>1){dx/=l;dy/=l}inp.mx=dx;inp.my=dy;return}
-      let dx=(tx-m.x)*3,dy=(ty-m.y)*3;const l=hyp(dx,dy);if(l>1){dx/=l;dy/=l}inp.mx=dx;inp.my=dy;return}
+        go(L.in.mx*.8+(lx-m.x)*.9,L.in.my*.8+(ly-m.y)*.9);return}
+      go((tx-m.x)*1.8,(ty-m.y)*1.8);return}
     B.trail=[];B.D=null;
     if(it.K.wt>=2){// they let go of the big thing: so do we (unless it would slide)
       if(!it.slide&&!nearStairs(g,it)){inp.g++;inp.l=0}inp.mx=inp.my=0;return}
-    // a light thing of our own: take it to the van
-    if(L.hold&&L.hold.K.wt>=2&&L.hold.grabbers.length<2&&hyp(m.x-g.lv.van.x,m.y-g.lv.van.y)>7){inp.g++;inp.l=0;return}
-    const v=g.lv.van;inp.l=(m.st>.2||nearStairs(g,it))?1:0;botMove(g,m,v.x+v.w*.62,v.y+v.h/2,it,dt);return}
-  B.trail=[];B.D=null;
+    const ns=nearStairs(g,it);
+    // a light thing of our own. The leader needs a hand with something big: put it down (not on the stairs) and go
+    if(L.hold&&L.hold.K.wt>=2&&L.hold.grabbers.length<2&&!ns&&hyp(m.x-g.lv.van.x,m.y-g.lv.van.y)>7){inp.g++;inp.l=0;inp.mx=inp.my=0;return}
+    // otherwise take it to the van along a planned route, resting (never on the stairs) when the arms go
+    if(m.st<.15&&!ns)B.rest=true;if(B.rest&&(m.st>.85||ns))B.rest=false;
+    if(B.rest){inp.l=0;inp.mx=inp.my=0;return}
+    inp.l=1;const P=buddyPlan(g,m,it,[m],dt);
+    if(P){const T=planTrack(g,m,it,P,6,dt);if(P.off>1.1){B.plan=null;B.planCD=.8}
+      let dx=(T.x-m.x)/.35,dy=(T.y-m.y)/.35;const l=hyp(dx,dy);if(l>.85){dx*=.85/l;dy*=.85/l}inp.mx=dx;inp.my=dy;return}
+    if(B.planCD>0){const v=g.lv.van;botMove(g,m,v.x+v.w*.62,v.y+v.h/2,it,dt);return}
+    inp.mx=inp.my=0;return}
+  B.trail=[];B.D=null;B.rest=false;
   // hands free
   if(L.hold&&L.hold.state==='floor'&&L.hold.K.wt>=2&&L.hold.grabbers.length<L.hold.K.wt){const tgt=L.hold;
     const fg=farGrip(g,tgt,L);if(fg){const d=botMove(g,m,fg.x,fg.y,null,dt);
@@ -1511,7 +1612,8 @@ function runSmoke(){const out=[];let pass=0,fail=0;const t0=now();
 if(SMOKE){setTimeout(runSmoke,50)}
 else if(!pl){show('s-title');$('b-online').disabled=$('b-solo').disabled=$('b-local').disabled=true;$('s-title').querySelector('.sub').textContent="Couldn't load the physics engine. Check your connection and reload."}
 else{
-  if(DEBUG)window.__CTC={SET,auVol,get G(){return G},set G(v){G=v},JOBS,KIND,PH,planRoute,crewShape,crewDrive,gripEnds,simStep,makeGame,startLocal,hostRoom,joinRoom,handleNet,packSnap,NETIN,MY_CID,LOBBY,net,get MODE(){return MODE},showResult,invoiceOf,CAM};
+  if(DEBUG)window.__CTC={SET,auVol,get G(){return G},set G(v){G=v},JOBS,KIND,PH,planRoute,crewShape,crewDrive,gripEnds,simStep,makeGame,startLocal,hostRoom,joinRoom,handleNet,packSnap,NETIN,MY_CID,LOBBY,net,get MODE(){return MODE},showResult,invoiceOf,CAM,
+    farGrip,crewWidth,vanGoal,navPath,nearestItem,tryGrab,release,leadDrive,leadHandPath,closestOnPose,runFor,testGame,stairsAt,inVanZone,teleport,buildLevel,floorAt,dropItemBody,RES,KEYS,TJ,TL,get PAUSED(){return PAUSED},get SCR(){return SCR}};
   const jm=HASH.match(/job=(\w+)/);
   if(jm){PLAYMODE=/local/.test(HASH)?'local':'solo';startLocal(jm[1],PLAYMODE);if(/nocount/.test(HASH)){G.phase='play';G.countT=0}}
   else if(!autoRoom())show('s-title');
