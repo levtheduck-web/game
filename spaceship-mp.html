@@ -276,6 +276,7 @@
     .hb { height: 26px; padding: 0 7px; font-size: 9px; }
     .pilots { display: none; }
     #roomBadge { position: fixed; top: 8px; right: 146px; padding: 6px 9px; }
+    #roomBadge .rb-x { display: none; }
     .copilot { left: 50%; transform: translateX(-50%); top: 8px; bottom: auto; width: min(300px, 36vw); padding: 4px 9px 5px; --cut: 6px; }
     .copilot .cp-h { display: none; }
     .copilot .line { margin: 0; font-size: 12px; min-height: 16px; }
@@ -601,7 +602,7 @@ let snapshotTime = performance.now();
 let anomalies = [];
 
 window.addEventListener('keydown', e => {
-  if (e.target && e.target.tagName === 'INPUT') return;
+  if (e.target && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') return;
   if (e.code === 'Space') e.preventDefault();
   if (e.repeat) { KEYS[e.code] = true; return; }
   KEYS[e.code] = true;
@@ -631,9 +632,10 @@ let touchAim = null, touchThrust = false, touchFire = false, touchBrake = false,
 // Cursor-controlled turret: the aim angle is the cursor's offset from the ship on screen.
 let mouseX = 0, mouseY = 0, mouseAimed = false, mouseFire = false;
 let shipSX = 0, shipSY = 0;        // my ship's screen position (set each frame)
-window.addEventListener('mousemove', e => { mouseX = e.clientX; mouseY = e.clientY; mouseAimed = true; });
-canvas.addEventListener('mousedown', e => {
-  if (e.button !== 0 || !myId) return;
+window.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; mouseX = e.clientX; mouseY = e.clientY; mouseAimed = true; });
+window.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') mouseAimed = false; }, true);
+canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'mouse' || e.button !== 0 || !myId) return;
   mouseFire = true; mouseX = e.clientX; mouseY = e.clientY; mouseAimed = true;
   if (autoPilot) setAutoPilot(false);
 });
@@ -823,6 +825,7 @@ syncTravelUI();
 for (const k in ttBoxes) {
   document.getElementById(ttBoxes[k]).addEventListener('change', e => {
     travelTiers[k] = e.target.checked;
+    e.target.blur();
     LS.set('spaceshipTravelTiers', JSON.stringify(travelTiers));
     sendTravel(); Snd.play('ui');
   });
@@ -918,7 +921,7 @@ function showRoomBadge(code, role) {
     b.onclick = () => { try { navigator.clipboard.writeText(location.href); b.dataset.t = b.innerHTML; b.textContent = 'LINK COPIED'; setTimeout(() => b.innerHTML = b.dataset.t, 1500); } catch (e) {} };
     document.querySelector('.hudR').insertBefore(b, document.getElementById('locationStat'));
   }
-  b.innerHTML = 'ROOM <b>' + escHtml(code) + '</b>' + (role === 'host' ? ' · share this code' : '');
+  b.innerHTML = 'ROOM <b>' + escHtml(code) + '</b>' + (role === 'host' ? '<span class="rb-x"> · share this code</span>' : '');
 }
 function connect(name) {
   if (inputIntervalId) { clearInterval(inputIntervalId); inputIntervalId = null; }
@@ -960,6 +963,10 @@ function connect(name) {
   });
   ws.addEventListener('close', () => {
     const rb = document.getElementById('roomBadge'); if (rb) rb.remove();
+    // nothing from the flight may linger over the hangar
+    document.getElementById('dockPrompt').classList.remove('show');
+    document.getElementById('travelModal').classList.remove('show');
+    setAutoPilot(false);
     if (inputIntervalId) { clearInterval(inputIntervalId); inputIntervalId = null; }
     document.getElementById('connStatus').textContent = 'Disconnected';
     document.getElementById('welcomeStatus').classList.add('show');
@@ -1816,6 +1823,7 @@ function onSnapshot(prev, next) {
   if (!jump && hyperSeen) { hyperSeen = false; }
   if (!first && prev.location !== next.location) {
     fx.arrive = 1; resetFx(); fx.arrive = 1;
+    nebCache.clear(); planetCache.clear(); sunCache.clear();   // textures for the region we left
     arrivalCard(next);
     return;
   }
@@ -1898,7 +1906,7 @@ function onSnapshot(prev, next) {
   // ── loot ──
   const nl = new Set((next.loot || []).map(l => l.id));
   for (const l of prev.loot || []) if (!nl.has(l.id)) {
-    let who = null, wd = 90;
+    let who = null, wd = 70;
     for (const p of next.players) if (p.alive) { const d = Math.hypot(p.x - l.x, p.y - l.y); if (d < wd) { wd = d; who = p; } }
     if (!who) continue;
     sparks(who.x, who.y, 10, [LOOT_COL[l.type] || '#fff', '#ffffff'], 260, 0.45, 1.6);
@@ -1926,16 +1934,16 @@ function onSnapshot(prev, next) {
       addPart({ t: 'glow', x: bx, y: by, r: 110, life: 0.35, col: '#b294ff' });
       addPart({ t: 'ring', x: bx, y: by, r0: 10, r1: 160, life: 0.35, col: '#d9c8ff', w: 4 });
       Snd.play('warp', isMe ? {} : { x: p.x, y: p.y });
-      if (isMe) fx.kick = -0.04;
+      if (isMe) { fx.kick = -0.04; coState.cooldown = 0; say('warp', {}, 'warn'); }
     }
     if ((p.abilityFlash || 0) > (q.abilityFlash || 0) + 0.05) abilityFx(p, q, isMe);
     if (isMe) {
       const dSh = (q.shield || 0) - (p.shield || 0), dHp = (q.hp || 0) - (p.hp || 0);
       if (dHp > 0.5 && p.alive) { fx.hurt = Math.min(1, fx.hurt + 0.25 + dHp / 40); fx.shake = Math.min(16, fx.shake + 3 + dHp / 4); Snd.play('hullHit', { min: 0.12 }); sparks(p.x, p.y, 6, ['#ffffff', '#ff8a5a'], 260, 0.35, 1.4); }
       else if (dSh > 0.5) { fx.shieldT = 1; Snd.play('shieldHit', { min: 0.1, vol: 0.75 }); }
-      const tq = (q.upgradesTaken || []).length, tp = (p.upgradesTaken || []).length;
-      if (tp > tq) {
-        const name = (p.upgradesTaken || [])[tp - 1];
+      const had = new Set(q.upgradesTaken || []), fresh = (p.upgradesTaken || []).filter(n => !had.has(n));
+      if (fresh.length) {
+        const name = fresh[0];
         const pl = (next.planets || []).find(x => x.name === name);
         Snd.play('install');
         addPart({ t: 'ring', x: p.x, y: p.y, r0: 10, r1: 120, life: 0.6, col: '#ffb43a', w: 4 });
@@ -2441,18 +2449,18 @@ function updateHUD() {
     const gw = $('gWarp');
     gw.classList.toggle('charging', !me.warpActive && me.warpCharge < 60);
     gw.classList.toggle('hot', !!me.warpActive);
-    const tkKey = max + '|' + [0, 1, 2, 3].map(k => travelTiers[k] ? 1 : 0).join('');
+    // a tick marks how far the bar must drain (from where this warp started) to reach each jump
+    const held = me.warpActive ? (me.warpHold != null ? me.warpHold : (max - me.warpCharge) / 100) : 0;
+    const base = me.warpActive ? me.warpCharge + held * 100 : me.warpCharge;
+    const ticks = [2.5, 4.5, 6.5, 12.5].map((s, k) => travelTiers[k] && base - s * 100 >= 0 ? Math.round((base - s * 100) / max * 200) / 2 : null);
+    const tkKey = ticks.join(',');
     if (updateHUD._tk !== tkKey) {
       updateHUD._tk = tkKey;
       const track = $('wpTrack'); track.querySelectorAll('.tick').forEach(n => n.remove());
-      [[2.5, 'SYS'], [4.5, 'GAL'], [6.5, 'UNI'], [12.5, 'OMNI']].forEach(([s, l], k) => {
-        if (!travelTiers[k] || s * 100 > max) return;
-        const i = document.createElement('i'); i.className = 'tick'; i.dataset.l = l; i.style.left = (100 - s * 100 / max * 100) + '%'; track.appendChild(i);
-      });
+      ticks.forEach(pct => { if (pct == null) return; const i = document.createElement('i'); i.className = 'tick'; i.style.left = pct + '%'; track.appendChild(i); });
     }
     let tag = '';
     if (me.warpActive) {
-      const held = (max - me.warpCharge) / 100;
       let tier = -1; [2.5, 4.5, 6.5, 12.5].forEach((s, k) => { if (held >= s && travelTiers[k]) tier = k; });
       tag = tier >= 0 ? 'RELEASE: JUMP TO ' + TIER_NAME[tier] : 'WARP';
       $('warpTag').style.color = tier >= 0 ? TIER_COL[tier] : '#b294ff';
@@ -2514,7 +2522,6 @@ function updateCopilot() {
   coState.cooldown = Math.max(0, coState.cooldown - FDT);
   const me = state.players.find(p => p.id === myId);
   if (!me) return;
-  if (me.warpJustEngaged) { coState.cooldown = 0; say('warp', {}, 'warn'); }
   if (me.kills > coState.lastKills) { coState.lastKills = me.kills; if (Math.random() < 0.5) { coState.cooldown = 0; say('killShot'); } }
   if (me.kills < coState.lastKills) coState.lastKills = me.kills;
   if ((state.sector || 1) > coState.lastSector) { coState.lastSector = state.sector; coState.cooldown = 0; say('sectorUp', { S: state.sector }, 'warn'); }
@@ -2815,6 +2822,11 @@ if (TEST) (async function smoke() {
 
     const D = code => LocalServer._dbg(code);
     const $q = s => document.querySelector(s);
+    // CONTINUE pressed in the hangar (no pilot yet) must not be lost: it lands on launch
+    const hangarSave = { sector: 3, totalKills: 10, bossKillCounter: 0, region: { u: 0, g: 0, m: 1, sing: false },
+      pilot: { name: 'Smoke', shipClass: 'tank', x: 1900, y: 0, a: 0, hp: 220, maxHp: 220, shield: 130, maxShield: 130, warpCharge: 300, maxWarpCharge: 300, kills: 0,
+        fireRateMul: 0.65, dmgMul: 0.9, warpSpeedMul: 0.8, warpRegenMul: 1, shieldRegen: 20, speedMul: 0.72, upgradesTaken: [], singularityTaken: [] } };
+    ok('a save loaded in the hangar is held', LocalServer.restoreWorld(hangarSave) === true);
     $q('.class-card[data-class="tank"]').click();
     ok('class card selects', selectedClass === 'tank' && $q('.class-card[data-class="tank"]').classList.contains('selected'));
     document.getElementById('nameInput').value = 'Smoke';
@@ -2824,6 +2836,7 @@ if (TEST) (async function smoke() {
     const P = 'const p = [...players.values()][0];';
     D('spawnTimer = 999; mergeTimer = 999; enemies.length = 0; bullets.length = 0;');
     ok('tank stats applied', me().maxHp === 220 && me().maxShield === 130, me().maxHp);
+    ok('the hangar save applied on launch', state.sector === 3 && /Frontier Belt/.test(state.location), state.sector + ' ' + state.location);
     ok('flight HUD replaces the hangar', document.body.classList.contains('hud-on') && !document.getElementById('welcomeStatus').classList.contains('show'));
     await sleep(100);
     ok('hull readout matches', $('hpNum').textContent === '220', $('hpNum').textContent);
@@ -2838,9 +2851,16 @@ if (TEST) (async function smoke() {
     KEYS.Space = false;
     ok('own shots make a sound', Snd.log.includes('shotHeavy'));
 
+    // touch play: no cursor, so the server must not keep an old turret angle
+    mouseAimed = false;
+    ok('no cursor = turret follows the nose', await until(() => D('[...players.values()][0].turretAngle') === null));
+    ws.send(JSON.stringify({ type: 'input', keys: {}, aim: 1e308, turret: Infinity }));
+    await sleep(80);
+    ok('junk input angles are ignored', D('const q = [...players.values()][0]; Number.isFinite(q.a) && q.aimAngle === null || Number.isFinite(q.aimAngle)'));
     // a ring of every enemy kind, then kill them all
     D(P + `const kinds = ['scout','gunship','heavy','kamikaze','sniper','swarm'];
-      kinds.forEach((k, i) => { spawnEnemy(); const e = enemies[enemies.length - 1]; enemies.length = enemies.indexOf(e) + 1; e.kind = k; const an = i / 6 * 6.283;
+      enemies.length = 0;
+      kinds.forEach((k, i) => { const n0 = enemies.length; spawnEnemy(); enemies.length = n0 + 1; const e = enemies[n0]; e.kind = k; const an = i / 6 * 6.283;
         e.x = p.x + Math.cos(an) * 340; e.y = p.y + Math.sin(an) * 260; e.size = {scout:.7,gunship:1,heavy:1.5,kamikaze:.75,sniper:.95,swarm:.5}[k]; e.ram = k === 'kamikaze'; e.speed = 0; e.fireCool = 99; e.fireDelay = [99, 99]; });
       enemies.splice(0, enemies.length - 6);`);
     ok('all six enemy kinds arrive', await until(() => new Set(state.enemies.map(e => e.kind)).size === 6), state.enemies.map(e => e.kind).join(','));
@@ -2917,6 +2937,7 @@ if (TEST) (async function smoke() {
     D(P + 'p.warpCharge = p.maxWarpCharge;');
     KEYS.ShiftLeft = true;
     ok('shift engages warp', await until(() => me().warpActive));
+    ok('snapshot reports the real warp hold time', await until(() => me().warpHold > 0.3));
     ok('warp sound', await until(() => Snd.log.includes('warp')));
     ok('holding warp starts a hyperjump', await until(() => !!state.hyperjumping, 6000));
     KEYS.ShiftLeft = false;
@@ -2924,6 +2945,8 @@ if (TEST) (async function smoke() {
     ok('travel log records it', await until(() => visitedLog.length > vis0));
     ok('hyperjump sound', Snd.log.includes('hyper'));
 
+    // single-system galaxies: a star-system jump there would land in the same place
+    ok('dead-end jumps are caught', D('const s0 = [currentUniverse, currentGalaxy, inSingularity]; currentUniverse = 1; currentGalaxy = 0; inSingularity = false; const r = jumpGoesNowhere(0) && !jumpGoesNowhere(2); [currentUniverse, currentGalaxy, inSingularity] = s0; r'));
     // travel scope: with star-system jumps switched off a full warp goes nowhere
     travelTiers[0] = false; sendTravel();
     const loc1 = state.location;
@@ -2946,6 +2969,11 @@ if (TEST) (async function smoke() {
     D(P + 'p.maxHp = 1; p.hp = 1;');
     ok('load restores the pilot', LocalServer.restoreWorld(snap) && await until(() => me().maxHp === snap.pilot.maxHp));
 
+    // the ROUTE checkboxes don't swallow game keys
+    $('travelBtn').click();
+    const cb = $('ttGalaxy'); cb.focus();
+    cb.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true }));
+    ok('Esc closes ROUTE even from a checkbox', !$('travelModal').classList.contains('show'));
     const fin = state.players.every(p => [p.x, p.y, p.vx, p.vy, p.hp, p.shield].every(Number.isFinite));
     ok('no NaN anywhere in the pilot state', fin);
     ok('no render errors in the whole run', errCount === 0, errCount);
@@ -2953,6 +2981,13 @@ if (TEST) (async function smoke() {
     const boxes = ['hudL', 'radar', 'copilot'].map(id => document.getElementById(id)).concat([$q('.hudR .stats'), $q('.btnrow')]).filter(el => el && el.offsetParent !== null).map(el => el.getBoundingClientRect());
     let overlap = 0; for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const A = boxes[i], B = boxes[j]; if (A.left < B.right - 1 && B.left < A.right - 1 && A.top < B.bottom - 1 && B.top < A.bottom - 1) overlap++; }
     ok('HUD panels do not overlap', overlap === 0, overlap);
+    // a bogus class name falls back to a real class instead of NaN stats
+    ws.send(JSON.stringify({ type: 'name', name: 'Smoke', class: 'constructor' }));
+    ok('unknown class falls back to gunship', await until(() => me().shipClass === 'gunship' && me().maxHp === 120));
+    // disconnecting leaves nothing from the flight over the hangar
+    $('dockPrompt').classList.add('show'); $('travelModal').classList.add('show'); setAutoPilot(true);
+    ws.close();
+    ok('disconnect clears prompts, ROUTE and auto-pilot', await until(() => $('welcomeStatus').classList.contains('show')) && !$('dockPrompt').classList.contains('show') && !$('travelModal').classList.contains('show') && !autoPilot);
   } catch (e) { ok('smoke run threw', false, e && e.message); }
   finish();
 })();

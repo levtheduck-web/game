@@ -260,7 +260,7 @@ function loadCurrentMilkyWay() {
   // deep space (no orbit ring). Deterministic per region so they're stable across visits.
   let seed = (currentUniverse * 7919 + currentGalaxy * 131 + currentMilkyWay * 17 + 1) >>> 0;
   for (const ch of sun.name) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
-  for (let r = 0; r < 2; r++) {
+  for (let r = 0; r < (inSingularity ? 0 : 2); r++) {
     const h = (seed + r * 104729) >>> 0;
     const ang = (h % 3600) * Math.PI / 1800;
     const dist = 22000 + (h % 13000);                         // deep-space, still reachable
@@ -442,6 +442,14 @@ function updateMerge(dt) {
   }
 }
 
+// Some galaxies hold one star system and the Omniverse one galaxy: jumping one step
+// there would wrap round to the same place (and still wipe your upgrades).
+function jumpGoesNowhere(t) {
+  if (inSingularity) return false;
+  if (t === 0) return UNIVERSES[currentUniverse].galaxies[currentGalaxy].milkyWays.length < 2;
+  if (t === 1) return UNIVERSES[currentUniverse].galaxies.length < 2;
+  return false;
+}
 function triggerHyperjump(tier) {
   if (hyperjumping) return;
   hyperjumping = { tier, age: 0, maxAge: 0.8 + tier * 0.35 };
@@ -527,6 +535,7 @@ function doHyperjump(tier) {
 }
 
 function rand(a, b) { return a + Math.random() * (b - a); }
+function wrapA(a) { a = (a + Math.PI) % (Math.PI * 2); if (a < 0) a += Math.PI * 2; return a - Math.PI; }
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
 function addPlayer(ws) {
@@ -706,7 +715,7 @@ function updateBoss(dt) {
 
   // Turn + move — interceptors are nimble and close in; carriers hang back.
   const turnSp = (kind === 'interceptor' ? 1.8 : kind === 'carrier' ? 0.7 : 0.9) * (enraged ? 1.5 : 1);
-  boss.a += clamp(dA, -turnSp*dt, turnSp*dt);
+  boss.a = wrapA(boss.a + clamp(dA, -turnSp*dt, turnSp*dt));
   const closeDist = kind === 'interceptor' ? 260 : kind === 'carrier' ? 700 : 400;
   if (d > closeDist) {
     const spd = (kind === 'interceptor' ? 90 : kind === 'carrier' ? 34 : 42) * (enraged ? 1.4 : 1);
@@ -939,6 +948,7 @@ function updatePlayers(dt) {
         const tt = p.travelTiers || { 0: true, 1: true, 2: true, 3: true };
         let tier = -1;
         for (let k = reached; k >= 0; k--) { if (tt[k]) { tier = k; break; } }
+        while (tier >= 0 && jumpGoesNowhere(tier)) tier = (tier < 3 && tt[tier + 1]) ? tier + 1 : -1;
         if (tier > pendingJumpTier) pendingJumpTier = tier;
       } else {
         p.warpCharge = Math.max(0, p.warpCharge - 100 * dt);
@@ -1087,7 +1097,7 @@ function updatePlayers(dt) {
     if (p.hp < 0) p.hp = 0;
     if (p.shield < 0) p.shield = 0;
     // Safety: never let physics drift to NaN/Infinity (would spin/teleport the ship)
-    if (!isFinite(p.a)) p.a = 0;
+    if (!isFinite(p.a)) p.a = 0; else p.a = wrapA(p.a);
     if (!isFinite(p.vx)) p.vx = 0;
     if (!isFinite(p.vy)) p.vy = 0;
     if (!isFinite(p.x) || !isFinite(p.y)) { const s = curMW().sun; p.x = s.x + 1500; p.y = s.y; }
@@ -1109,7 +1119,7 @@ function updateEnemies(dt) {
     while (dA > Math.PI) dA -= Math.PI*2;
     while (dA < -Math.PI) dA += Math.PI*2;
     const turn = e.kind === 'kamikaze' ? 3.2 : 2.2;
-    e.a += clamp(dA, -turn*dt, turn*dt);
+    e.a = wrapA(e.a + clamp(dA, -turn*dt, turn*dt));
     if (e.kind === 'sniper') {
       // Snipers hold range: back off when crowded, ease in when too far, else strafe.
       const kd = e.keepDist || 850;
@@ -1414,6 +1424,7 @@ function buildSnapshot() {
         kills: p.kills, alive: p.alive,
         respawnTimer: p.alive ? 0 : +p.respawnTimer.toFixed(1),
         warpActive: p.warpActive,
+        warpHold: p.warpActive ? +(p.warpHoldTime || 0).toFixed(2) : 0,
         warpCharge: Math.round(p.warpCharge),
         maxWarpCharge: p.maxWarpCharge,
         warpJustEngaged: justEng,
@@ -1501,14 +1512,16 @@ wss.on('connection', (ws) => {
   ws.on('message', (raw) => {
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch { return; }
-    if (msg.type === 'input' && msg.keys) {
+    if (msg.type === 'input' && msg.keys && typeof msg.keys === 'object') {
       p.keys = msg.keys;
-      p.aimAngle = (typeof msg.aim === 'number') ? msg.aim : null;
-      if (typeof msg.turret === 'number') p.turretAngle = msg.turret;
+      // Only finite angles: a huge value would spin the angle-wrapping loops forever.
+      p.aimAngle = Number.isFinite(msg.aim) ? wrapA(msg.aim) : null;
+      // No turret value = fire along the nose (touch play), never a stale cursor angle.
+      p.turretAngle = Number.isFinite(msg.turret) ? wrapA(msg.turret) : null;
     } else if (msg.type === 'name' && typeof msg.name === 'string') {
       p.name = msg.name.slice(0, 20);
-      const cls = CLASSES[msg.class] || CLASSES.gunship;
-      p.shipClass = msg.class in CLASSES ? msg.class : 'gunship';
+      p.shipClass = Object.prototype.hasOwnProperty.call(CLASSES, msg.class) ? msg.class : 'gunship';
+      const cls = CLASSES[p.shipClass];
       p.hp = cls.maxHp; p.maxHp = cls.maxHp;
       p.shield = cls.maxShield; p.maxShield = cls.maxShield;
       p.fireRateMul = cls.fireRateMul; p.dmgMul = cls.dmgMul;

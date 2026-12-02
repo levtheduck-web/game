@@ -55,14 +55,14 @@ ${simBody}
   function fromClient(serverWs, msg) {
     const p = serverWs._player;
     if (!p) return;
-    if (msg.type === 'input' && msg.keys) {
+    if (msg.type === 'input' && msg.keys && typeof msg.keys === 'object') {
       p.keys = msg.keys;
-      p.aimAngle = (typeof msg.aim === 'number') ? msg.aim : null;
-      if (typeof msg.turret === 'number') p.turretAngle = msg.turret;
+      p.aimAngle = Number.isFinite(msg.aim) ? wrapA(msg.aim) : null;
+      p.turretAngle = Number.isFinite(msg.turret) ? wrapA(msg.turret) : null;
     } else if (msg.type === 'name' && typeof msg.name === 'string') {
       p.name = msg.name.slice(0, 20);
-      const cls = CLASSES[msg.class] || CLASSES.gunship;
-      p.shipClass = msg.class in CLASSES ? msg.class : 'gunship';
+      p.shipClass = Object.prototype.hasOwnProperty.call(CLASSES, msg.class) ? msg.class : 'gunship';
+      const cls = CLASSES[p.shipClass];
       p.hp = cls.maxHp; p.maxHp = cls.maxHp;
       p.shield = cls.maxShield; p.maxShield = cls.maxShield;
       p.fireRateMul = cls.fireRateMul; p.dmgMul = cls.dmgMul;
@@ -72,6 +72,9 @@ ${simBody}
       p.abilityMaxCool = (ABILITIES[p.shipClass] || ABILITIES.gunship).cool;
       p.warpRegenMul = 1; p.upgradesTaken.clear();
       for (const sn of p.singularityTaken) { const sp = SINGULARITY_MW.planets.find(pl => pl.name === sn); if (sp && UPGRADES[sp.upgrade]) UPGRADES[sp.upgrade].apply(p); }
+      // A save loaded from the hangar (before there was a pilot) lands now, after the
+      // class reset above, so it isn't thrown away.
+      if (_pendingRestore) { const d = _pendingRestore; _pendingRestore = null; restoreWorld(d); }
     } else if (msg.type === 'travel' && msg.tiers && typeof msg.tiers === 'object') {
       p.travelTiers = { 0: !!msg.tiers[0], 1: !!msg.tiers[1], 2: !!msg.tiers[2], 3: !!msg.tiers[3] };
     } else if (msg.type === 'voice' && typeof msg.on === 'boolean') {
@@ -121,9 +124,11 @@ ${simBody}
     };
   }
 
+  let _pendingRestore = null;
   function restoreWorld(d) {
     const p = players.values().next().value;
-    if (!p || !d || !d.pilot) return false;
+    if (!d || !d.pilot) return false;
+    if (!p) { _pendingRestore = d; return true; }   // still in the hangar: apply on launch
     sector = d.sector || 1;
     totalKills = d.totalKills || 0;
     bossKillCounter = d.bossKillCounter || 0;
@@ -131,10 +136,10 @@ ${simBody}
     currentUniverse = r.u || 0; currentGalaxy = r.g || 0; currentMilkyWay = r.m || 0;
     inSingularity = !!r.sing;
     loadCurrentMilkyWay();
-    anomalies = generateAnomalies();
+    anomalies = inSingularity ? [] : generateAnomalies();   // the Singularity has no black holes
     mergeEvent = null; mergeHoles = []; scheduleNextMerge();
     enemies.length = 0; bullets.length = 0; loot.length = 0;
-    boss = null; spawnTimer = 3;
+    boss = null; spawnTimer = 3; hyperjumping = null;
 
     const q = d.pilot;
     Object.assign(p, {
@@ -147,7 +152,8 @@ ${simBody}
       warpRegenMul: q.warpRegenMul, shieldRegen: q.shieldRegen, speedMul: q.speedMul,
       alive: true, respawnTimer: 0, warpActive: false, buffs: [],
     });
-    if (q.travelTiers) p.travelTiers = q.travelTiers;
+    // travel scopes stay as the client set them (its ROUTE panel owns them)
+    p.abilityMaxCool = (ABILITIES[p.shipClass] || ABILITIES.gunship).cool;
     p.upgradesTaken = new Set(q.upgradesTaken || []);
     p.singularityTaken = new Set(q.singularityTaken || []);
     return true;
