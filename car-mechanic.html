@@ -2249,7 +2249,7 @@ if(/^#demo/.test(HASH)){
 
 // ═══════════════════════ #smoke self-test ═══════════════════════
 if(HASH==='#smoke')addEventListener('DOMContentLoaded',()=>{
-  DEMO=true;const out=[];let pass=0,fail=0;const MSGS=[];{const m0=msg;msg=(t,k)=>{MSGS.push(t);m0(t,k)}}
+  DEMO=true;const out=[];let pass=0,fail=0;const MSGS=[];const RND0=Math.random;Math.random=rngOf(20261202);const T0=performance.now();{const m0=msg;msg=(t,k)=>{MSGS.push(t);m0(t,k)}}
   const ok=(c,n)=>{if(c)pass++;else{fail++;out.push('FAIL '+n)}};
   const fresh2=()=>{S=fresh();S.sound=false;C=S;mode='solo'};
   const solve=(P,lim=900)=>{cur=P;let n=0,r=null;while(n++<lim){const h=advise();if(!h)break;const res=doAct(h.act);if(h.act.k==='handback'){r=res;break}if(res===false){out.push('stuck on '+JSON.stringify(h.act)+' '+P.model+' '+P.job.faults+' view='+P.view);break}}if(n>=lim)out.push('loop '+P.job.faults+' last '+JSON.stringify(advise().act));return r};
@@ -2326,7 +2326,12 @@ if(HASH==='#smoke')addEventListener('DOMContentLoaded',()=>{
     // 7. a fair mechanic finds every fault using only what the game shows: the key, the meter, the scan tool,
     //    the dipstick, and their own eyes (a part only counts as "seen" if it really draws differently on screen)
     const heard=[];const realMsg=msg;msg=t=>{heard.push(t);MSGS.push(t)};
-    const snap=()=>{SHAKE=0;FX=[];geom();render();return ctx.getImageData(0,0,cv.width,cv.height).data};
+    const OC=document.createElement('canvas'),OG=OC.getContext('2d',{willReadFrequently:true});
+    const snap=()=>{const P=cur,k=vkind(P.view),[vw,vh]=VIEWS[k],sc=Math.min(480/vw,480/vh);
+      if(OC.width!==Math.round(vw*sc)||OC.height!==Math.round(vh*sc)){OC.width=Math.round(vw*sc);OC.height=Math.round(vh*sc)}
+      const pX=X,pS=XS,pU=U,pD=DPR;X=OG;XS=sc;U=sc;DPR=1;OG.setTransform(1,0,0,1,0,0);OG.clearRect(0,0,OC.width,OC.height);OG.setTransform(sc,0,0,sc,0,0);
+      try{if(k==='bay')drawBay(P);else if(k==='lift')drawLift(P);else drawWheel(P,P.view.slice(6))}finally{X=pX;XS=pS;U=pU;DPR=pD}
+      return OG.getImageData(0,0,OC.width,OC.height).data};
     const differs=(a,b)=>{let n=0;for(let i=0;i<a.length;i+=4)if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>60)n++;return n};
     const STAGE={
       belt:P=>{P.view='bay';P.run=false},
@@ -2338,6 +2343,8 @@ if(HASH==='#smoke')addEventListener('DOMContentLoaded',()=>{
     const GOOD={belt:P=>{P.part.belt.bad=null},reservoir:P=>{P.cool=1},hose:P=>{P.part.hose.bad=null},plug:(P,i)=>{P.part['plug'+i].bad=null},pads:(P,c)=>{P.part['pads:'+c].bad=null}};
     const looks=(k,arg)=>{const P=cur;const A=structuredClone(P),B=structuredClone(P);STAGE[k](A,arg);STAGE[k](B,arg);GOOD[k](B,arg);
       const q=quiet;quiet=true;cur=A;const ia=snap();cur=B;const ib=snap();cur=P;quiet=q;return differs(ia,ib)>=40};
+    {let same=0,views=0;for(const m of CAR_IDS)for(const v of['bay','lift','wheel:FL','wheel:RR']){const P=newCar(Object.assign(makeJob(rngOf(3),3),{faults:['brakes','belt','hose'],model:m}));P.view=v;P.lift=v==='lift';P.liftT=P.lift?1:0;cur=P;views++;if(differs(snap(),snap())===0)same++}
+      ok(same===views,'every view draws the same pixels twice ('+same+'/'+views+')')}
     const diag=P=>{
       cur=P;const found=new Set();heard.length=0;
       const meter=k=>{measure(k);const n=P.notes.find(n=>n.k==='m:'+k);return n?n.txt:''};
@@ -2387,7 +2394,7 @@ if(HASH==='#smoke')addEventListener('DOMContentLoaded',()=>{
     ok(!texts.some(t=>/\bAI\b/.test(t)),'says CPU, never AI');
     ok(!!document.querySelector('script[src="glitchbox-menu.js"]'),'quit button script present');
   }catch(e){fail++;out.push('EXCEPTION '+e.message+'\n'+e.stack)}
-  quiet=false;
+  Math.random=RND0;quiet=false;out.push('took '+Math.round(performance.now()-T0)+' ms');
   const pre=document.createElement('pre');pre.id='smokeout';pre.textContent=(fail?'SMOKE FAIL':'SMOKE PASS')+' '+pass+'/'+(pass+fail)+'\n'+out.join('\n');
   pre.style.cssText='position:fixed;inset:0;z-index:99;background:#000;color:#0f0;margin:0;padding:10px;overflow:auto;font-size:12px';
   document.body.appendChild(pre);document.title=(fail?'SMOKE FAIL ':'SMOKE PASS ')+pass+'/'+(pass+fail);
