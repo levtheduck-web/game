@@ -146,9 +146,10 @@ s{text-decoration-color:var(--red);text-decoration-thickness:2px}
   font-family:var(--cond);font-weight:700;font-size:max(calc(var(--u)*1.5),9.5px);letter-spacing:.03em;text-transform:uppercase;white-space:nowrap;overflow:hidden}
 .card .tx{position:absolute;left:calc(var(--u)*.75);right:calc(var(--u)*.75);top:calc(var(--u)*10.75);bottom:calc(var(--u)*.6);
   display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:0 .3em;text-align:center;
-  font-family:var(--sans);font-weight:500;font-size:max(calc(var(--u)*1.18),8.6px);line-height:1.22;color:var(--ink);overflow:hidden}
-.card .tx.long{font-size:max(calc(var(--u)*1.05),8px)}
-.card .tx.xlong{font-size:max(calc(var(--u)*.95),7.4px);line-height:1.15}
+  font-family:var(--sans);font-weight:500;font-size:max(calc(var(--u)*1.3),9.2px);line-height:1.22;color:var(--ink);overflow:hidden}
+.card .tx.long{font-size:max(calc(var(--u)*1.14),8.4px)}
+.card .tx.xlong{font-size:max(calc(var(--u)*1.0),7.8px);line-height:1.15}
+@media (max-height:540px),(max-width:700px){ .card .tx{font-size:max(calc(var(--u)*1.18),8.6px)} .card .tx.long{font-size:max(calc(var(--u)*1.05),8px)} .card .tx.xlong{font-size:max(calc(var(--u)*.95),7.4px)} }
 .card .tx span{display:inline}
 .card .tx b{font-weight:700;font-size:1.18em}
 .card .tx b.ctx{color:#9a4b00;background:rgba(255,190,60,.35);border-radius:.2em;padding:0 .12em}
@@ -377,6 +378,8 @@ s{text-decoration-color:var(--red);text-decoration-thickness:2px}
   .side.foe .fname{padding-right:108px;font-size:25px}
   .fblurb{white-space:normal}
   .side.you .rules-row{flex-basis:100%}
+  #banner .b{font-size:30px;padding:5px 26px}
+  .kostamp{font-size:30px}
 }
 
 /* =====================  DRAFT (the patch notes)  ===================== */
@@ -422,6 +425,7 @@ s{text-decoration-color:var(--red);text-decoration-thickness:2px}
 .wait-them{font-family:var(--mono);font-size:12px;color:var(--ink3);padding:10px 2px}
 .wait-them span{animation:blink 1s steps(2) infinite}
 @keyframes blink{50%{opacity:0}}
+.dfoot.ready{position:sticky;bottom:8px;z-index:5;margin:18px -10px 0;padding:8px 10px 8px 14px;border-radius:8px;background:var(--paper);box-shadow:0 0 0 1px var(--rule),0 -6px 20px rgba(0,0,0,.22)}
 @media (max-width:860px){ .dcols{grid-template-columns:1fr;gap:6px} }
 @media (max-width:640px),(max-height:430px){
   #s-draft .wrap,#s-rebuild .wrap,#s-end .wrap{padding:16px 10px 30px}
@@ -812,7 +816,7 @@ const FOES = [
    deck:['ember','ember','ember','firebolt','firebolt','firebolt','cinder','cinder','backdraft','backdraft']},
   {n:'THE TURTLE',   hp:60,  blurb:'Wins by not losing. Block is its whole win condition.',
    deck:['ironwall','ironwall','ironwall','bulwark','plating','riposte','riposte','riposte','riposte','anvil']},
-  {n:'NULLPOINTER',  hp:68,  blurb:'Draws its whole deck, then draws it again.',
+  {n:'NULLPOINTER',  hp:72,  blurb:'Draws its whole deck, then draws it again.',
    deck:['glimpse','glimpse','rift','rift','rift','erase','erase','nullfield','nullfield','collapse']},
   {n:'HEXAPOD',      hp:72,  blurb:'Six legs, ten claws. Snowballs if the fight runs long.',
    deck:['claw','claw','claw','claw','claw','pack','pack','rend','rend','frenzy']},
@@ -833,7 +837,7 @@ const BASE_HP = 80, BASE_ENERGY = 3, BASE_HAND = 5, DECK_SIZE = 10, SWAPS = 2;
 const OVERTIME_AT = 10;
 /* Recovery between fights is the run's difficulty dial: enough that a bad fight
    is not a death sentence, little enough that attrition still decides runs. */
-const HEAL_PCT = 0.6;
+const HEAL_PCT = 0.55;
 /* Each shipped patch also hardens the build: this is the player's scaling axis. */
 const HP_PER_WIN = 6;
 const SAVE_KEY = 'patchnotes.run.v1';
@@ -937,6 +941,7 @@ function newSide(deckIds, hp, maxHp){
     deck: deckIds.slice(),
     draw: shuffle(deckIds.slice()),
     discard: [], hand: [],
+    table: [],    // played this turn: reaches the discard at end of turn, so a card can never redraw itself
   };
 }
 function log(msg, cls){
@@ -1041,7 +1046,7 @@ function playCard(handIdx, side){
   t.energy -= cost;
   t.discount = 0;                   // any pending discount was just spent on this card
   t.hand.splice(handIdx, 1);
-  t.discard.push(id);
+  t.table.push(id);
   t.playedThisTurn++;
   B.played.push({ side, id });
   B.fight.push({ side, id });
@@ -1074,8 +1079,8 @@ function startTurn(side){
 }
 function endTurn(side){
   const t = B[side];
-  t.discard.push(...t.hand);
-  t.hand = [];
+  t.discard.push(...t.table, ...t.hand);
+  t.table = []; t.hand = [];
 }
 
 /* Real play waits between beats so a turn reads like a turn; tests and the
@@ -1315,6 +1320,9 @@ function chooseMine(id){
     renderDraft(DRAFT.took);
     renderTop(true);
     sfx('stamp', 0.85, 0.92); typeClacks(3, 90);
+    // one-column layouts: the opponent's change is below the fold, so bring it up
+    const m = $('draftdoc').querySelector('.pnote.theirs.took'), sc = $('s-draft').getBoundingClientRect();
+    if (m){ const r = m.getBoundingClientRect(); if (r.top < sc.top || r.bottom > sc.bottom - 70) m.scrollIntoView({ block:'center', behavior:'smooth' }); }
   }, 950);
 }
 
@@ -1611,9 +1619,9 @@ function render(){
   $('foe-nrg').innerHTML = `${ICON.bolt}${B.e.energy}`;
   $('foe-pile').innerHTML = `${ICON.deck}${B.e.draw.length}`;
   $('draw-n').textContent = B.p.draw.length;
-  $('disc-n').textContent = B.p.discard.length;
+  $('disc-n').textContent = B.p.discard.length + B.p.table.length;
   $('drawpile').classList.toggle('empty', !B.p.draw.length);
-  $('discpile').classList.toggle('empty', !B.p.discard.length);
+  $('discpile').classList.toggle('empty', !(B.p.discard.length + B.p.table.length));
   const orb = $('orb');
   const prevE = +(orb.dataset.e || 0);
   $('orb-n').textContent = B.p.energy;
@@ -1954,7 +1962,7 @@ function renderDraft(slam){
       <div><h3>Their change <small>${UI.drafted && UI.reveal ? 'merged by ' + foe.n : 'they take one'}</small></h3>${theirs}
         ${UI.drafted && !UI.reveal ? `<div class="wait-them">${foe.n} is reviewing<span>_</span></div>` : ''}</div>
     </div>
-    <div class="dfoot">
+    <div class="dfoot${UI.drafted && UI.reveal ? ' ready' : ''}">
       <div class="sig">signed off: balance team · ${S.patches.length} change${S.patches.length === 1 ? '' : 's'} live</div>
       ${UI.drafted && UI.reveal ? '<button class="btn go" id="btn-todeck">REBUILD DECK</button>' : ''}
     </div>`;
@@ -2353,14 +2361,28 @@ function runSmoke(){
     B.p.hp = B.p.maxHp - 2; healSide('p', 50);
     return eq(B.p.hp, B.p.maxHp, 'clamped');
   });
-  T('playing a card spends energy and moves it to the discard', () => {
+  T('playing a card spends energy, and it reaches the discard at end of turn', () => {
     fresh([]);
     B.p.hand = ['firebolt']; B.p.energy = 3;
     const ok = playCard(0, 'p');
-    return (ok === true || 'play rejected') === true &&
+    const r = (ok === true || 'play rejected') === true &&
            eq(B.p.energy, 1, 'energy') === true &&
            eq(B.p.hand.length, 0, 'hand') === true &&
-           eq(B.p.discard[B.p.discard.length-1], 'firebolt', 'discard');
+           eq(B.p.table[0], 'firebolt', 'on the table');
+    endTurn('p');
+    return r === true ? eq(B.p.discard[B.p.discard.length-1], 'firebolt', 'discard') : r;
+  });
+  T('a free draw card cannot loop forever by redrawing itself', () => {
+    fresh(['draw-sting']);                  // every draw card also deals 3: a loop here would be a free win
+    B.p.hand = ['glimpse','glimpse','glimpse','ember','ember','bulwark','bulwark','riposte','riposte','feed'];
+    B.p.draw = []; B.p.discard = []; B.p.energy = 0; B.e.hp = 999; B.e.maxHp = 999;
+    let plays = 0;
+    for (let k = 0; k < 200; k++){
+      const i = B.p.hand.indexOf('glimpse');
+      if (i < 0 || !playCard(i, 'p')) break;
+      plays++;
+    }
+    return plays <= 3 || 'Glimpse was played ' + plays + ' times in one turn';
   });
   T('a card you cannot afford is refused', () => {
     fresh([]);
@@ -2678,6 +2700,17 @@ function runSmoke(){
     dom('#rb-deck .card')[0].click();
     dom('#rb-pool .card')[CARD_IDS.indexOf('railgun')].click();
     return eq(S.deck[0], 'railgun', 'swap through the UI') === true && bad('s-rebuild');
+  });
+  T('no card text spills off its face, even under every patch at once', () => {
+    const keep = S.patches;
+    S.patches = PATCHES.map((p, i) => ({ id:p.id, who:'TEST', build:i + 1 }));
+    renderRebuild();
+    let res = true;
+    for (const el of dom('#rb-pool .card .tx, #rb-deck .card .tx')){
+      if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1){ res = el.parentNode.dataset.id + ' text overflows (' + el.scrollHeight + ' > ' + el.clientHeight + ')'; break; }
+    }
+    S.patches = keep; renderRebuild();
+    return res;
   });
   T('both end screens render', () => {
     finish('win'); const a = bad('s-end'); const w = /SHIPPED/.test($('enddoc').innerText);
