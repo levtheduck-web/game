@@ -91,6 +91,8 @@ button{font-family:inherit;color:inherit}
 .trans .btn{width:62px;height:42px}
 .trans .play{width:62px;height:62px;border-radius:50%;--c:var(--dc)}
 .trans .play svg{width:22px;height:22px;fill:currentColor}
+.trans .play.ready svg{animation:pblink 1.2s ease-in-out infinite}
+@keyframes pblink{0%,100%{fill:var(--ink)}50%{fill:var(--dc);filter:drop-shadow(0 0 5px var(--dc))}}
 .trans .cue{--c:var(--amber)}
 .trans .sync{--c:var(--c8)}
 .jogcell{grid-area:jog;position:relative;display:flex;align-items:center;justify-content:center}
@@ -158,14 +160,18 @@ button{font-family:inherit;color:inherit}
 #perform{grid-area:perform;display:grid;gap:8px;min-height:0}
 #pads{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:1fr 1fr;gap:7px;padding:10px}
 .pad{appearance:none;border:0;position:relative;border-radius:9px;overflow:hidden;cursor:pointer;touch-action:none;outline:none;
-  background:linear-gradient(180deg,#34333a,#28272c);
-  box-shadow:0 2px 0 #0d0c0f,0 4px 8px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 1px rgba(0,0,0,.45);transition:transform .06s}
-.pad::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 70%,var(--pc) 0%,transparent 72%);opacity:.16;transition:opacity .45s ease-out}
-.pad::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--pc);opacity:.55}
-.pad.hit{transform:translateY(2px) scale(.97)}
-.pad.hit::before{opacity:.95;transition:none}
+  background:linear-gradient(180deg,color-mix(in srgb,var(--pc) 12%,#35343a),color-mix(in srgb,var(--pc) 5%,#252429));
+  box-shadow:0 2px 0 #0d0c0f,0 4px 8px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 1px rgba(0,0,0,.5),inset 0 0 0 2px color-mix(in srgb,var(--pc) 20%,transparent);
+  transition:transform .06s,box-shadow .35s ease-out}
+.pad::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 85%,var(--pc) 0%,transparent 70%);opacity:.24;transition:opacity .45s ease-out}
+.pad::after{content:'';position:absolute;left:8px;right:8px;bottom:5px;height:3px;border-radius:2px;background:var(--pc);opacity:.7;box-shadow:0 0 6px var(--pc)}
+.pad.hit{transform:translateY(2px) scale(.97);transition:none;
+  box-shadow:0 0 0 #0d0c0f,0 0 22px color-mix(in srgb,var(--pc) 55%,transparent),inset 0 1px 0 rgba(255,255,255,.25),inset 0 0 0 2px var(--pc)}
+.pad.hit::before{opacity:1;transition:none}
+.pad.hit .nm{color:#fff}
 .pad .nm{position:absolute;left:9px;top:8px;font:700 13px/1 var(--f-label);letter-spacing:.12em;color:var(--ink);text-shadow:0 1px 2px rgba(0,0,0,.6)}
-.pad .ky{position:absolute;right:8px;bottom:8px;font:400 11px/1 var(--f-lcd);color:var(--ink3)}
+.pad .ky{position:absolute;right:8px;top:9px;font:400 11px/1 var(--f-lcd);color:var(--ink3)}
+@media (pointer:coarse){.pad .ky{display:none}}
 #seqbox{display:grid;grid-template-columns:44px 1fr 76px;gap:8px;padding:10px 10px 10px 12px;align-items:stretch}
 #seqrows{display:contents}
 .srl{display:flex;flex-direction:column;justify-content:space-around}
@@ -283,7 +289,7 @@ button{font-family:inherit;color:inherit}
   </section>
   <div id="boot">LOADING SOUNDS</div>
 </div></div>
-<div id="rotate"><div class="ph"></div><p>Turn your phone sideways</p></div>
+<div id="rotate"><div class="ph"></div><p>Turn your screen sideways</p></div>
 <pre id="smokeout"></pre>
 
 <script>
@@ -527,7 +533,7 @@ async function pressRecord(T, sprite, sr, onPart, alive = () => true) {
   const C = compose(T), bar = C.bar, N = Math.ceil(C.len * sr);
   const L = new Float32Array(N), R = new Float32Array(N);
   const spbS = 60 / T.bpm, colLen = sr * spbS / 64, cols = Math.ceil(N / colLen);
-  const rec = { n: N, sr, len: C.len, wave: new Float32Array(cols * 3), L16: new Int16Array(N), R16: new Int16Array(N), done: 0, complete: false, peak: 0, ss: 0, over: 0 };
+  const rec = { n: N, sr, len: C.len, wave: new Float32Array(cols * 3), L16: new Int16Array(N), R16: new Int16Array(N), done: 0, complete: false, peak: 0, ss: 0, over: 0, nan: 0 };
   const gain = T.lvl || 1, aL = 1 - Math.exp(-2 * Math.PI * 160 / sr), aM = 1 - Math.exp(-2 * Math.PI * 2400 / sr);
   let lo = 0, md = 0, col = 0, ei = 0;
   const nCh = BARS / CHUNK;
@@ -543,6 +549,7 @@ async function pressRecord(T, sprite, sr, onPart, alive = () => true) {
     for (let i = rec.done; i < fin; i++) {
       const l0 = L[i] * gain, r0 = R[i] * gain;
       if (l0 > 0.8 || l0 < -0.8 || r0 > 0.8 || r0 < -0.8) rec.over++;
+      else if (l0 !== l0 || r0 !== r0) rec.nan++;
       const l = softClip(l0), r = softClip(r0);
       rec.L16[i] = Math.round(l * 32767); rec.R16[i] = Math.round(r * 32767);
       const al = l < 0 ? -l : l, ar = r < 0 ? -r : r; if (al > rec.peak) rec.peak = al; if (ar > rec.peak) rec.peak = ar;
@@ -601,7 +608,7 @@ class DJDeck extends AudioWorkletProcessor {
         }
         let p = this.pos + this.v * ratio;
         if (this.lb > 0 && this.v > 0 && p >= this.lb) p -= (this.lb - this.la);
-        if (p >= n - 2) { p = n - 2; if (this.motor) { this.motor = false; this.port.postMessage({ t: 'end' }); } if (this.v > 0) this.v = 0; }
+        if (p >= n - 2) { p = n - 2; if (this.motor && this.seek < 0) { this.motor = false; this.port.postMessage({ t: 'end' }); } if (this.v > 0) this.v = 0; }
         if (p < 0) { p = 0; if (this.v < 0) this.v = 0; }
         this.pos = p;
         const i0 = p | 0, fr = p - i0;
@@ -734,7 +741,8 @@ function applyAll() { applyCh('a'); applyCh('b'); applyXF(); applyFX(); applyMas
 
 function deckPost(d, m, tr) { if (E) E.deck[d.id].node.port.postMessage(m, tr || []); }
 function onDeckMsg(d, m) {
-  if (m.t === 'pos') { d.pos = m.pos; d.v = m.v; d.at = m.at; d.ack = m.ack; }
+  // a report from before the worklet took our last seek would drag the playhead back: keep the seek target until it lands
+  if (m.t === 'pos') { d.v = m.v; d.ack = m.ack; if (m.ack === d.sid) { d.pos = m.pos; d.at = m.at; } }
   else if (m.t === 'end') { d.motor = false; d.ended = true; d.cueHeld = false; refreshDeckUI(d); }
 }
 
@@ -789,7 +797,7 @@ async function loadTrack(d, ti) {
   const T = TRACKS[(ti + TRACKS.length) % TRACKS.length];
   const tok = ++d.token;
   d.ti = TRACKS.indexOf(T); d.loading = true; d.loaded = false; d.track = T; d.rec = null; d.disc = null; d.ovw = null;
-  d.motor = false; d.ended = false; d.loop = null; d.cue = 0; d.pos = 0; d.v = 0; d.sentRec = false; d.cueHeld = false; d.hand = false;
+  d.motor = false; d.ended = false; d.loop = null; d.cue = 0; d.pos = 0; d.v = 0; d.sentRec = false; d.cueHeld = false; d.hand = false; d.wantPlay = false;
   if (E) deckPost(d, { t: 'load', n: 0, sr: RSR });
   refreshDeckUI(d);
   await spriteReady;
@@ -800,13 +808,14 @@ async function loadTrack(d, ti) {
       d.rec = rec; d.n = rec.n; d.sr = rec.sr; d.loaded = true; d.pos = 0; d.at = nowT(); d.dropT = performance.now();
       if (E) sendRecord(d);
       buildDiscArt(d); refreshDeckUI(d);
+      if (d.wantPlay) { d.wantPlay = false; withEngine(() => { if (!d.motor) play(d); }); }
     } else sendFill(d);
     buildOverview(d);
     if (rec.complete) { d.loading = false; refreshDeckUI(d); }
   }, () => tok === d.token);
 }
 function play(d) {
-  if (!d.loaded) return;
+  if (!d.loaded) { if (d.loading) { d.wantPlay = !d.wantPlay; refreshDeckUI(d); } return; }
   if (d.motor) { d.motor = false; d.cueHeld = false; deckPost(d, { t: 'motor', on: false }); refreshDeckUI(d); return; }
   if (d.ended || estPos(d) >= d.n - d.sr * 0.05) { seek(d, d.cue < d.n - d.sr ? d.cue : 0); d.ended = false; }
   d.motor = true; d.cueHeld = false;
@@ -1110,6 +1119,8 @@ function bindControls() {
   for (const s of $$('.step')) s.addEventListener('pointerdown', (e) => { e.preventDefault(); const r = SEQ_ROWS[+s.dataset.r]; r.pat[+s.dataset.s] ^= 1; s.classList.toggle('on', !!r.pat[+s.dataset.s]); });
   for (const b of $$('.pageswitch .btn')) press(b, () => setPage(b.dataset.page));
   document.addEventListener('pointerdown', () => withEngine(), true);
+  // a touch only counts as a gesture when the finger lifts, so wake the audio on release too
+  for (const t of ['pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(t, () => { if (AC && AC.state === 'suspended') AC.resume(); }, true);
 }
 function randomSeq() {
   const r = Math.random;
@@ -1185,7 +1196,8 @@ function refreshDeckUI(d) {
   u.title.textContent = T ? T.title : '';
   u.sub.textContent = T ? `${T.sub}  ·  ${KEYN[T.key]}${T.minor ? 'm' : ''}  ·  ${T.bpm} BPM` : '';
   u.play.innerHTML = d.motor && !d.cueHeld ? SVG_PAUSE : SVG_PLAY;
-  u.play.classList.toggle('on', d.motor && !d.cueHeld);
+  u.play.classList.toggle('on', (d.motor && !d.cueHeld) || !!d.wantPlay);
+  u.play.classList.toggle('ready', d.loaded && !d.motor);
   u.cue.classList.toggle('on', d.cueHeld || (!d.motor && d.loaded && Math.abs(d.pos - d.cue) < d.sr * 0.02));
   u.sync.classList.toggle('on', d.sync);
   u.loops.forEach((b) => b.classList.toggle('on', !!d.loop && d.loop.beats === +b.dataset.beats));
@@ -1245,7 +1257,7 @@ function buildDiscArt(d) {
     g.lineWidth = gap ? 1.4 : 0.6; g.beginPath(); g.arc(0, 0, x, 0, 7); g.stroke();
   }
   // label
-  const lr = r * 0.33;
+  const lr = r * 0.36;
   const lg = g.createRadialGradient(-lr * 0.3, -lr * 0.3, lr * 0.1, 0, 0, lr);
   lg.addColorStop(0, col); lg.addColorStop(1, d.id === 'a' ? '#c4441c' : '#c9901a');
   g.fillStyle = lg; g.beginPath(); g.arc(0, 0, lr, 0, 7); g.fill();
@@ -1253,10 +1265,10 @@ function buildDiscArt(d) {
   g.fillStyle = 'rgba(20,16,12,.92)'; g.textAlign = 'center'; g.textBaseline = 'middle';
   if (T) {
     const words = T.title.split(' ');
-    g.font = `700 ${Math.max(7, lr * 0.2)}px 'Barlow Condensed', sans-serif`;
-    words.forEach((w, i) => g.fillText(w, 0, -lr * 0.42 + i * lr * 0.22, lr * 1.5));
-    g.font = `600 ${Math.max(6, lr * 0.14)}px 'Barlow Condensed', sans-serif`;
-    g.fillText(`${T.bpm} BPM  ·  ${KEYN[T.key]}${T.minor ? 'm' : ''}`, 0, lr * 0.5);
+    g.font = `700 ${Math.max(8, lr * 0.27)}px 'Barlow Condensed', sans-serif`;
+    words.forEach((w, i) => g.fillText(w, 0, -lr * 0.36 + i * lr * 0.28, lr * 1.45));
+    g.font = `600 ${Math.max(6, lr * 0.16)}px 'Barlow Condensed', sans-serif`;
+    g.fillText(`${T.bpm} BPM  ·  ${KEYN[T.key]}${T.minor ? 'm' : ''}`, 0, lr * 0.55);
   }
   // position stripe + spindle
   g.fillStyle = 'rgba(255,250,240,.9)'; g.fillRect(-1.4, -lr * 0.93, 2.8, lr * 0.28);
@@ -1587,7 +1599,7 @@ async function runSmoke() {
       const between = (t) => { const c = Math.floor(t / spbS * 64); let m = 0; for (let i = c; i < c + 6; i++) m = Math.max(m, rec.wave[i * 3] || 0); return m; };
       let onBeat = 0, off = 0; for (let b = 1; b < 28; b++) { onBeat += bandAt(b * spbS); off += between((b + 0.5) * spbS + 0.05); }
       let brk = 0, mainK = 0; for (let b = 0; b < 20; b++) { brk += bandAt((SEC_START.K * 4 + b) * spbS); mainK += bandAt((SEC_START.M * 4 + b) * spbS); }
-      let nan = false; for (let i = 0; i < rec.n; i += 97) if (!isFinite(rec.L16[i])) nan = true;
+      const nan = rec.nan > 0 || !isFinite(rec.rms);
       rmsDb.push(20 * Math.log10(rec.rms));
       ok(`record "${T.title}" renders without clipping`, rec.n > sr * (BARS * bar) && !nan && rec.peak < 0.99 && rec.over / rec.n < 5e-4 && rec.rms > 0.08,
         `${(rec.n / sr).toFixed(1)}s peak ${rec.peak.toFixed(2)} rms ${rec.rms.toFixed(3)} saturated ${(rec.over / rec.n * 100).toFixed(4)}% ${ms.toFixed(0)}ms`);
@@ -1655,7 +1667,8 @@ async function runSmoke() {
     ok('loop holds the playhead inside the loop', marks.loop && marks.lp >= marks.loop.a - 2 && marks.lp <= marks.loop.b + 2, marks.loop ? `${((marks.lp - marks.loop.a) / SR).toFixed(2)}s into ${((marks.loop.b - marks.loop.a) / SR).toFixed(2)}s` : 'no loop');
     ok('sync matches deck B to deck A', Math.abs(marks.rateB - 124 / 126) < 0.002 && Math.abs(marks.syncErr) < 0.04, `rate ${marks.rateB && marks.rateB.toFixed(4)} phase err ${marks.syncErr && marks.syncErr.toFixed(3)} beats`);
     ok('stopping both decks brings silence back', wend.p < 0.002, wend.p.toExponential(2));
-    ok('master never clips', win(0, 14).p <= 1.0, win(0, 14).p.toFixed(3));
+    const wall = win(0, 14);
+    ok('master never clips and never goes NaN', wall.p <= 1.0 && !wall.nan, wall.p.toFixed(3));
     // every pad, on its own
     let padsOk = 0, padInfo = [];
     for (let i = 0; i < 16; i++) {
@@ -1678,6 +1691,34 @@ async function runSmoke() {
     const onset = (t) => { for (let i = Math.floor((t - 0.02) * SR); i < (t + 0.05) * SR; i++) if (Math.abs(L2[i]) > 0.05) return i / SR; return -1; };
     const ons = [0, 0.5, 1, 1.5, 2].map(onset);
     ok('sequencer kicks land on 120 BPM beats', ons.every((o, i) => o >= 0 && o < 0.02 + i * 0.5 && Math.abs(o - ons[0] - i * 0.5) < 0.003), ons.map((o) => o.toFixed(3)).join(' '));
+    // a record that runs out stops the deck, and PLAY starts it again from the cue (the worklet used to
+    // re-stop it while it was still fading out of the old spot)
+    const off3 = new OfflineAudioContext(2, SR * 4, SR);
+    const G3 = await createEngine(off3, sprite); E = G3;
+    fake(ta, rec, TRACKS[0]); S.xf = 0.5; S.ch.a.vol = 1; applyAll();
+    G3.deck.a.node.port.onmessage = (e) => onDeckMsg(ta, e.data);
+    G3.deck.a.node.port.postMessage({ t: 'load', n: rec.n, sr: SR }); G3.deck.a.node.port.postMessage({ t: 'fill', off: 0, L: rec.L16.slice(), R: rec.R16.slice() });
+    sendPitch(ta, true);
+    const m3 = {};
+    const at3 = (t, fn) => off3.suspend(t).then(async () => { await pause(30); fn(); await pause(30); off3.resume(); });
+    at3(0.1, () => { seek(ta, ta.n - SR * 0.6); play(ta); });
+    at3(1.4, () => { m3.ended = ta.ended && !ta.motor; play(ta); });
+    at3(3.0, () => { m3.motor = ta.motor; m3.p = estPos(ta) / SR; });
+    const b3 = await off3.startRendering(), L3 = b3.getChannelData(0);
+    let p3 = 0; for (let i = Math.floor(2.0 * SR); i < 3.9 * SR; i++) p3 = Math.max(p3, Math.abs(L3[i]));
+    ok('the record ending stops the deck', m3.ended);
+    ok('PLAY after the end starts it again from the cue', m3.motor && m3.p > 0.8 && m3.p < 2.2 && p3 > 0.1, `at ${m3.p && m3.p.toFixed(2)}s, peak ${p3.toFixed(2)}`);
+    // a late position report from before a needle drop must not drag the playhead back
+    ta.motor = true; seek(ta, SR * 30); onDeckMsg(ta, { t: 'pos', pos: SR * 2, v: 1, at: off3.currentTime, ack: ta.sid - 1 });
+    ok('a stale position report does not undo a needle drop', Math.abs(estPos(ta, off3.currentTime) - SR * 30) < SR * 0.5);
+    ta.motor = false;
+    // PLAY pressed while a record is still being pressed starts it once the first part is ready
+    E = G3;
+    const ld = loadTrack(tb, 3); play(tb);
+    const wanted = !!tb.wantPlay && !tb.motor;
+    await ld;
+    ok('PLAY during loading starts the deck when the record is ready', wanted && tb.motor && tb.rec && tb.rec.complete);
+    tb.motor = false;
     ok('no oscillators were created', oscCalls === 0, String(oscCalls));
     E = saveE;
     Object.assign(ta, sv.a); Object.assign(tb, sv.b);
