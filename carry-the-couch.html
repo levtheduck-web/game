@@ -1327,7 +1327,7 @@ const net={ws:null,role:'',code:'',online:false,
     try{ws=new WebSocket(wsURL(room,role))}catch(e){setStatus("Couldn't reach the game server.",true);this.online=false;return}
     this.ws=ws;ws.onopen=()=>onOpen&&onOpen();ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}handleNet(m)};
     ws.onerror=()=>setStatus("Couldn't reach the game server. Check your connection.",true);
-    ws.onclose=()=>{if(!this.online)return;this.online=false;if(MODE==='guest'){G=null;MODE='menu';show('s-online');setStatus('Lost the connection to the host.',true)}else if(MODE==='host'){setStatus('Lost the connection to the game server.',true)}}},
+    ws.onclose=()=>{if(!this.online)return;this.online=false;if(MODE==='guest'){G=null;MODE='menu';show('s-online');$('joincode').value=this.code;setStatus('Lost the connection. Join again to hop back in.',true)}else if(MODE==='host'){setStatus('Lost the connection to the game server.',true);if(G)toast('Lost the connection to your crew',3)}}},
   send(o){if(this.online&&this.ws&&this.ws.readyState===1)this.ws.send(JSON.stringify(o))},
   close(){this.online=false;if(this.ws){this.ws.onclose=null;try{this.ws.close()}catch(e){}this.ws=null}}};
 function netClose(){net.close();clearInterval(HB);HB=0}
@@ -1385,17 +1385,23 @@ function guestInterp(g){if(!SNAPS.length||SOFF==null)return;const T=(now()/1000-
     it.x=lerp(ra[1],rb[1],f);it.y=lerp(ra[2],rb[2],f);it.a=ra[3]+angDiff(ra[3],rb[3])*f;const fd=Math.max(1,b.f-a.f)/60;it.vx=(rb[1]-ra[1])/fd;it.vy=(rb[2]-ra[2])/fd}
   for(const rb of b.m){const ra=ma.get(rb[0])||rb;const m=g.movers.find(q=>q.seat===rb[0]);if(!m)continue;m.x=lerp(ra[1],rb[1],f);m.y=lerp(ra[2],rb[2],f);m.vx=rb[3];m.vy=rb[4];m.walkPh=(m.walkPh||0)+hyp(m.vx,m.vy)*.016*7}
   g.movers=g.movers.filter(m=>!m.gone)}
-function handleNet(m){switch(m.t){
+function handleNet(m){if(MODE==='guest'&&/^(s|end|lob|ros|go|mv)$/.test(m.t))LAST_ROS=now();   // anything from the host says it's still there
+  switch(m.t){
   case 'created':setStatus('');openLobby();bcRoster();startHB();break;
   case 'joined':setStatus('');net.send({t:'hi',cid:MY_CID,name:myName()});openLobby();startHB();break;
   case 'error':setStatus(m.msg||"That didn't work.",true);netClose();MODE='menu';show('s-online');break;
   case 'start':if(MODE==='guest')net.send({t:'hi',cid:MY_CID,name:myName()});break;
   case 'hi':if(MODE!=='host')break;{let p=LOBBY.players.find(x=>x.cid===m.cid);
-    if(p){p.seen=now();const nm=String(m.name||'Mover').slice(0,12);if(p.name!==nm){p.name=nm;bcRoster();if(!G)paintLobby()}break}
+    if(p){p.seen=now();const nm=String(m.name||'Mover').slice(0,12);if(p.name!==nm){p.name=nm;bcRoster();if(!G)paintLobby()}
+      // dropped out of a running job and came back: put them straight back in it
+      if(G&&!G.ended&&G.sim&&!G.movers.some(q=>q.cid===p.cid)&&G.movers.length<MAXP){const mv=addMover(G,{seat:p.seat,name:p.name,cid:p.cid},p.seat);mv.seen=now();toast(p.name+' is back');
+        const ps=G.movers.map(q=>[q.seat,q.name,q.cid]);net.send({t:'go',job:G.J.id,ps,to:p.cid});net.send({t:'mv',ps})}
+      break}
     if(G||LOBBY.players.length>=MAXP)break;
     p={seat:LOBBY.players.length,name:String(m.name||'Mover').slice(0,12),cid:m.cid,seen:now()};LOBBY.players.push(p);bcRoster();paintLobby();toast(p.name+' joined')}break;
   case 'ros':if(MODE!=='guest')break;LAST_ROS=now();LOBBY.players=m.ps.map(r=>({seat:r[0],name:r[1],cid:r[2]}));LOBBY.job=m.job;if(SCR==='s-lobby')paintLobby();break;
-  case 'go':if(MODE==='guest')guestGo(m);break;
+  case 'go':if(MODE==='guest'&&(!m.to||m.to===MY_CID))guestGo(m);break;
+  case 'mv':if(MODE==='guest'&&G)for(const r of m.ps)if(!G.movers.some(q=>q.seat===r[0]))addMover(G,{seat:r[0],name:r[1],cid:r[2],local:r[2]===MY_CID},r[0]);break;
   case 's':if(MODE==='guest'&&G){LAST_SNAP=now();guestSnap(m)}break;
   case 'i':if(MODE==='host'&&G){const mv=G.movers.find(q=>q.cid===m.cid);if(mv){mv.in.mx=clamp(+m.mx||0,-1,1);mv.in.my=clamp(+m.my||0,-1,1);mv.in.l=m.l?1:0;mv.in.g=m.g|0;mv.in.c=m.c|0;mv.in.cc=m.cc|0;mv.seen=now()}
       const p=LOBBY.players.find(x=>x.cid===m.cid);if(p)p.seen=now()}break;
@@ -1404,7 +1410,7 @@ function handleNet(m){switch(m.t){
   case 'left':if(MODE==='host')toast('Somebody left');else if(MODE==='guest'){/* the host's heartbeat tells us if they're gone */}break;
 }}
 let GUEST_SEND=0,LAST_SNAP=0,LAST_ROS=0;
-function hostGone(){G=null;netClose();MODE='menu';LAST_SNAP=LAST_ROS=0;show('s-online');setStatus('The host left the game.',true)}
+function hostGone(){const c=net.code;G=null;netClose();MODE='menu';LAST_SNAP=LAST_ROS=0;show('s-online');if(c)$('joincode').value=c;setStatus('The host left the game.',true)}
 function guestSend(){if(MODE!=='guest'||!G)return;const t=now();if(t-GUEST_SEND<45)return;GUEST_SEND=t;
   net.send({t:'i',cid:MY_CID,mx:r2(NETIN.mx),my:r2(NETIN.my),l:NETIN.l,g:NETIN.g,c:NETIN.c,cc:NETIN.cc})}
 let HOST_SEND=0;
