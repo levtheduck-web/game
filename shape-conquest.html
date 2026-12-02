@@ -1068,7 +1068,9 @@ function makePeace(fi){
 const HC=40,HOX=100*WS,HW=Math.ceil((W+300*WS)/HC)+1,HH=Math.ceil(H/HC)+1;
 const hash=Array.from({length:HW*HH},()=>[]);
 function hkey(x,y){return clamp(Math.floor((x+HOX)/HC),0,HW-1)+clamp(Math.floor(y/HC),0,HH-1)*HW}
-function rehash(){for(const b of hash)b.length=0;for(const u of units)if(u.hp>0)hash[hkey(u.x,u.y)].push(u)}
+const hashUsed=[]; // only the buckets that hold someone get cleared each step
+function rehash(){for(const k of hashUsed)hash[k].length=0;hashUsed.length=0;
+  for(const u of units)if(u.hp>0){const k=hkey(u.x,u.y),b=hash[k];if(!b.length)hashUsed.push(k);b.push(u)}}
 function near(x,y,r,fn){
   const x0=clamp(Math.floor((x-r+HOX)/HC),0,HW-1),x1=clamp(Math.floor((x+r+HOX)/HC),0,HW-1);
   const y0=clamp(Math.floor((y-r)/HC),0,HH-1),y1=clamp(Math.floor((y+r)/HC),0,HH-1);
@@ -1590,7 +1592,7 @@ function step(dt){
   for(const f of F)if(f.pact>0&&f.pact<=time){f.pact=-1;if(f.alive&&state==='play')addLog(`🤝 Your pact with ${f.name} has expired`,'',4000)}
   rebelT-=dt;if(rebelT<=0){rebelT=25;if(time>playerPeace)unrest()}
   if(units.some(u=>u.hp<=0)){for(const u of units)if(u.hp<=0)unitGone(u);units=units.filter(u=>u.hp>0);for(const u of sel)if(u.hp<=0)sel.delete(u)}
-  for(const e of fx)e.life-=dt;fx=fx.filter(e=>e.life>0);if(fx.length>900)fx.splice(0,fx.length-900);
+  {let j=0;for(const e of fx){e.life-=dt;if(e.life>0)fx[j++]=e}fx.length=j;if(fx.length>900)fx.splice(0,fx.length-900)}
   for(const m of markers)m.life-=dt;markers=markers.filter(m=>m.life>0);
   if(decals.length){for(const d of decals)d.life-=dt;decals=decals.filter(d=>d.life>0)}
   checkT-=dt;if(checkT<=0){checkT=.5;checkEnd()}
@@ -1736,7 +1738,8 @@ function render(){
     if(!occCv){occCv=document.createElement('canvas');occCv.width=GW;occCv.height=GH;occImg=occCv.getContext('2d').createImageData(GW,GH);
       for(let i=0;i<occ.length;i++)if(occ[i]>=0){const [r,g,b]=occCol(occ[i]),k=i*4;occImg.data[k]=r;occImg.data[k+1]=g;occImg.data[k+2]=b;occImg.data[k+3]=255}occDirty=true}
     if(occDirty){occCv.getContext('2d').putImageData(occImg,0,0);occDirty=false}
-    for(const c of C){if(!c.occN||!vis(c.bb))continue;
+    if(z<1)ctx.drawImage(occCv,0,0,GW*CS,GH*CS); // zoomed out a cell is a pixel or less: one draw, no clipping needed
+    else for(const c of C){if(!c.occN||!vis(c.bb))continue;
       const gx0=Math.max(0,Math.floor(c.bb[0]/CS)-1),gy0=Math.max(0,Math.floor(c.bb[1]/CS)-1),gx1=Math.min(GW,Math.ceil(c.bb[2]/CS)+1),gy1=Math.min(GH,Math.ceil(c.bb[3]/CS)+1);
       ctx.save();ctx.clip(c.path,'evenodd');ctx.drawImage(occCv,gx0,gy0,gx1-gx0,gy1-gy0,gx0*CS,gy0*CS,(gx1-gx0)*CS,(gy1-gy0)*CS);ctx.restore()}
   }
@@ -1765,7 +1768,7 @@ function render(){
   if(warL.length){ctx.strokeStyle=`rgba(${PAL.warR},.35)`;ctx.lineWidth=5/z;for(const p of warL)ctx.stroke(p);
     ctx.strokeStyle=PAL.war;ctx.lineWidth=1.6/z;ctx.setLineDash([5/z,3/z]);for(const p of warL)ctx.stroke(p);ctx.setLineDash([])}
   // front lines inside invaded countries
-  if(!picking&&occ){
+  if(!picking&&occ&&z>=.45){
     if(now-frontT>350){frontT=now;for(const c of C)if(c.frontDirty&&vis(c.bb))calcFront(c)}
     for(const c of C){if(!c.occN||!c.front||!vis(c.bb))continue;
       const mine=c.frontBy===P||c.owner===P,col=c.frontBy>=0?(c.frontBy===P?'#d48a00':F[c.frontBy].ucol):PAL.war;
@@ -2730,7 +2733,9 @@ function oriTick(){ // phones held upright: the war pauses behind a card until t
 let wasPausedOri=false;
 function frame(now){
   const dt=Math.min(.1,(now-last)/1000);last=now;oriTick();
-  if(state==='play'&&!paused){acc+=dt*speed;let n=0;while(acc>=STEP&&n<16){step(STEP);acc-=STEP;n++}if(n>=16)acc=0}
+  // a slow machine runs the war a little slower instead of freezing: stop stepping once this frame has had ~22 ms of it
+  if(state==='play'&&!paused){acc+=dt*speed;let n=0;const t0=performance.now();
+    while(acc>=STEP&&n<16){step(STEP);acc-=STEP;n++;if(performance.now()-t0>22){acc=Math.min(acc,STEP);break}}if(n>=16)acc=0}
   panKeys(dt);render();
   hudT-=dt;if(hudT<=0){hudT=.2;updateHUD()}
   if(state==='play'&&!paused&&!SMOKE){saveT-=dt;if(saveT<=0){saveT=20;saveGame(true)}}
@@ -3184,6 +3189,37 @@ function runSmoke(){
   ok(build(P,'c0',fr)&&!build(P,'c0',fr),'only one titan at a time');
   ok(!!squadWhyNot(P,{n:'T2',slots:['c0'],form:'line'},fr),'a squad can\'t sneak in a second titan');
   applyDesigns([]);
+  }
+  {// war-room map, sound and the 2026-12 overhaul
+  const src=[...document.scripts].map(x=>x.textContent).join('\n');
+  ok(src.includes("'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json'")&&src.includes("'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json'"),'map data URLs are plain string literals (the offline download can find them)');
+  ok(src.includes("'sfx/shape-conquest-sfx.m4a'"),'the sound sprite path is a plain string literal');
+  ok(!document.documentElement.outerHTML.includes('\u2014'),'no em dashes anywhere in the page');
+  const used=new Set(['ui','tab','order','tread','jet','research','build','peace','victory','defeat','alert','coins','boom','nuke','bomb','warp','zap','deploy_tank','deploy_ship','deploy_inf','missile','siren','capture','lost','war']);
+  for(const k in SHOT)used.add(SHOT[k][0]);
+  const badS=[...used].filter(n=>!SMAP[n]||!SMAP[n].length||SMAP[n].some(([a,d])=>!(a>=0&&d>0&&d<7&&a+d<70)));
+  ok(!badS.length,`every sound the game plays is in the sprite map (${used.size} names${badS.length?', missing '+badS:''})`);
+  ok(Sfx.muted()&&!Sfx.ready()&&Sfx.play('boom')===null,'the self-test never makes a sound');
+  ok(PAIRS.length>250&&PAIRS.some(p=>(C[p.a].name==='France'&&C[p.b].name==='Germany')||(C[p.b].name==='France'&&C[p.a].name==='Germany')),`border lines built from the shared topology (${PAIRS.length} borders)`);
+  const offLab=C.filter(c=>landAt(c.lab.x,c.lab.y)!==c.i);
+  ok(offLab.length<=3,`labels sit on their own country (${C.length-offLab.length}/${C.length}${offLab.length?': '+offLab.map(c=>c.name):''})`);
+  ok(C[find('Russia')].lab.r>C[find('France')].lab.r&&C[find('France')].lab.r>C[find('Luxembourg')].lab.r,'big countries get big labels');
+  // supply: the boxed chamfer gives exactly what a whole-map pass gives
+  aiDocs=false;applyDesigns([]);squads=[];resetWorld();seed=88;diff=1;startGame(fr);time=playerPeace+1;declareWar(de,true);for(const f of F)if(!f.player)f.think=1e9;
+  {const cdd=C[de];for(let k=0;k<6;k++){const u=spawn(P,'inf',cdd.cap.x+k*4,cdd.cap.y);u.x=cdd.cap.x+k*4;u.y=cdd.cap.y;u.train=0;u.order={x:u.x,y:u.y,cap:-1,move:true}}
+   for(let i=0;i<30*3;i++){for(const u of units)if(u.f===P&&u.order&&u.order.move)u.order={x:u.x,y:u.y,cap:-1,move:true};step(STEP)}
+   calcSupply();const fast=supDist.slice(),ref=new Uint16Array(GW*GH);for(let i=0;i<ref.length;i++)ref[i]=grid[i]>=0&&effOwner(i)===P?0:60000;
+   for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const i=x+y*GW;let v=ref[i];if(!v)continue;if(x>0)v=Math.min(v,ref[i-1]+3);if(y>0){v=Math.min(v,ref[i-GW]+3);if(x>0)v=Math.min(v,ref[i-GW-1]+4);if(x<GW-1)v=Math.min(v,ref[i-GW+1]+4)}ref[i]=v}
+   for(let y=GH-1;y>=0;y--)for(let x=GW-1;x>=0;x--){const i=x+y*GW;let v=ref[i];if(!v)continue;if(x<GW-1)v=Math.min(v,ref[i+1]+3);if(y<GH-1){v=Math.min(v,ref[i+GW]+3);if(x<GW-1)v=Math.min(v,ref[i+GW+1]+4);if(x>0)v=Math.min(v,ref[i+GW-1]+4)}ref[i]=v}
+   const Rr=supR(P)*3/CS;let diffN=0;for(let i=0;i<ref.length;i++)if((ref[i]<=Rr)!==(fast[i]<=Rr)||(ref[i]<=Rr&&ref[i]!==fast[i]))diffN++;
+   ok(cdd.occN>0&&diffN===0,`supply zone around your land matches a whole-map pass cell for cell (${diffN} differ, ${cdd.occN} cells occupied)`);
+   calcFront(cdd);ok(!!cdd.front&&cdd.frontBy===P,'a front line is traced around the land your troops hold');}
+  // the spatial hash only clears what it used, and still holds every live unit once
+  rehash();ok(hash.reduce((n,b)=>n+b.length,0)===units.filter(u=>u.hp>0).length&&hashUsed.every(k=>hash[k].length>0),'spatial hash holds every live unit exactly once');
+  // back out of the country pick
+  state='pick';show('pickhint',1);$('pkBack').onclick();ok(state==='menu'&&$('pickhint').classList.contains('hidden'),'Back on the country pick returns to the menu');
+  // effects of the bomb last long enough to see, and leave a scar
+  fx=[];decals=[];nukeAt(C[de].cap.x,C[de].cap.y,P);ok(fx.some(e=>e.k===6&&e.max>=6),'the atomic bomb plays out over six seconds');
   }
   document.title=`SMOKE ${fail?'FAIL':'PASS'} ${pass}/${pass+fail}`;
   const pre=document.createElement('pre');pre.id='smokeout';pre.textContent=document.title+'\n'+out.join('\n');document.body.appendChild(pre);
