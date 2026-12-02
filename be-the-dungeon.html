@@ -36,8 +36,9 @@ canvas.px{image-rendering:pixelated;image-rendering:crisp-edges}
 #toolTag.on{opacity:1}#toolTag b{color:var(--gold)}#toolTag .bad{color:#ff8a8a}
 
 /* ── build tray ── */
-#bar{grid-area:bar;display:flex;gap:14px;padding:7px 12px 9px;justify-content:center;background:linear-gradient(180deg,#130e16,#0c080e);box-shadow:inset 0 2px 0 #2a2030,inset 0 3px 0 #000;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:#3a2c3a transparent}
+#bar{grid-area:bar;display:flex;gap:14px;padding:7px 12px 9px;background:linear-gradient(180deg,#130e16,#0c080e);box-shadow:inset 0 2px 0 #2a2030,inset 0 3px 0 #000;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:#3a2c3a transparent}
 .grp{display:flex;flex-direction:column;gap:4px;flex:none}
+#bar>.phonebar+.grp{margin-left:auto}#bar>.grp:last-child{margin-right:auto}
 .grp>.gl{font-size:11px;letter-spacing:3px;color:var(--muted);text-transform:uppercase;padding-left:2px;font-weight:600}
 .grp>.gt{display:grid;grid-template-rows:repeat(2,auto);grid-auto-flow:column;gap:5px}
 .tool{position:relative;width:58px;height:60px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 2px 5px;background:var(--stone2);clip-path:var(--chamfer);box-shadow:inset 0 0 0 2px var(--edge),inset 0 3px 0 2px rgba(255,255,255,.04);transition:transform .08s}
@@ -162,6 +163,11 @@ canvas.px{image-rendering:pixelated;image-rendering:crisp-edges}
 #rotate h2{font-family:'Grenze Gotisch',serif;font-weight:700;font-size:44px;color:#f4dcc0}
 #rotate p{color:var(--muted);font-size:15px}
 
+@media (max-width:1180px) and (min-height:541px){
+ #game{grid-template-columns:minmax(0,1fr) 262px}
+ #bar{gap:10px;padding:6px 8px 8px}.tool{width:52px;height:58px}.tool canvas{width:30px;height:30px}.grp>.gt{gap:4px}
+ .brand h1{font-size:29px}.btn{font-size:24px}
+}
 /* ── phones held sideways: info left, map middle, tools right ── */
 @media (max-height:540px) and (orientation:landscape){
  #game{grid-template-columns:150px minmax(0,1fr) 98px;grid-template-rows:minmax(0,1fr);grid-template-areas:"side stage bar"}
@@ -178,6 +184,7 @@ canvas.px{image-rendering:pixelated;image-rendering:crisp-edges}
  .btn{font-size:20px;padding:7px 6px 9px}.btn.alt{font-size:17px}
  .row2{gap:5px}
  #bar{flex-direction:column;gap:6px;padding:8px 6px;overflow-x:hidden;overflow-y:auto;box-shadow:inset 2px 0 0 #2a2030,inset 3px 0 0 #000}
+ #bar>.grp{margin:0!important}
  .grp>.gl{font-size:9px;letter-spacing:2px;text-align:center;padding:0}
  .grp>.gt{display:grid;grid-template-columns:1fr 1fr;gap:4px}
  .tool{width:41px;height:46px;padding:0 1px 3px}
@@ -987,7 +994,7 @@ function resize(){
  scale=Math.min(VW/AW,VH/AH); ox=(VW-AW*scale)/2; oy=(VH-AH*scale)/2;
  setUp(Math.ceil(scale*DPR-.05));
 }
-function setUp(k){ k=Math.max(1,Math.min(6,k)); if(k!==upK){ upK=k; UP=mk(AW*k,AH*k); } }
+function setUp(k){ k=Math.max(1,Math.min(4,k)); if(k!==upK){ upK=k; UP=mk(AW*k,AH*k); } }
 
 // ── the map: flagstone floors, earth, brick wall faces, bedrock ──
 const FLOORS=['#3b3341','#41394a','#372f3d','#453c4d','#3e3544'];
@@ -1471,13 +1478,14 @@ cv.addEventListener('pointerleave',ev=>{ if(ev.pointerType==='mouse'){ hover=nul
 cv.addEventListener('contextmenu',e=>{ e.preventDefault(); const i=tileAt(e); if(i!=null&&G.phase==='build'&&(G.traps[i]||G.mons[i])){ const t=tool; tool='sell'; act(i,true); tool=t; syncBar(); } });
 let lastErr=0;
 function act(i,first,ev){
- const occupied=G.traps[i]||G.mons[i];
+ const occupied=G.traps[i]||G.mons[i], cycling=tool==='door'&&G.traps[i]==='door';
  const why=build(tool,i);
- if(!why){ if(TOOLS[tool]&&TOOLS[tool].cost&&!PAINT(tool)) toolTag(`${TOOLS[tool].n} <b>-${TOOLS[tool].cost}g</b>`); return; }
+ if(!why){ if(cycling) toolTag(`Iron Door shuts after <b>${G.doorN[i]}</b>`); else if(TOOLS[tool]&&TOOLS[tool].cost&&!PAINT(tool)) toolTag(`${TOOLS[tool].n} <b>-${TOOLS[tool].cost}g</b>`); saveSoon(); return; }
  // tapping something already built shows what it is instead of nagging
  if(first&&occupied&&!PAINT(tool)&&ev&&ev.pointerType!=='mouse'){ tipAt(i,ev.clientX,ev.clientY); return; }
  if(first||performance.now()-lastErr>900){ if(!(why==='Nothing to sell here.'&&!first)){ toolTag(`<span class="bad">${why}</span>`); lastErr=performance.now(); sfx('deny'); } }
 }
+let saveT=0; function saveSoon(){ clearTimeout(saveT); saveT=setTimeout(()=>{ if(G.phase==='build') save(); },900); }
 function buildMon(k,i){ const why=build(k,i); if(!why) fxBurst(tx(i)+.5,ty(i)+.5,'#8a6aff',10); return why; }
 function tipHide(){ $('tip').style.display='none'; }
 function tipHtml(i){ const k=G.traps[i]||G.mons[i]; if(!k) return null; const isT=!!G.traps[i], d=isT?TRAPS[k]:MONS[k], known=isT&&G.guild.known[i]===k;
