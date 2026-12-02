@@ -105,7 +105,7 @@ const I_TICK=0, I_SEED=1, I_HP=2, I_KILLS=3, I_DMG=4, I_FORKS=5, I_AMMO=6,
       I_REWINDS=13, I_WINDOW=14, I_FORKTICK=15, I_DOOR=16, I_LAYER=17,
       I_PHASE=18, I_BOSSDOWN=19, I_PLATEF=20, I_HOLD=21, I_DEATHS=22, I_MAXECHO=23;
 
-const AI_GROUND=0, AI_STATE=1, AI_WALL=2, AI_ADASH=3;   // AI_ADASH: the one air dash, back on landing
+const AI_GROUND=0, AI_AMMO=1, AI_WALL=2, AI_ADASH=3;    // AI_AMMO: an echo's own clip; AI_ADASH: the one air dash, back on landing
 const G_ALIVE=0, G_CUR=1, G_BIRTH=2, G_END=3, G_BUF=4, G_HOSTILE=5;
 const N_TYPE=0, N_ALIVE=1, N_STATE=2, N_TGT=3;
 const BI_ALIVE=0, BI_OWNER=1, BI_FLAG=2;
@@ -1419,7 +1419,8 @@ function stepActor(base, ibase, btn, aim, gidx){
   // ── pistol ──
   if((btn & BTN_FIRE) && WF[base+A_FIRECD]===0 && WF[base+A_RELOAD]===0){
     const owner = isGhost ? (WI[GSI+gidx*GS_N+G_HOSTILE] ? -12-gidx : -2-gidx) : -1;
-    let ammo = isGhost ? 1 : WI[I_AMMO];
+    // an echo carries its own clip, so it runs dry and reloads exactly where you did
+    const ammo = isGhost ? WI[ibase+AI_AMMO] : WI[I_AMMO];
     if(ammo > 0){
       const a = aim;
       spawnBullet(WF[base+A_X]+Math.cos(a)*16, WF[base+A_Y]-18+Math.sin(a)*16,
@@ -1427,9 +1428,11 @@ function stepActor(base, ibase, btn, aim, gidx){
       WF[base+A_FIRECD] = 0.14;
       emit(FX_SHOT, WF[base+A_X]+Math.cos(a)*18, WF[base+A_Y]-18+Math.sin(a)*18, a);
       if(!isGhost){ WI[I_AMMO]--; if(WI[I_AMMO]<=0) WF[base+A_RELOAD]=0.9; sfx('shot'); }
+      else { WI[ibase+AI_AMMO]--; if(WI[ibase+AI_AMMO]<=0) WF[base+A_RELOAD]=0.9; }
     }
   }
   if(!isGhost && WI[I_AMMO]<=0 && WF[base+A_RELOAD]===0) WI[I_AMMO] = BODY.ammo;
+  if(isGhost && WI[ibase+AI_AMMO]<=0 && WF[base+A_RELOAD]===0) WI[ibase+AI_AMMO] = BODY.ammo;
 
   // ── causal blade ──
   if((btn & BTN_BLADE) && (RUN.powers & P_BLADE) && WF[base+A_BLADECD]===0){
@@ -1843,6 +1846,7 @@ function spawnShades(n){
     WI[gi+G_ALIVE]=1; WI[gi+G_CUR]=0; WI[gi+G_BIRTH]=from;
     WI[gi+G_END]=Math.max(60, WI[I_TICK]-from); WI[gi+G_BUF]=buf; WI[gi+G_HOSTILE]=1;
     WF[gb+A_X]=200+k*760; WF[gb+A_Y]=SCRH-96; WF[gb+A_HP]=0;
+    WI[GAI+g*AI_N+AI_AMMO] = BODY.ammo;
   }
 }
 
@@ -2198,6 +2202,7 @@ function makeEcho(T, E){
   for(let f=0; f<AC_N; f++) WF[gb+f] = WF[PL+f];
   WF[gb+A_HP] = 0;
   for(let f=0; f<AI_N; f++) WI[GAI+slot*AI_N+f] = WI[PLI+f];
+  WI[GAI+slot*AI_N+AI_AMMO] = WI[I_AMMO];            // the clip you had at that moment
   WI[I_FORKS]++; WI[I_FORKTICK] = T;
   if(!RUN.isFrac) WF[F_CHRONO] = Math.max(0, WF[F_CHRONO]-0.75);
   emit(FX_FORK, WF[PL+A_X], WF[PL+A_Y]-16, 0);
@@ -2355,10 +2360,19 @@ function closeMedalCard(){
                dropped:mc.dropped, line:mc.outcome.line};
     MODE = 'cascade'; sfx('cascade');
   } else {
-    MODE = 'spine'; spineSel = ALL_NODES.indexOf(mc ? mc.id : 'n1');
+    MODE = 'spine'; spineSel = afterPlaying(mc ? mc.id : 'n1');
     musicEra('SPINE');
   }
   if(mc && mc.id === 'n13') showEnding();
+}
+// Back on the Spine, the cursor waits on the next night you have not played yet.
+function afterPlaying(id){
+  const i = NODE_ORDER.indexOf(id);
+  if(i >= 0 && i+1 < NODE_ORDER.length){
+    const nx = NODE_ORDER[i+1];
+    if(nodeOpen(nx) && !SAVE.cleared[nx]) return ALL_NODES.indexOf(nx);
+  }
+  return Math.max(0, ALL_NODES.indexOf(id));
 }
 function showEnding(){
   let e = 'DEATH';
@@ -3853,6 +3867,7 @@ function drawCascade(dtms){
   if(c.t > 4000) closeCascade();
 }
 function closeCascade(){
+  if(cascade) spineSel = afterPlaying(cascade.node);
   cascade = null; MODE = 'spine';
   if(PARK.active){ if(unparkRoom()){ MODE = 'play'; wipeT = 0.8; musicEra(room.era); } }
 }
@@ -4634,6 +4649,18 @@ function runSmoke(){
   for(let k=0;k<5;k++){ WI[I_TICK] = 100+k*10; makeEcho(WI[I_TICK], WI[I_TICK]+40); }
   let alive = 0; for(let g=0;g<4;g++) if(WI[GSI+g*GS_N+G_ALIVE]===1) alive++;
   ok('a fifth fork dissolves the oldest instead of the cap being a lie', alive === 4, alive+' alive');
+  // fire a long burst: you run dry, reload, fire again. Your echo must do exactly that, shot for shot.
+  loadRoom('n12'); nextBuf = 0;
+  WF[PL+A_X] = 200; WF[PL+A_Y] = SCRH-32; step(0,0,0); ringRec();
+  const shotsYou = [];
+  for(let t=0;t<150;t++){ tapeWrite(TAPE,0,WI[I_TICK],BTN_FIRE,Math.PI,0); const f0 = WF[PL+A_FIRECD]; step(BTN_FIRE,tapeAim(TAPE,0,WI[I_TICK]),0); ringRec(); if(WF[PL+A_FIRECD] > f0 + 0.1) shotsYou.push(t); WI[I_HP]=3; }
+  ringRestore(WI[I_TICK]-150);
+  makeEcho(WI[I_TICK], WI[I_TICK]+150);
+  WF[PL+A_X] = 900;
+  const shotsEcho = [];
+  for(let t=0;t<150;t++){ const f0 = WF[GH0+A_FIRECD]; step(0,0,0); if(WF[GH0+A_FIRECD] > f0 + 0.1) shotsEcho.push(t); WI[I_HP]=3; }
+  ok('an echo fires, runs dry and reloads exactly where you did', shotsYou.length > BODY.ammo && shotsYou.join(',') === shotsEcho.join(','),
+     shotsYou.length+' shots vs '+shotsEcho.length);
 
   // ── G5 TAPE INTEGRITY ───────────────────────────────────────────────────
   G('tape');
@@ -5289,7 +5316,7 @@ if(DEV) window.__FS = {
   get RUN(){return RUN;}, get roomId(){return roomId;},
   get paused(){return paused;}, set paused(v){paused=v;},
   get rewindE(){return rewindE;}, get deathFx(){return deathFx;}, get ringMin(){return ringMin;},
-  get HOLD(){return HOLD;}, set HOLD(v){HOLD=v;}, get NODRAW(){return NODRAW;}, set NODRAW(v){NODRAW=v;}, get lowFx(){return lowFx;},
+  get HOLD(){return HOLD;}, set HOLD(v){HOLD=v;}, get NODRAW(){return NODRAW;}, set NODRAW(v){NODRAW=v;}, get lowFx(){return lowFx;}, set lowFx(v){lowFx=v;}, prof:()=>{ const T={}; const m=(k,f)=>{ const t0=performance.now(); for(let i=0;i<20;i++) f(); T[k]=+((performance.now()-t0)/20).toFixed(2); }; m("world",renderWorld); m("bloom",postFx); m("hud",drawHud); m("film",()=>filmFinish(0.055)); m("rewindOv",()=>rewindOverlay()); m("tiles",()=>{ tileKey=""; paintTiles(); }); return T; },
   get medalCard(){return medalCard;}, get cascade(){return cascade;}, get endingCard(){return endingCard;},
   get spineSel(){return spineSel;}, set spineSel(v){spineSel=v;}, get pipsLeft(){return pipsLeft;},
   get mouse(){return {x:mouseX,y:mouseY};}, setMouse(x,y){mouseX=x;mouseY=y;lastMouseMove=performance.now();},
