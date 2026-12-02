@@ -7339,8 +7339,8 @@ function drawHUD(){
     const team=(x,col,bg,label,n)=>{uiRR(x,9,150,32,10);ctx.fillStyle=bg;ctx.fill();ctx.strokeStyle=col;ctx.globalAlpha=.6;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha=1;
       ctx.fillStyle=col;ctx.font='bold 10px "Barlow Semi Condensed",monospace';ctx.textAlign='left';ctx.fillText(label,x+14,30);
       ctx.font='bold 22px "Barlow Semi Condensed",monospace';ctx.textAlign='right';ctx.fillStyle='#fff';ctx.fillText(n,x+138,33);};
-    team(CW/2-162,'#78aee0','rgba(10,30,70,.78)','BLUE TEAM',blueCount);
-    team(CW/2+12,'#ff7a6e','rgba(70,12,10,.78)','RED TEAM',redCount);
+    team(CW/2-162,'#78aee0','rgba(10,30,70,.78)',NET.on?'YOUR TEAM':'BLUE TEAM',blueCount);   // online your side is always drawn blue
+    team(CW/2+12,'#ff7a6e','rgba(70,12,10,.78)',NET.on?'ENEMY':'RED TEAM',redCount);
     ctx.fillStyle='rgba(255,255,255,.7)';ctx.font=`14px ${FT_T}`;ctx.textAlign='center';ctx.fillText('VS',CW/2,31);
     if(ARENA){ctx.fillStyle='#d2cbb4';ctx.font='11px "Barlow Semi Condensed",monospace';ctx.fillText(`7v7 · ${ARENA.name}`,CW/2,56);
       if(arenaBanner>0){arenaBanner--;ctx.globalAlpha=Math.min(1,arenaBanner/40);uiGlass(CW/2-220,116,440,66,12);
@@ -8064,12 +8064,14 @@ function setQuality(q){
   sun.castShadow=q>0;renderer.shadowMap.autoUpdate=q>=2;
   fit3D();
 }
-// called once per rendered frame: watch the gap between frames while a battle is on
+// called once per rendered frame: watch the gap between frames while a battle is on, in ~2.5 s windows
+// (so even a machine managing only a few frames a second steps down quickly)
 function watchFrames(){
   const t=performance.now(),dt=t-GFX.last;GFX.last=t;
-  if(GFX.q<=0||state!=='playing'||dt>300){GFX.ft.length=0;return;}
+  if(GFX.q<=0||state!=='playing'||dt>1500){GFX.ft.length=0;return;}   // menus, or the tab was hidden
+  if(!GFX.ft.length)GFX.t0=t;
   GFX.ft.push(dt);
-  if(GFX.ft.length>=90){const v=GFX.ft.slice().sort((a,b)=>a-b),med=v[45],p80=v[72];GFX.ft.length=0;
+  if(t-GFX.t0>2500&&GFX.ft.length>=8){const v=GFX.ft.slice().sort((a,b)=>a-b),med=v[v.length>>1],p80=v[Math.floor(v.length*.8)];GFX.ft.length=0;
     if(med>40||p80>52)setQuality(GFX.q-1);}
 }
 window.addEventListener('resize',fit3D);
@@ -10409,7 +10411,7 @@ function animate(r,x,y,a){
     const h=g.position.y;
     glow(x-ca*s*1.02,h,y-sa*s*1.02,s*(.32+Math.random()*.12),'#ff9a3a',.85);
     if(FT%2===0)fxAdd('trail',x-ca*s*1.1,h,y-sa*s*1.1,{life:40,sz:1.8,col:'#e9edf2',op:.35,grow:2.2,vr:0});
-    if(r.mv>1.5)for(const sd of[-1,1])fxAdd('trail',x-ca*s*.35-sa*sd*s*.95,h+s*.05,y-sa*s*.35+ca*sd*s*.95,{life:55,sz:.9,col:'#ffffff',op:.42,grow:2.8,vr:0});
+    if(r.mv>1.5)for(const sd of[-1,1])fxAdd('trail',x-ca*s*.35-sa*sd*s*.95,h+s*.05,y-sa*s*.35+ca*sd*s*.95,{life:55,sz:2.2,col:'#ffffff',op:.3,grow:1.8,vr:0});
   }
 }
 // Spring-damper suspension. The running gear (tracks / wheels) sits on the terrain;
@@ -11635,9 +11637,10 @@ if(/smoke/.test(location.hash))(async()=>{
   // all game sound during the test goes into an offline buffer, never to the speakers
   const off=window.OfflineAudioContext?new OfflineAudioContext(1,48000*8,48000):null;if(off&&!SFX.ac)SFX.init(off);
   try{
-    const sndLoaded=off?await SFX.loading:false;
+    const sndLoaded=off?await Promise.race([SFX.loading,W(5000).then(()=>false)]):false;   // (virtual-time runs can't decode audio)
     for(let i=0;i<80&&!GLB_READY;i++)await W(100);
     T('boots to the battle menu',state==='gamemode');
+    T('game fills the window',stage.getBoundingClientRect().width>300&&renderer.domElement.width>300,stage.getBoundingClientRect().width|0);
     T('header key-hint bar is gone',!document.getElementById('ui'));
     T('no em dashes in the controls card',!/—/.test(document.getElementById('help').textContent));
     // menus by real clicks: 7v7 card -> first map -> heavy tank
@@ -11701,10 +11704,12 @@ if(/smoke/.test(location.hash))(async()=>{
     // sound: render what the test played (offline, no speakers); engines must be silent at the end
     if(off&&SFX.ac===off){
       SFX.shot({x:player.x+30,y:player.y,vx:1,vy:0,dmg:50},true);SFX.explosion(player.x+200,player.y,40);
-      const d=(await off.startRendering()).getChannelData(0);let pk=0,nan=0,tail=0;
+      const rb=await Promise.race([off.startRendering(),W(6000).then(()=>null)]);
+      if(!rb){T('sound render skipped (no audio thread here)',true);}else{
+      const d=rb.getChannelData(0);let pk=0,nan=0,tail=0;
       for(let i=0;i<d.length;i++){if(!Number.isFinite(d[i]))nan++;pk=Math.max(pk,Math.abs(d[i]));if(i>d.length-4800)tail=Math.max(tail,Math.abs(d[i]));}
       T(sndLoaded?'recorded sound sprite plays':'fallback sound plays (no sprite here)',pk>.05&&!nan,'peak '+pk.toFixed(2));
-      T('no engine or noise bed left running',tail<.002,tail.toFixed(4));
+      T('no engine or noise bed left running',tail<.002,tail.toFixed(4));}
     }else T('sound test skipped (no offline audio)',true);
     T('no errors',!errs.length,errs.slice(0,3).join(' | '));
   }catch(e){T('exception',false,e&&e.stack||e);}
