@@ -156,7 +156,8 @@ body.aiming canvas{cursor:crosshair}
 .legend{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:12px 0}
 .legend div{display:flex;gap:8px;align-items:center;background:rgba(255,250,235,.5);border:1px solid #c3b28e;border-radius:3px;padding:6px 8px;font-size:13px;color:#4f4430;line-height:1.15}
 .legend svg{width:24px;height:24px;flex:none}
-.legend b{color:var(--ink);display:block;font-size:14px}
+.legend b{color:var(--ink);display:block;font-size:14px;text-transform:uppercase;letter-spacing:.03em}
+.legend .lc{font-style:normal;color:#8a5a00;font-size:12px;margin-left:3px}
 .diff{display:flex;gap:5px;margin:8px 0 12px}
 .diff button{flex:1;background:var(--paper2);color:var(--ink);border-color:#8b7d5c;box-shadow:inset 0 1px 0 rgba(255,250,235,.6)}
 .diff button:hover{background:#f3e7cb}
@@ -1229,8 +1230,8 @@ function paintSupply(box){ // a faint green tint inside your reach, and a crisp 
   supImg.box=box;
 }
 // marching squares over grid-cell centres: the line where val crosses thr (skip: cells that break the line, e.g. sea)
-function contourPath(x0,y0,x1,y1,val,thr,skip){
-  const p=new Path2D(),h=CS/2,f=(a,b)=>{const t=(thr-a)/(b-a);return t>=0&&t<=1?t:.5},seg=(m,n)=>{p.moveTo(m[0],m[1]);p.lineTo(n[0],n[1])};
+function contourPath(x0,y0,x1,y1,val,thr,skip,teeth){
+  let tn=0;const p=new Path2D(),h=CS/2,f=(a,b)=>{const t=(thr-a)/(b-a);return t>=0&&t<=1?t:.5},seg=(m,n)=>{p.moveTo(m[0],m[1]);p.lineTo(n[0],n[1])};
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
     const i=x+y*GW;if(skip&&(skip(i)||skip(i+1)||skip(i+GW)||skip(i+1+GW)))continue;
     const a=val(i),b=val(i+1),c=val(i+1+GW),dd=val(i+GW);
@@ -1238,6 +1239,11 @@ function contourPath(x0,y0,x1,y1,val,thr,skip){
     const X=(x+.5)*CS,Y=(y+.5)*CS,T=[X+CS*f(a,b),Y],R=[X+CS,Y+CS*f(b,c)],B=[X+CS*f(dd,c),Y+CS],L=[X,Y+CS*f(a,dd)];
     switch(code){case 1:case 14:seg(L,B);break;case 2:case 13:seg(B,R);break;case 3:case 12:seg(L,R);break;case 4:case 11:seg(T,R);break;
       case 6:case 9:seg(T,B);break;case 7:case 8:seg(L,T);break;case 5:seg(L,T);seg(B,R);break;case 10:seg(T,R);seg(L,B);break}
+    if(teeth&&++tn%3===0){ // a tooth every few cells, pointing away from the held side (down the field)
+      const gx=(b+c)-(a+dd),gy=(dd+c)-(a+b),gl=Math.hypot(gx,gy);
+      if(gl>0){const m=code===1||code===14?[(L[0]+B[0])/2,(L[1]+B[1])/2]:code===2||code===13?[(B[0]+R[0])/2,(B[1]+R[1])/2]:code===3||code===12?[(L[0]+R[0])/2,(L[1]+R[1])/2]:
+        code===4||code===11?[(T[0]+R[0])/2,(T[1]+R[1])/2]:code===6||code===9?[(T[0]+B[0])/2,(T[1]+B[1])/2]:[(L[0]+T[0])/2,(L[1]+T[1])/2];
+        teeth.push(m[0],m[1],-gx/gl,-gy/gl)}}
   }
   return p;
 }
@@ -1706,7 +1712,7 @@ function calcFront(c){
   const x0=clamp(Math.floor(c.bb[0]/CS)-1,0,GW-2),x1=clamp(Math.ceil(c.bb[2]/CS)+1,0,GW-2),y0=clamp(Math.floor(c.bb[1]/CS)-1,0,GH-2),y1=clamp(Math.ceil(c.bb[3]/CS)+1,0,GH-2);
   const ci=c.i,cnt=new Map();
   for(const i of c.cells)if(occ[i]>=0)cnt.set(occ[i],(cnt.get(occ[i])||0)+1);
-  c.front=contourPath(x0,y0,x1,y1,i=>occ[i]>=0?1:0,.5,i=>grid[i]!==ci);
+  c.teeth=[];c.front=contourPath(x0,y0,x1,y1,i=>occ[i]>=0?1:0,.5,i=>grid[i]!==ci,c.teeth);
   let bo=-1,bn=0;for(const [o,n] of cnt)if(n>bn){bn=n;bo=o}c.frontBy=bo;
 }
 
@@ -1731,6 +1737,7 @@ function render(){
   const picking=state==='pick'||state==='menu';
   ctx.imageSmoothingEnabled=true;
   if(baseCv)ctx.drawImage(baseCv,0,0,W,H);
+  if(z>=1.3&&baseCv)waterLines(vis);
   // nations, washed in their colour
   for(const c of C){if(!vis(c.bb))continue;ctx.fillStyle=picking?F[c.i].color:fcol(c.owner);ctx.fill(c.path,'evenodd')}
   // occupation: the attacker's colour creeps over the land it holds
@@ -1773,7 +1780,10 @@ function render(){
     for(const c of C){if(!c.occN||!c.front||!vis(c.bb))continue;
       const mine=c.frontBy===P||c.owner===P,col=c.frontBy>=0?(c.frontBy===P?'#d48a00':F[c.frontBy].ucol):PAL.war;
       ctx.strokeStyle=`rgba(${PAL.inkR},${mine?.85:.55})`;ctx.lineWidth=(mine?3.6:2.6)/z;ctx.stroke(c.front);
-      ctx.strokeStyle=col;ctx.lineWidth=(mine?1.7:1.1)/z;ctx.stroke(c.front)}
+      ctx.strokeStyle=col;ctx.lineWidth=(mine?1.7:1.1)/z;ctx.stroke(c.front);
+      if(z>=1.1&&c.teeth&&c.teeth.length){const T=c.teeth,sz=(mine?4.2:3.4)/z,bw=sz*.72;ctx.beginPath();
+        for(let k=0;k<T.length;k+=4){const x=T[k],y=T[k+1],nx=T[k+2],ny=T[k+3];ctx.moveTo(x+nx*sz,y+ny*sz);ctx.lineTo(x-ny*bw,y+nx*bw);ctx.lineTo(x+ny*bw,y-nx*bw);ctx.closePath()}
+        ctx.fillStyle=col;ctx.fill();ctx.strokeStyle=`rgba(${PAL.inkR},.85)`;ctx.lineWidth=.9/z;ctx.stroke()}}
   }
   // the player's empire and the province you're building in
   if(!picking&&P>=0&&selCountry>=0&&C[selCountry].owner===P&&state==='play'){
@@ -1823,6 +1833,25 @@ function render(){
   ctx.fillStyle=vigCv.g;ctx.fillRect(0,0,VW,VH);
 }
 let vigCv=null;
+// close in, the ruled water-lines are drawn crisp at screen resolution (cached until the camera moves)
+let wlCv=null,wlKey='';
+function waterLines(vis){
+  const key=[cam.x.toFixed(2),cam.y.toFixed(2),cam.z.toFixed(4),VW,VH,DPR].join();
+  if(!wlCv){wlCv=document.createElement('canvas')}
+  if(key!==wlKey){wlKey=key;if(wlCv.width!==cv.width||wlCv.height!==cv.height){wlCv.width=cv.width;wlCv.height=cv.height}
+    const g=wlCv.getContext('2d'),z=cam.z,list=C.filter(c=>c.coast&&vis(c.bb));g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,wlCv.width,wlCv.height);
+    const L=wlTmp(),lg=L.getContext('2d');
+    for(const [dd,a] of [[4.5,.34],[10,.24],[17,.16],[26,.1]]){
+      lg.setTransform(1,0,0,1,0,0);lg.globalCompositeOperation='source-over';lg.clearRect(0,0,L.width,L.height);
+      lg.setTransform(DPR*z,0,0,DPR*z,-cam.x*z*DPR,-cam.y*z*DPR);lg.lineJoin='round';lg.lineCap='round';
+      lg.strokeStyle='#000';lg.lineWidth=2*dd;for(const c of list)lg.stroke(c.coastPath);
+      lg.globalCompositeOperation='destination-out';lg.lineWidth=2*dd-2*Math.min(1.1/z*1.6,dd*.4);for(const c of list)lg.stroke(c.coastPath);
+      lg.setTransform(1,0,0,1,0,0);lg.globalCompositeOperation='source-in';lg.fillStyle=`rgba(${PAL.wl},${a})`;lg.fillRect(0,0,L.width,L.height);
+      g.drawImage(L,0,0)}
+  }
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(wlCv,0,0);ctx.restore();
+}
+let wlL=null;function wlTmp(){if(!wlL)wlL=document.createElement('canvas');if(wlL.width!==cv.width||wlL.height!==cv.height){wlL.width=cv.width;wlL.height=cv.height}return wlL}
 function reticle(x,y,R,col){ctx.strokeStyle=col;ctx.lineWidth=1.8;ctx.setLineDash([6,4]);ctx.beginPath();ctx.arc(x,y,R,0,6.283);ctx.stroke();ctx.setLineDash([]);
   ctx.beginPath();for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){ctx.moveTo(x+a*(R+4),y+b*(R+4));ctx.lineTo(x+a*(R-6),y+b*(R-6))}ctx.stroke()}
 function trefoil(x,y,s,col){ctx.fillStyle=col;for(let k=0;k<3;k++){const a=-1.571+k*2.094;ctx.beginPath();ctx.moveTo(x,y);ctx.arc(x,y,s,a-.52,a+.52);ctx.closePath();ctx.fill()}
@@ -1847,7 +1876,7 @@ function drawLabels(picking){
     const tw=ctx.measureText(nm).width;if(tw>R*3.4+30&&!hot)continue;
     const sub=!picking&&c.owner!==c.i&&state!=='menu'?F[c.owner].name:'',stars=c.tier&&fs>=11?'★'.repeat(c.tier):'';
     let sy=sy0-(c.lab.r*z<14?fs*.9:0);const h=fs+(sub&&fs>=12?fs*.8:0)+(stars?fs*.6:0);
-    {const [cx,cy]=w2s(c.cap.x,c.cap.y),cr=clamp(1.9*z,2.6,6.5)+3; // keep the capital's marker clear of the name
+    {const [cx,cy]=w2s(c.cap.x,c.cap.y),cr=capR()+3; // keep the capital's marker clear of the name
      if(Math.abs(cx-sx)<tw/2+cr&&cy>sy-fs/2-cr&&cy<sy+h-fs/2+cr)sy=cy<sy+h/2-fs/2?cy+cr+fs/2+1:cy-cr-h+fs/2-1}
     const box=[sx-tw/2-3,sy-fs/2-2,sx+tw/2+3,sy+h-fs/2+2];
     if(!hot&&placed.some(b=>!(box[2]<b[0]||box[0]>b[2]||box[3]<b[1]||box[1]>b[3])))continue;placed.push(box);
@@ -1862,7 +1891,7 @@ function drawLabels(picking){
   if(LS)ctx.letterSpacing='0px';
 }
 function drawCapitals(picking,now){
-  const z=cam.z,cr=clamp(1.9*z,2.6,6.5);
+  const z=cam.z,cr=capR();
   for(const c of C){
     const [sx,sy]=w2s(c.cap.x,c.cap.y);if(sx<-12||sx>VW+12||sy<-12||sy>VH+12)continue;
     if(!picking&&c.dock&&c.port&&z>.9){const [px,py]=w2s(c.port.x,c.port.y);anchor(px,py,clamp(z*1.6,4,7))}
@@ -1887,6 +1916,7 @@ function drawCapitals(picking,now){
       ctx.fillStyle=f>.5?'#6fae5c':f>.2?'#e0a92e':'#c8402f';ctx.fillRect(sx-w/2,y,w*f,3)}
   }
 }
+const capR=()=>clamp(1.9*cam.z,cam.z<.5?1.9:2.6,6.5);
 function anchor(x,y,s){ctx.strokeStyle=`rgba(${PAL.inkR},.85)`;ctx.lineWidth=Math.max(1,s*.22);ctx.beginPath();
   ctx.arc(x,y-s*.7,s*.22,0,6.283);ctx.moveTo(x,y-s*.48);ctx.lineTo(x,y+s*.7);ctx.moveTo(x-s*.4,y-s*.2);ctx.lineTo(x+s*.4,y-s*.2);
   ctx.moveTo(x-s*.7,y+s*.1);ctx.quadraticCurveTo(x-s*.6,y+s*.75,x,y+s*.75);ctx.quadraticCurveTo(x+s*.6,y+s*.75,x+s*.7,y+s*.1);ctx.stroke()}
@@ -2051,7 +2081,7 @@ function svgShape(sh,col){
 }
 const buildBtns={},buildCost={};
 function initHUD(){
-  $('legend').innerHTML=TYPES.map(t=>`<div>${svgShape(UT[t].sh,PCOL)}<span><b>${UT[t].n} · ${UT[t].cost}💰</b>${UT[t].desc}</span></div>`).join('');
+  $('legend').innerHTML=TYPES.map(t=>`<div>${svgShape(UT[t].sh,PCOL)}<span><b>${UT[t].n} <i class="lc">${UT[t].cost} gold</i></b>${UT[t].desc}</span></div>`).join('');
   rebuildBuildBar();initDesigner();
   $('docs').innerHTML=DOCS.map(d=>`<button data-doc="${d}" title="${DOC[d].d}">${DOC[d].i} ${DOC[d].n}</button>`).join('');
   const pickDoc=d=>{pdoc=d;document.querySelectorAll('#docs button').forEach(x=>x.classList.toggle('on',x.dataset.doc===d));$('docDesc').textContent=`${DOC[d].i} ${DOC[d].n}: ${DOC[d].d}`};
@@ -2639,7 +2669,7 @@ $('bLead').onclick=()=>{if(pickC>=0)startGame(pickC)};
 $('pkBack').onclick=$('pkBack2').onclick=()=>{pickC=-1;toMenu()};
 function resetWorld(){
   units=[];fx=[];markers=[];missiles=[];raids=[];clouds=[];decals=[];abAim=null;sel.clear();time=0;checkT=0;nextUid=1;keepPlaying=false;
-  rebelT=25;aiming=false;document.body.classList.remove('aiming');supDirty=true;visT=0;
+  rebelT=25;integT=0;occT=0;aiming=false;document.body.classList.remove('aiming');supDirty=true;visT=0;
   if(occ){occ.fill(-1);for(const c of C){c.occN=0;c.occChanged=false;c.front=null;c.frontDirty=false}if(occImg)occImg.data.fill(0);occDirty=true}supOccT=0;
   stats={built:0,lost:0,kills:0,peak:1,taken:0,missiles:0,vets:0};weary=0;infamy=0;econHold=0;groups={};
   makeFactions();
