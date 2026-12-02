@@ -311,7 +311,7 @@ function saveSet(){LS.set('set',SET)}
 // Real recordings only (sfx/carry-the-couch-sfx.m4a, credits in sfx/CREDITS-carry-the-couch.txt).
 // Event-only: nothing plays unless something happens; the scrape loop only runs while
 // something is actually being dragged.
-const SMAP=/*SMAP*/{"ui":[[0.1,0.1],[0.45,0.11]],"thud":[[0.81,0.54],[1.6,0.54],[2.39,0.49]],"bump":[[3.13,0.28],[3.66,0.27],[4.18,0.3]],"scrape":[[4.83,1.2,1]],"stair":[[6.38,0.32],[6.95,0.4],[7.6,0.42]],"grunt":[[8.27,0.46],[8.98,0.38],[9.61,0.34],[10.2,0.3]],"set":[[10.75,0.46],[11.46,0.46]],"crash":[[12.17,1.34],[13.76,1.74]],"glass":[[15.75,0.84],[16.84,0.89]],"crack":[[17.98,0.89],[19.12,0.82]],"box":[[20.19,0.46],[20.9,0.49],[21.64,0.56]],"tape":[[22.45,0.64],[23.34,0.54]],"horn":[[24.13,0.58]],"cash":[[24.96,1.09]],"load":[[26.3,0.64],[27.19,0.64]],"whistle":[[28.08,0.62],[28.95,0.62]],"tick":[[29.82,0.14]],"door":[[30.21,0.86]],"rip":[[31.32,0.6]],"clap":[[32.17,1.54]]}/*END*/;
+const SMAP=/*SMAP*/{"ui":[[0.1,0.1],[0.45,0.11]],"thud":[[0.81,0.54],[1.6,0.54],[2.39,0.49]],"bump":[[3.13,0.28],[3.66,0.27],[4.18,0.3]],"scrape":[[4.83,1.2,1]],"stair":[[6.38,0.32],[6.95,0.4],[7.6,0.42]],"grunt":[[8.27,0.46],[8.98,0.38],[9.61,0.34],[10.2,0.3]],"set":[[10.75,0.46],[11.46,0.46]],"crash":[[12.17,1.34],[13.76,1.74]],"glass":[[15.75,0.84],[16.84,0.89]],"crack":[[17.98,0.89],[19.12,0.82]],"box":[[20.19,0.46],[20.9,0.49],[21.64,0.56]],"tape":[[22.45,0.64],[23.34,0.54]],"horn":[[24.13,0.58]],"cash":[[24.96,1.09]],"load":[[26.3,0.64],[27.19,0.64]],"whistle":[[28.08,0.62],[28.95,0.62]],"tick":[[29.82,0.14]],"door":[[30.21,0.86]],"rip":[[31.32,0.6]],"clap":[[32.17,1.54]],"strain":[[33.96,0.59],[34.8,0.54],[35.59,0.64],[36.48,0.64]],"creak":[[37.37,0.89],[38.51,0.54],[39.3,0.32]],"porcelain":[[39.87,1.14],[41.26,1.04]],"piano":[[42.55,0.59],[43.39,0.59],[44.23,2.24]],"vanoff":[[46.72,2.24]],"step":[[49.21,0.26],[49.72,0.26],[50.23,0.26],[50.74,0.17],[51.16,0.17],[51.58,0.19],[52.02,0.19]]}/*END*/;
 const NOAUDIO=/smoke|mute|norender/.test(HASH);
 const AU={ctx:null,sfx:null,buf:null,off:0,raw:null,st:0,scr:null,scrG:null};
 function auInit(){if(AU.ctx||NOAUDIO)return;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
@@ -1179,6 +1179,13 @@ function drawParts(c,dt){for(let i=PART.length-1;i>=0;i--){const p=PART[i];p.l+=
 // ── events → sound, particles, words ──
 let toastT=0;
 function toast(t,sec){const el=$('toast');if(!el||(SCR&&SCR!=='s-lobby'&&G))return;el.textContent=t;el.style.opacity=1;toastT=sec||1.8}
+// what a hit or a break sounds like depends on what it is
+function matSnd(it,x,y,v,broke){const K=it.K;
+  if(K.id==='piano')return sndAt('piano',x,y,{v,i:broke?2:(Math.random()<.5?0:1)});
+  if(K.label==='FRAGILE')return sndAt('porcelain',x,y,{v,r:broke?1:1.15});
+  if(K.frag>=2.5)return sndAt('glass',x,y,{v,i:broke?0:1});
+  if(/couch|chair|sectional|mattress/.test(K.draw))return broke?sndAt('crash',x,y,{v}):sndAt('rip',x,y,{v:v*.55,r:rnd(.9,1.15)});
+  return broke?sndAt('crash',x,y,{v}):sndAt('crack',x,y,{v})}
 function fxEvent(e,g){if(!g||g.headless)return;
   const it=e.id!=null?g.items[e.id]:null,m=e.s!=null?g.movers.find(q=>q.seat===e.s):null;
   switch(e.k){
@@ -1186,18 +1193,18 @@ function fxEvent(e,g){if(!g||g.headless)return;
     sndAt(soft?'bump':'thud',e.x,e.y,{v,r:rnd(.92,1.08)});puff(e.x,e.y,Math.round(2+v*5));
     PART.push({k:'ring',x:e.x,y:e.y,vx:0,vy:0,l:0,max:.28,s:.12+v*.25});
     if(e.d>0){if(it){addMark(it,e.x,e.y,e.d*8);it.flash=.12}floatText(e.x,e.y-.35,'-'+Math.max(1,Math.round(e.d*100))+'%','#ff7a63');if(it)chips(e.x,e.y,Math.round(3+e.d*30),it.K.frag>=2.5?'#d8eef5':'#8a5a34',it.K.frag>=2.5);
-      if(it&&e.d>.04)sndAt(it.K.frag>=2.5?'glass':'crack',e.x,e.y,{v:clamp(e.d*6,.25,.8),i:it.K.frag>=2.5?1:null});CAM.shake=Math.min(.3,CAM.shake+e.d*1.5)}
+      if(it&&e.d>.04)matSnd(it,e.x,e.y,clamp(e.d*6,.25,.8),false);CAM.shake=Math.min(.3,CAM.shake+e.d*1.5)}
     break}
   case 'scuff':if(g.layer)paintScuff(g,e.x,e.y);break;
-  case 'stair':{sndAt('stair',e.x,e.y,{v:.8,r:rnd(.9,1.1)});puff(e.x,e.y,3);
+  case 'stair':{sndAt('stair',e.x,e.y,{v:.8,r:rnd(.9,1.1)});if(it&&it.K.id==='piano')sndAt('piano',e.x,e.y,{v:.6,i:Math.random()<.5?0:1});else if(it&&it.K.label==='FRAGILE'&&e.d>.03)sndAt('porcelain',e.x,e.y,{v:.35,r:1.2});puff(e.x,e.y,3);
     if(it&&e.d>0){const st=stairsAt(g.lv,e.x,e.y);if(st)addMark(it,e.x+st.d[0]*it.K.r+(Math.random()-.5)*.4,e.y+st.d[1]*it.K.r+(Math.random()-.5)*.4,e.d*6)}
     if(e.d>0)floatText(e.x,e.y-.4,'-'+Math.max(1,Math.round(e.d*100))+'%','#ff7a63');break}
-  case 'lift':{if(it)sndAt('grunt',it.x,it.y,{v:.55,r:rnd(.95,1.08)});break}
+  case 'lift':{if(it){sndAt('grunt',it.x,it.y,{v:.55,r:rnd(.95,1.08)});if(it.K.heavy>=1&&!it.K.round)sndAt('creak',it.x,it.y,{v:.35,r:rnd(.85,1.05),at:.12});it.creakT=rnd(2,4)}break}
   case 'set':{sndAt('set',e.x,e.y,{v:.45});break}
   case 'grab':{if(it&&it.K.draw==='box')sndAt('box',e.x,e.y,{v:.6});break}
   case 'load':{if(it){it.vx0=it.x;it.vy0=it.y;it.va0=it.a;it.loadAt=performance.now()/1000;puff(it.x,it.y,12,'rgba(240,225,195,',1.2,.7)}g.vanB=1;snd('load',{v:.8});snd('cash',{v:.7,at:.18});floatText(e.x,e.y-.4,'+'+money(e.pay),'#7fe08f',true);if(it)toast(it.K.name+' loaded  +'+money(e.pay),1.6);break}
-  case 'brk':{snd(e.gl?'glass':'crash',{v:.9});if(it){chips(e.x,e.y,28,e.gl?'#d8eef5':'#8a5a34',!!e.gl);puff(e.x,e.y,10,null,1.6,.9);floatText(e.x,e.y-.5,'BROKEN','#ff5a4a',true);toast('The '+it.K.name.toLowerCase()+' broke!',2)}CAM.shake=.35;break}
-  case 'tired':{if(m){sndAt('grunt',m.x,m.y,{v:.4,r:.85});floatText(m.x,m.y-.5,'arms!','#ffd27a');for(let i=0;i<4;i++)PART.push({k:'dust',x:m.x,y:m.y-.2,vx:(Math.random()-.5)*.8,vy:-.4-Math.random()*.4,l:0,max:.6,s:.04,col:'rgba(120,190,255,'})}break}
+  case 'brk':{if(it)matSnd(it,e.x,e.y,.95,true);else snd(e.gl?'glass':'crash',{v:.9});if(it){chips(e.x,e.y,28,e.gl?'#d8eef5':'#8a5a34',!!e.gl);puff(e.x,e.y,10,null,1.6,.9);floatText(e.x,e.y-.5,'BROKEN','#ff5a4a',true);toast('The '+it.K.name.toLowerCase()+' broke!',2)}CAM.shake=.35;break}
+  case 'tired':{if(m){sndAt('strain',m.x,m.y,{v:.55,r:rnd(.9,1)});floatText(m.x,m.y-.5,'arms!','#ffd27a');for(let i=0;i<4;i++)PART.push({k:'dust',x:m.x,y:m.y-.2,vx:(Math.random()-.5)*.8,vy:-.4-Math.random()*.4,l:0,max:.6,s:.04,col:'rgba(120,190,255,'})}break}
   case 'call':{if(m){m.call={c:e.c,t:1.6};sndAt('whistle',m.x,m.y,{v:.45,r:rnd(.97,1.05)})}break}
   case 'horn':snd('horn',{v:.8});toast('30 seconds! The van is about to leave',2.4);break;
   case 'tick':snd('tick',{v:.5});break;
@@ -1234,7 +1241,14 @@ function camUpdate(g,dt){const lv=g.lv;if(CAM.lock){CAM.shake=0;return}const fit
 function toScreen(x,y){return [(x-CAM.x)*CAM.s+VW/2,(y-CAM.y)*CAM.s+VH/2]}
 
 // per-frame visuals both host and guests derive from the pose data
-function visuals(g,dt){for(const it of g.items){const tl=it.lifted?1:0;it.liftV+=(tl-it.liftV)*Math.min(1,dt*10);if(it.flash>0)it.flash=Math.max(0,it.flash-dt)}
+function visuals(g,dt){for(const it of g.items){const tl=it.lifted?1:0;it.liftV+=(tl-it.liftV)*Math.min(1,dt*10);if(it.flash>0)it.flash=Math.max(0,it.flash-dt);
+    if(it.lifted&&it.state==='floor'&&it.K.heavy>=1&&!it.K.round&&g!==DEMO){it.creakT=(it.creakT||3)-dt;if(it.creakT<=0){it.creakT=rnd(2.5,5);sndAt('creak',it.x,it.y,{v:.18,r:rnd(.8,1.1)})}}}
+  if(g!==DEMO)for(const m of g.movers){const sp=hyp(m.vx||0,m.vy||0);
+    // footsteps, by what's underfoot (quiet; the crew's own steps a touch louder)
+    m.stepD=(m.stepD||0)+sp*dt;if(m.stepD>.72&&sp>.4){m.stepD=0;const f=floorAt(g.lv,m.x,m.y),i=f===2?5+(Math.random()*2|0):(f===1||f===8)?Math.random()*3|0:3+(Math.random()*2|0);
+      sndAt('step',m.x,m.y,{v:(m.local&&!m.bot?.13:.08)*(m.holdId!=null||m.hold?1.3:1)*(f===5?1.4:1),i,r:rnd(.92,1.06)})}
+    // a groan when the grip is about to go
+    if((m.lifting||m.liftWant)&&m.st<.26&&!m.strained){m.strained=1;sndAt('strain',m.x,m.y,{v:.42,r:rnd(.95,1.08)})}else if(m.st>.5)m.strained=0}
   for(const m of g.movers){const it=m.holdId!=null?g.items[m.holdId]:m.hold;
     if(it&&it.state==='floor'&&m.gripL){const c=Math.cos(it.a),s=Math.sin(it.a);m.gx=it.x+m.gripL.x*c-m.gripL.y*s;m.gy=it.y+m.gripL.x*s+m.gripL.y*c;m.faceT=Math.atan2(m.gy-m.y,m.gx-m.x)}
     else{m.gx=null;if(hyp(m.vx,m.vy)>.25)m.faceT=Math.atan2(m.vy,m.vx)}
@@ -1539,7 +1553,7 @@ let LASTINV=null;
 let RS_TIMERS=[];
 function showResult(inv){LASTINV=inv;recordResult(inv);const J=JOB(inv.job),i=JOBS.indexOf(J);
   RS_TIMERS.forEach(clearTimeout);RS_TIMERS=[];
-  PROG.inv=(PROG.inv|0)+1;saveProg();
+  PROG.inv=(PROG.inv|0)+1;saveProg();snd('vanoff',{v:.7});
   const who=J.client.split(',')[0],first=who.replace(/^(Mr\.|The)\s+/,'').split(/\s+/)[0];
   $('rs-num').textContent='No. '+String(1000+PROG.inv).padStart(5,'0');$('rs-date').textContent=new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
   $('rs-client').textContent=who;$('rs-name').textContent='Job '+(i+1)+': '+J.name;$('rs-sig').textContent=inv.stars?first:'';
@@ -1560,6 +1574,7 @@ function showResult(inv){LASTINV=inv;recordResult(inv);const J=JOB(inv.job),i=JO
   // on a short screen the sheet scrolls itself down to the total as it prints
   pp.scrollTop=0;RS_TIMERS.push(setTimeout(()=>{try{pp.scrollTo({top:pp.scrollHeight,behavior:'smooth'})}catch(e){pp.scrollTop=pp.scrollHeight}},(tD-.3)*1000));
   for(let k=0;k<inv.stars;k++)RS_TIMERS.push(setTimeout(()=>snd('tape',{v:.25,r:1.3+k*.1}),(sD+.35+k*.18)*1000));
+  if(inv.stars===3)RS_TIMERS.push(setTimeout(()=>snd('clap',{v:.45}),(sD+.95)*1000));
   const next=i+1<JOBS.length&&unlocked(i+1);
   $('rs-note').textContent=inv.why==='time'?'The van left without the rest.':inv.stars===3?'Perfect move. They will tell their friends.':inv.stars?'Fewer bumps and a faster finish earn more stars.':'Load more of it, in one piece, to get paid.';
   const guest=MODE==='guest';$('rs-retry').classList.toggle('hidden',guest);$('rs-next').classList.toggle('hidden',guest||!next);$('rs-jobs').textContent=guest?'Waiting for the host... (leave)':(MODE==='host'?'Back to the lobby':'All jobs');
@@ -1864,7 +1879,7 @@ function runSmoke(){const out=[];let pass=0,fail=0;const t0=now();
   // the page itself
   ok('all screens are on the page',SCREENS.every(s=>$(s)));
   {const el=document.createElement('div');jobCards(el,{pick:()=>{}});ok('job board shows '+JOBS.length+' jobs, the first one open',el.querySelectorAll('.job').length===JOBS.length&&!el.querySelector('.job').disabled)}
-  ok('every sound the game asks for is in the sprite',['thud','bump','scrape','stair','grunt','set','crash','glass','crack','box','tape','horn','cash','load','whistle','tick'].every(k=>SMAP[k]&&SMAP[k].length));
+  ok('every sound the game asks for is in the sprite',['thud','bump','scrape','stair','grunt','set','crash','glass','crack','box','tape','horn','cash','load','whistle','tick','ui','rip','clap','strain','creak','porcelain','piano','vanoff'].every(k=>SMAP[k]&&SMAP[k].length)&&SMAP.step&&SMAP.step.length===7);
   ok('no em dashes in anything a player reads',!/\u2014/.test(document.body.innerText+JSON.stringify(JOBS)+JSON.stringify(KIND)+CALLS.join('')));
   ok('the quit menu script is on the page',!!window.GLITCHBOX_OFFLINE||!!document.querySelector('script[src*="glitchbox-menu"]'));
   const tt=Math.round(now()-t0);out.unshift('CARRY THE COUCH self-test: '+pass+'/'+(pass+fail)+' passed in '+tt+' ms\n');
@@ -1875,7 +1890,7 @@ if(SMOKE){setTimeout(runSmoke,50)}
 else if(!pl){show('s-title');$('b-online').disabled=$('b-solo').disabled=$('b-local').disabled=true;$('s-title').querySelector('.sub').textContent="Couldn't load the physics engine. Check your connection and reload."}
 else{
   if(DEBUG)window.__CTC={SET,auVol,get G(){return G},set G(v){G=v},JOBS,KIND,PH,planRoute,crewShape,crewDrive,gripEnds,simStep,makeGame,startLocal,hostRoom,joinRoom,handleNet,packSnap,NETIN,MY_CID,LOBBY,net,get MODE(){return MODE},showResult,invoiceOf,CAM,
-    drawItem,drawMover,itemSprite,addMark,farGrip,crewWidth,vanGoal,navPath,nearestItem,tryGrab,release,leadDrive,leadHandPath,closestOnPose,runFor,testGame,stairsAt,inVanZone,teleport,buildLevel,floorAt,dropItemBody,RES,KEYS,TJ,TL,get PAUSED(){return PAUSED},get SCR(){return SCR}};
+    AU,snd,SMAP,drawItem,drawMover,itemSprite,addMark,farGrip,crewWidth,vanGoal,navPath,nearestItem,tryGrab,release,leadDrive,leadHandPath,closestOnPose,runFor,testGame,stairsAt,inVanZone,teleport,buildLevel,floorAt,dropItemBody,RES,KEYS,TJ,TL,get PAUSED(){return PAUSED},get SCR(){return SCR}};
   const jm=HASH.match(/job=(\w+)/);
   if(jm){PLAYMODE=/local/.test(HASH)?'local':'solo';startLocal(jm[1],PLAYMODE);if(/nocount/.test(HASH)){G.phase='play';G.countT=0}}
   else if(!autoRoom())show('s-title');
