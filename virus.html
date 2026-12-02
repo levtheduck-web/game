@@ -57,6 +57,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #breaking.on{transform:none}
 #breaking b{background:var(--red);color:#fff;font-weight:700;letter-spacing:.18em;font-size:13px;padding:8px 12px;display:flex;align-items:center}
 #breaking span{flex:1;background:var(--card);border-bottom:2px solid var(--red);font-family:var(--serif);font-weight:600;font-size:16px;padding:7px 14px;display:flex;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mapwrap.shake #map{animation:mshake .38s}
+@keyframes mshake{20%{transform:translate(-3px,1px)}40%{transform:translate(3px,-1px)}60%{transform:translate(-2px,0)}80%{transform:translate(1px,1px)}}
+.sheet.thud{animation:thud .3s ease-out}
+@keyframes thud{30%{transform:translateY(4px) rotate(.4deg)}}
 #breaking.blue b{background:var(--blue)}#breaking.blue span{border-color:var(--blue)}
 #toasts{position:absolute;left:12px;bottom:12px;display:flex;flex-direction:column-reverse;gap:5px;pointer-events:none;z-index:3;max-width:min(360px,70%)}
 .toast{background:var(--card);border:1px solid var(--rule);border-left:4px solid var(--ink-2);padding:5px 10px 5px 8px;font-size:13px;font-weight:500;box-shadow:2px 2px 0 rgba(33,29,24,.12);animation:tin .25s ease-out;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .4s,transform .4s}
@@ -126,8 +130,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .d-fx span{font-size:10.5px;font-weight:700;letter-spacing:.06em;padding:2px 6px;background:var(--card);border:1px solid var(--rule);white-space:nowrap}
 .d-fx .up-inf{color:var(--red);border-color:#d9a59e}.d-fx .up-sev{color:var(--amber);border-color:#dcc08a}.d-fx .up-leth{color:var(--ox);border-color:#b99a95}.d-fx .up-cure{color:var(--blue);border-color:#9bbccb}
 #evolve{margin-top:auto;padding:10px 0 9px;background:var(--ink);color:var(--amber-2);font-weight:700;font-size:15px;letter-spacing:.14em;box-shadow:3px 3px 0 rgba(33,29,24,.25)}
-#evolve:active:not(:disabled){transform:translate(2px,2px);box-shadow:1px 1px 0 rgba(33,29,24,.25)}
-#evolve:disabled{background:var(--paper-3);color:var(--ink-3);box-shadow:none;cursor:default}
+#evolve:active:not(.off){transform:translate(2px,2px);box-shadow:1px 1px 0 rgba(33,29,24,.25)}
+#evolve.off{background:var(--paper-3);color:var(--ink-3);box-shadow:none;cursor:default}
+#evolve.shake{animation:shake .32s}
+@keyframes shake{25%{transform:translateX(-5px)}50%{transform:translateX(4px)}75%{transform:translateX(-2px)}}
 
 /* ── bottom: speed + wire ── */
 #bot{grid-column:1;grid-row:3;display:flex;align-items:center;gap:10px;padding:0 10px 0 12px;background:var(--paper-2);border-top:3px double var(--ink-2);min-width:0;z-index:5}
@@ -1081,7 +1087,7 @@ function drawBase(){
     b.strokeStyle = COL.border; b.lineWidth = 0.6; b.stroke(UI.landPath);
   } else {
     b.fillStyle = COL.ink3; b.font = '600 14px ' + getComputedStyle(document.body).fontFamily; b.textAlign = 'center';
-    b.fillText(UI.atlasFailed ? 'MAP DATA COULD NOT LOAD. CHECK YOUR CONNECTION.' : 'LOADING MAP...', W / 2, H / 2);
+    b.fillText(UI.atlasFailed ? 'MAP OUTLINES COULD NOT LOAD, SO THIS IS THE SIMPLE MAP' : 'LOADING MAP...', W / 2, UI.atlasFailed ? H - 18 : H / 2);
   }
   b.fillStyle = grain; b.fillRect(0, 0, W, H);
   UI.baseDirty = false;
@@ -1215,7 +1221,25 @@ function drawTrips(dayFrac){
   }
 }
 
-function addRipple(c, kind){ if (c && c.x != null) UI.ripples.push({ x:c.x, y:c.y, c, t0:UI.gclock, kind }); }
+function addRipple(c, kind){ if (c && c.u) UI.ripples.push({ c, t0:UI.gclock, kind }); }
+// little amber specks when a DNA bubble pops (real time, so they also play while paused)
+const PARTS = [];
+function burst(x, y){
+  const u = [(x - view.ox) / view.s, (view.oy - y) / view.s], t0 = performance.now();
+  for (let i = 0; i < 12; i++){ const a = Math.random() * 6.283, v = 40 + Math.random() * 90; PARTS.push({ u, dx:0, dy:0, vx:Math.cos(a) * v, vy:Math.sin(a) * v - 40, t0, ink:i % 4 === 0 }); }
+  PARTS.push({ u, ring:true, t0 });
+}
+function drawParts(){
+  const now = performance.now();
+  for (let i = PARTS.length - 1; i >= 0; i--){
+    const p = PARTS[i], t = Math.max(0, (now - p.t0) / 1000);
+    if (t > 0.55){ PARTS.splice(i, 1); continue; }
+    const [x, y] = toPx(p.u);
+    if (p.ring){ ctx.beginPath(); ctx.arc(x, y, 8 + t * 70, 0, 6.283); ctx.strokeStyle = `rgba(225,169,44,${1 - t / 0.55})`; ctx.lineWidth = 3 * (1 - t / 0.55); ctx.stroke(); continue; }
+    const px = x + p.vx * t, py = y + p.vy * t + 160 * t * t, s = 3.2 * (1 - t / 0.55);
+    ctx.fillStyle = p.ink ? COL.ink : COL.amber; ctx.fillRect(px - s / 2, py - s / 2, s, s);
+  }
+}
 function drawRipples(){
   UI.ripples = UI.ripples.filter((r) => UI.gclock - r.t0 < 1800);
   for (const r of UI.ripples){
@@ -1282,6 +1306,7 @@ function collectBubble(i){
   G.dna += b.dna;
   sfx('pop', { rate: 0.95 + Math.random() * 0.15 });
   const [x, y] = bubbleXY(b), r = cv.getBoundingClientRect();
+  burst(x, y);
   flyNumber('+' + b.dna, r.left + x, r.top + y);
   bumpDNA();
 }
@@ -1300,7 +1325,8 @@ function bumpDNA(){ const el = $('dnabox'); el.classList.add('bump'); setTimeout
 
 function frame(now){
   const dt = Math.min(250, now - (UI.lastFrame || now)); UI.lastFrame = now;
-  const running = G.started && !G.over && UI.speed > 0 && !UI.blocked;
+  // the world waits while a phone player has the evolve drawer open over the map
+  const running = G.started && !G.over && UI.speed > 0 && !UI.blocked && !UI.drawerOpen;
   if (running){
     UI.gclock += dt;
     UI.acc += dt;
@@ -1330,6 +1356,7 @@ function frame(now){
     drawTrips(dayFrac);
     drawRipples();
     drawBubbles();
+    drawParts();
   }
   hud(now);
   requestAnimationFrame(frame);
@@ -1400,6 +1427,7 @@ function breaking(text, blue){
   b.classList.add('on');
   clearTimeout(UI.brT); UI.brT = setTimeout(() => b.classList.remove('on'), 3600);
   sfx('print');
+  const mw = $('mapwrap'); mw.classList.remove('shake'); void mw.offsetWidth; mw.classList.add('shake');
 }
 const WIRE = {
   quiet:['Doctors in {c} puzzled by a cluster of odd flu cases','Pharmacies in {c} sell out of cold medicine','{c} hospital reports a busy week, nothing unusual','Local football final draws record crowd in {c}','Markets steady as {c} reports strong trade figures','Heat wave tips: drink water, stay in the shade','Celebrity wedding dominates the gossip pages','New phone launch draws queues around the block'],
@@ -1419,6 +1447,7 @@ function wire(text){
   UI.wireQ = text; UI.wireAt = performance.now();
   clearInterval(UI.wireTimer);
   let i = 0; el.textContent = '';
+  if (G.started && !G.over) sfx('type', { vol:0.5, gap:2.5 });
   UI.wireTimer = setInterval(() => { i += 2; el.textContent = text.slice(0, i); if (i >= text.length) clearInterval(UI.wireTimer); }, 22);
 }
 setInterval(() => { if (G.started && !G.over && UI.speed > 0 && performance.now() - (UI.wireAt || 0) > 9000) wire(wireLine()); }, 1500);
@@ -1431,7 +1460,7 @@ emit = (type, a, b, c) => {
     case 'reach':
       orderDots(a); addRipple(a, 'reach'); UI.epiDirty = true;
       toast(`${G.name} reaches ${a.name}`, 'reach');
-      sfx('geiger', { gap:0.35, vol:0.8 });
+      sfx('geiger', { gap:0.6, vol:0.8 });
       break;
     case 'close': {
       const what = b === 'air' ? 'airports' : b === 'sea' ? 'ports' : 'borders';
@@ -1644,7 +1673,7 @@ function buildTree(){
   tree.style.setProperty('--acc', EVO_ACC[UI.tab]);
   for (const e of EVO[UI.tab]){
     const d = document.createElement('div');
-    d.className = 'tile'; d.dataset.id = e.id;
+    d.className = 'tile'; d.dataset.id = e.id; d.title = e.n;
     d.innerHTML = `<span class="n">${tileNum(e)}</span><span class="k">${e.k}</span><span class="c">${e.c}</span>`;
     d.addEventListener('click', () => { selectEvo(e); sfx('tick'); });
     tree.appendChild(d);
@@ -1700,13 +1729,17 @@ function refreshEvo(force){
   dt.className = 'tile ' + s;
   const req = e.r.filter((r) => !G.owned.has(r)).map((r) => EVO_BY[r].n);
   setText('d-req', s === 'owned' ? 'EVOLVED' : req.length ? 'NEEDS ' + req.join(' + ').toUpperCase() : `COSTS ${e.c} DNA`);
-  btn.disabled = s !== 'buy' || !G.started || !!G.over;
+  btn.classList.toggle('off', s !== 'buy' || !G.started || !!G.over);
   btn.textContent = s === 'owned' ? 'EVOLVED' : s === 'locked' ? 'LOCKED' : s === 'poor' ? `NEED ${e.c - G.dna} MORE DNA` : !G.started ? 'PICK A COUNTRY FIRST' : `EVOLVE  ·  ${e.c} DNA`;
 }
 $('evolve').addEventListener('click', () => {
   const e = UI.selEvo; if (!e) return;
-  const r = buyEvo(e);
-  if (r !== 'ok'){ sfx('denied'); return; }
+  const r = !G.started || G.over ? 'wait' : buyEvo(e);
+  if (r !== 'ok'){
+    if (r === 'owned') return;
+    sfx('denied'); const b = $('evolve'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
+    return;
+  }
   sfx('squish'); sfx('tink', { delay:0.07, gap:0 });
   if (e.fx.cure){ sfx('crinkle', { delay:0.12 }); toast(`Cure research set back ${-e.fx.cure}%`, 'cure'); }
   const el = $('tree').querySelector(`.tile[data-id="${e.id}"]`);
@@ -1797,6 +1830,7 @@ $('startbtn').addEventListener('click', () => {
   refreshEvo(true);
 });
 function onEnd(kind){
+  setDrawer(false); hideCard();
   setSpeed(UI.speed, true);
   $('app').classList.remove('paused');
   UI.endTimer = setTimeout(() => showEnd(kind), 1100);
@@ -1821,6 +1855,7 @@ function showEnd(kind){
   $('ov-end').hidden = false;
   drawChart();
   st.classList.remove('slam'); void st.offsetWidth; st.classList.add('slam');
+  const sh = st.closest('.sheet'); sh.classList.remove('thud'); setTimeout(() => { void sh.offsetWidth; sh.classList.add('thud'); }, 250);
   sfx('stamp', { delay:0.12, gap:0 });
   sfx(kind === 'win' ? 'thunder' : 'cheer', { delay:0.55, vol:0.8 });
   UI.ended = true;
@@ -1855,7 +1890,8 @@ function resetGame(){
   Object.assign(UI, { sel:null, hover:null, bubbles:[], ripples:[], ended:false, acc:0, firstClose:false, selEvo:null });
   for (const T of UI.toasts.slice()) dropToast(T);
   hideCard(); setDrawer(false);
-  if (UI.world){ makeDots(); buildPaths(); }
+  if (UI.world) makeDots();
+  buildPaths();
   $('ov-end').hidden = true; $('ov-start').hidden = false;
   $('vname').value = G.name && G.name !== 'PATHOGEN' ? G.name : '';
   suggestName();
@@ -1864,7 +1900,7 @@ function resetGame(){
   UI.shown = { i:0, d:0, h:totals().h };
   UI.baseDirty = true; UI.epiDirty = true;
   buildTree();
-  $('wire-t').textContent = '';
+  $('wire-t').textContent = 'All quiet. No unusual reports today.';
 }
 
 // ── GLITCHBOX account save: the epidemic itself (traits are re-applied from the owned list) ──
@@ -1905,7 +1941,8 @@ function adapterLoad(d){
     setText('vn', G.name);
     Object.assign(UI, { bubbles:[], ripples:[], sel:null, ended:false });
     hideCard();
-    if (UI.world){ makeDots(); buildPaths(); }
+    if (UI.world) makeDots();
+  buildPaths();
     G.countries.forEach(orderDots);
     UI.shown = { i:0, d:0, h:totals().h };
     setSpeed([0, 1, 2, 3].includes(d.speed) ? d.speed : 1, true);
@@ -1933,10 +1970,11 @@ suggestName();
 resize();
 buildTree();
 UI.shown.h = totals().h;
+$('wire-t').textContent = 'All quiet. No unusual reports today.';
 loadAtlas();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { UI.baseDirty = true; UI.epiDirty = true; layoutTree(); });
 requestAnimationFrame(frame);
-if (/smoke/.test(HASH)) setTimeout(runSmoke, 300);
+if (/smoke/.test(HASH)){ UI.errs = []; addEventListener('error', (e) => UI.errs.push(String(e.message))); setTimeout(runSmoke, 300); }
 if (/debug/.test(HASH)) window.__V = { G, UI, K, step, newGame, infectStart, buyEvo, evoState, EVO_BY, totals, resetGame, setSpeed, showEnd, collectBubble, spawnBubble, countryAt, mapTap, setDrawer };
 
 // ── #smoke: headless self-test. Writes "SMOKE PASS n/n" to the title and #smokeout. ──
@@ -2005,16 +2043,27 @@ async function runSmoke(){
     document.querySelector('#tabs button[data-t="s"]').click();
     ok('symptoms tab shows its tiles', $('tree').querySelectorAll('.tile').length === EVO.s.length);
     $('tree').querySelector('.tile[data-id="pa"]').click();
-    ok('locked trait cannot be evolved', $('evolve').disabled && /LOCKED/.test($('evolve').textContent));
+    const ownedB = G.owned.size; $('evolve').click();
+    ok('locked trait cannot be evolved', $('evolve').classList.contains('off') && /LOCKED/.test($('evolve').textContent) && G.owned.size === ownedB);
     $('tree').querySelector('.tile[data-id="fv"]').click();
     const dnaB = G.dna; $('evolve').click();
     ok('EVOLVE buys the trait and charges DNA', G.owned.has('fv') && G.dna === dnaB - EVO_BY.fv.c);
     ok('a child is unlocked after evolving', evoState(EVO_BY.pa) === 'buy' && $('tree').querySelector('.tile[data-id="pa"]').classList.contains('buy'));
     G.dna = 0; refreshEvo(true);
     $('tree').querySelector('.tile[data-id="pa"]').click();
-    ok('not enough DNA disables EVOLVE', $('evolve').disabled && /MORE DNA/.test($('evolve').textContent));
+    $('evolve').click();
+    ok('not enough DNA greys out EVOLVE and buys nothing', $('evolve').classList.contains('off') && /MORE DNA/.test($('evolve').textContent) && !G.owned.has('pa'));
     G.dna = 4; refreshEvo(true);
     document.querySelector('#tabs button[data-t="t"]').click();
+
+    // phone drawer holds time still while it's open
+    if (UI.compact){
+      setSpeed(3, true); $('fab').click(); const dd = G.day; await wait(500);
+      ok('evolve drawer pauses the world on phones', UI.drawerOpen && G.day === dd && $('side').classList.contains('open'));
+      $('side-x').click(); await wait(500);
+      ok('closing the drawer resumes time', !UI.drawerOpen && G.day > dd);
+      setSpeed(1, true);
+    }
 
     // trait maths
     newGame(5); infectStart(G.byId.usa);
@@ -2100,6 +2149,9 @@ async function runSmoke(){
     const top = $('top').getBoundingClientRect();
     ok('report strip fits its row', [...$('top').children].filter((el) => getComputedStyle(el).display !== 'none').every((el) => el.getBoundingClientRect().right <= top.right + 1));
     ok('top strip clears the GLITCHBOX buttons', $('top').firstElementChild.getBoundingClientRect().left >= 80);
+    // collect a bubble mid-frame and let a few frames draw the pop
+    spawnBubble(G.byId.egypt, 1); const [px, py] = bubbleXY(UI.bubbles[UI.bubbles.length - 1]); mapTap(px, py, true); await wait(400);
+    ok('no uncaught errors while playing', UI.errs.length === 0, UI.errs.slice(0, 2).join(' / '));
   } catch (e){
     ok('no exception: ' + (e && e.stack || e), false);
   }
@@ -2138,6 +2190,7 @@ function balanceCheck(){
     if (G.over === 'win') res[bot]++;
   }
   emit = realEmit;
+  resetGame();
   return res;
 }
 </script>
