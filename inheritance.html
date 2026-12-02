@@ -78,6 +78,7 @@ canvas#game{display:block;image-rendering:pixelated;image-rendering:crisp-edges;
 .panel:before{left:-6px;top:-6px}.panel:after{right:-6px;top:-6px}
 .ov.title{background:radial-gradient(ellipse at 50% 45%,rgba(10,6,14,.0) 0%,rgba(10,6,14,.35) 55%,rgba(6,3,9,.85) 100%)}
 .ov.title .panel{background:none;border:none;box-shadow:none;max-width:640px}
+.ov.chapter{background:radial-gradient(ellipse at center,rgba(8,4,12,.86) 0%,rgba(8,4,12,.7) 60%,rgba(4,2,6,.92) 100%)}
 .ov.title .panel:before,.ov.title .panel:after{display:none}
 h1,h2,h3{font-family:'Jacquard 12',serif;font-weight:400;margin:0;line-height:.95}
 h1{font-size:104px;color:var(--bone);letter-spacing:2px;text-shadow:0 5px 0 #000,0 0 40px rgba(227,179,65,.3),0 0 2px #000}
@@ -497,7 +498,7 @@ function sndInit(){
   if (SND.ctx || SMOKE || !SND.map) return;
   try {
     SND.ctx = new (window.AudioContext || window.webkitAudioContext)();
-    fetch('sfx/inheritance-sfx.m4a?v=202612021354').then(r => r.arrayBuffer()).then(b => SND.ctx.decodeAudioData(b)).then(b => SND.buf = b).catch(() => {});
+    fetch('sfx/inheritance-sfx.m4a?v=202612021355').then(r => r.arrayBuffer()).then(b => SND.ctx.decodeAudioData(b)).then(b => SND.buf = b).catch(() => {});
   } catch(e){}
 }
 function sfx(name, vol = 1, rate = 1){
@@ -3298,7 +3299,8 @@ function showTitle(){
     </div>
     <p class="dim foot">Keyboard and mouse · deepest floor ${save.best || 0} of ${LAST_FLOOR} · Founder slain ${save.wins} time${save.wins === 1 ? '' : 's'}</p>
   </div>`, 'title');
-  bindBtn('#bStart', () => { sndInit(); ovOff(); newRun(); state = 'play'; });
+  // (newRun may open the chapter card, which sets the state itself: the run must not start playing behind it)
+  bindBtn('#bStart', () => { sndInit(); ovOff(); state = 'play'; newRun(); });
   bindBtn('#bTree', () => showTree(showTitle));
   bindBtn('#bBeast', showBestiary);
   bindBtn('#bCodex', () => showCodex(showTitle));
@@ -3429,8 +3431,8 @@ function showSarc(){
 // what a carried power does in an Heir's hands, and how to beat it
 function powerLine(id, lead){ return id && POWERS[id] ? `<div class="powline">${lead} <b>${POWERS[id].name}</b>. ${POWERS[id].beat}</div>` : ''; }
 function showChapter(f){
-  ov(`<div class="titlebox"><p class="dim" style="letter-spacing:2px;margin:0">CHAPTER ${f} OF ${LAST_FLOOR}</p><h2 style="font-size:52px;margin:6px 0 10px">${FLOORS[f - 1]}</h2>
-    <p class="words" style="max-width:560px;margin:0 auto 14px;font-size:18px;line-height:1.5">${storyText(f)}</p><button class="btn main" id="bGo">Go on</button></div>`);
+  ov(`<div class="titlebox"><p class="dim" style="letter-spacing:4px;margin:0">CHAPTER ${f} OF ${LAST_FLOOR}</p><h2 style="font-size:64px;margin:8px 0 12px">${FLOORS[f - 1]}</h2>
+    <p class="words" style="max-width:560px;margin:0 auto 18px;font-size:19px;line-height:1.55;text-shadow:0 2px 0 #000">${storyText(f)}</p><button class="btn main" id="bGo">Go on</button></div>`, 'title chapter');
   bindBtn('#bGo', resume);
 }
 // every chapter the house has reached so far, in order
@@ -4383,6 +4385,9 @@ if (SMOKE) {
     ok(['bow', 'growl', 'squeak', 'heir_rise', 'crown'].every(n => window.INH_SFXMAP && INH_SFXMAP[n]), 'archers, ghouls, rats, the rising and the crown all have recorded sounds');
     fresh(); RUN.gold = 99; RUN.ri = 2; showShop(); ok(document.querySelectorAll('.card[data-i] .ic canvas').length >= 4, 'every stall card has its icon'); ovOff(); state = 'play';
     showTitle(); ok($('ov').classList.contains('title') && document.querySelector('#bStart.big'), 'the title stands bare over the crypt'); draw(); ovOff();
+    save = freshSave(); save.sound = false; showTitle(); $('bStart').click(); ok(state === 'modal' && $('panel').textContent.includes('CHAPTER 1'), 'Descend on a new house opens chapter 1 and the run waits behind it (was playing behind the card)');
+    { const y0 = P.y; input.keys = {KeyW:true}; step(30); input.keys = {}; ok(P.y === y0, 'you cannot walk around behind the chapter card'); }
+    $('bGo').click(); ok(state === 'play', 'Go on starts the run');
   } catch (err) { fail++; out.push('FAIL threw: ' + err.message + '\n' + err.stack); }
   const pre = document.createElement('pre'); pre.id = 'smokeout'; pre.textContent = `SMOKE ${fail ? 'FAIL' : 'PASS'} ${pass}/${pass + fail}\n` + out.join('\n'); document.body.appendChild(pre);
   document.title = `SMOKE ${fail ? 'FAIL' : 'PASS'} ${pass}/${pass + fail}`;
