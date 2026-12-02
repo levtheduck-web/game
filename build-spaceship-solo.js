@@ -22,13 +22,17 @@ const LocalServer = (function () {
 ${simBody}
 
   // ---- Loopback glue: replaces the HTTP/WebSocket layer ----
-  let _loopStarted = false;
+  let _loopStarted = false, _paused = false;
   function _startLoops() {
     if (_loopStarted) return;
     _loopStarted = true;
-    setInterval(tick, 1000 / TICK_HZ);
+    // Solo can pause: phone turned to portrait, or the tab hidden.
+    setInterval(() => { if (!_paused) tick(); }, 1000 / TICK_HZ);
     setInterval(broadcast, 1000 / NET_HZ);
   }
+  function setPaused(v) { _paused = !!v; }
+  // Self-test hook (#smoke / #debug): read or poke the simulation from outside.
+  function _dbg(code) { return eval(code); }
 
   // Called when the client "opens" a connection. serverWs is a fake socket whose
   // .send(str) pushes a message to the client; addPlayer stores it as p.ws so all
@@ -149,7 +153,7 @@ ${simBody}
     return true;
   }
 
-  return { connect, fromClient, snapshotWorld, restoreWorld };
+  return { connect, fromClient, snapshotWorld, restoreWorld, setPaused, _dbg };
 })();
 
 // A fake WebSocket pair linking the client (clientSocket) to LocalServer (serverWs).
@@ -230,8 +234,8 @@ out = out.replace('</body>', saveWiring + '</body>');
 out = out.replace('<head>', '<head>\n<script src="glitchbox-save.js"></script>');
 
 // Cosmetic: solo branding
-out = out.replace('<title>Spaceship — Co-op</title>', '<title>Spaceship — Solo (offline)</title>');
-out = out.replace('🚀 Spaceship Co-op', '🚀 Spaceship — Solo');
+out = replaceOnce(out, '<title>Spaceship Co-op</title>', '<title>Spaceship</title>', 'the page title');
+out = replaceOnce(out, '<span class="mode" id="modeTag">CO-OP</span>', '<span class="mode" id="modeTag">SOLO</span>', 'the mode tag');
 
 fs.writeFileSync('spaceship-solo.html', out);
 fs.writeFileSync('spaceship.html', out);   // keep both single-player filenames in sync
@@ -246,8 +250,9 @@ const checks = [
   ['UNIVERSES present', out.includes('const UNIVERSES')],
   ['save engine linked', out.includes('src="glitchbox-save.js"')],
   ['save adapter wired', out.includes('LocalServer.snapshotWorld()')],
+  ['pause hook', out.includes('setPaused')],
 ];
 let ok = true;
 for (const [name, pass] of checks) { if (!pass) ok = false; console.log((pass ? 'OK  ' : 'FAIL') + ' ' + name); }
-console.log(ok ? '\\nAssembled spaceship-solo.html (' + out.length + ' bytes)' : '\\nASSEMBLY FAILED');
+console.log(ok ? '\nAssembled spaceship-solo.html (' + out.length + ' bytes)' : '\nASSEMBLY FAILED');
 process.exit(ok ? 0 : 1);

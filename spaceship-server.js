@@ -57,7 +57,11 @@ const UPGRADES = {
   warpSpeed: { name: 'Crystal-Tuned Warp',     desc: '+50% warp speed/regen',  apply: p => { p.warpSpeedMul = (p.warpSpeedMul || 1) * 1.5; p.warpRegenMul = (p.warpRegenMul || 1) * 1.5; } },
 };
 
-const BOSS_EVERY = 15;
+// Balance dials (tuned with a bot harness: a pilot who dodges should clearly outlive one who face-tanks).
+const TUNE = { regenDelay: 2.2, regenMul: 1.25, dmgPerSector: 0.03, bossHp: 800, bossHpSector: 70, bossCrew: 0.6, spawnBase: 6, spawnSector: 0.22, spawnMin: 1.8 };
+function dmgScale() { return 1 + TUNE.dmgPerSector * (sector - 1); }
+const BOSS_EVERY = 20;
+const BOSS_R = 64;        // boss hit radius (matches the drawn hull)
 const MAX_ENEMIES = 20;   // single source of truth for the live-enemy cap
 const CLASSES = {
   fighter: { maxHp: 50,  maxShield: 60,  fireRateMul: 1.6,  speedMul: 1.3,  warpSpeedMul: 1.2, shieldRegen: 10, dmgMul: 1.2, maxWarpCharge: 600 },
@@ -225,9 +229,9 @@ function curMW() {
   return UNIVERSES[currentUniverse].galaxies[currentGalaxy].milkyWays[currentMilkyWay];
 }
 function locationLabel() {
-  if (inSingularity) return '◈ The Singularity — Pocket Void ◈';
+  if (inSingularity) return 'The Singularity · Pocket Void';
   const u = UNIVERSES[currentUniverse], g = u.galaxies[currentGalaxy], m = g.milkyWays[currentMilkyWay];
-  return `🌌 ${m.name} — ${g.name}`;
+  return `${m.name} · ${g.name}`;
 }
 
 let planetsState = [];
@@ -296,11 +300,14 @@ function generateAsteroids() {
   return list;
 }
 
+// Planets used to sweep along at 200-260 u/s (two thirds of a ship's top speed), so
+// docking meant a tail-chase. A slower drift keeps them moving but easy to reach.
+const ORBIT_RATE = 0.3;
 function updatePlanetOrbits(dt) {
   const sun = curMW().sun;
   for (const p of planetsState) {
     if (p.rogue) continue;   // rogue planets orbit nothing — fixed in space
-    p.orbitAngle += p.orbitSpeed * dt;
+    p.orbitAngle += p.orbitSpeed * ORBIT_RATE * dt;
     p.x = sun.x + Math.cos(p.orbitAngle) * p.orbitRadius;
     p.y = sun.y + Math.sin(p.orbitAngle) * p.orbitRadius;
   }
@@ -355,7 +362,7 @@ let hyperjumping = null;       // null OR { tier, age, maxAge }
 // fires a gravitational shockwave (push + damage). Random in normal galaxies;
 // every ~10s in the Omniverse. The pocket Singularity stays calm (none there).
 let mergeEvent = null;          // null OR { a, b, cx, cy, baseAng, sep, age, maxAge }
-let mergeTimer = 14;            // seconds until the next merger
+let mergeTimer = 50;            // seconds until the first merger (time to learn the ropes first)
 let mergeHoles = [];            // persistent black holes left behind by mergers (capped)
 const MAX_MERGE_HOLES = 4;
 function scheduleNextMerge() {
@@ -508,7 +515,7 @@ function doHyperjump(tier) {
     p.maxShield = cls.maxShield; p.shield = cls.maxShield;
     p.maxWarpCharge = cls.maxWarpCharge || 300; p.warpCharge = p.maxWarpCharge;
     p.abilityMaxCool = (ABILITIES[p.shipClass] || ABILITIES.gunship).cool;
-    p.abilityCool = 0; p.invuln = 0; p.abilityActive = 0; p.abilityFlash = 0; p.abilityWasDown = false;
+    p.abilityCool = 0; p.invuln = 0; p.abilityActive = 0; p.abilityFlash = 0; p.abilityWasDown = false; p.regenDelay = 0;
     // Re-apply permanent Singularity upgrades — they survive the per-region reset
     // (one-time-ever reward), so they persist after you warp back to normal space.
     for (const name of p.singularityTaken) {
@@ -535,7 +542,8 @@ function addPlayer(ws) {
     shield: 80, maxShield: 80,
     fireCool: 0,
     kills: 0,
-    color: ['#7c5cff', '#ff6b6b', '#00d4a0', '#ffb86b'][(id - 1) % 4],
+    // Pilot colours: amber, ice, lime, orchid (none of them hostile red).
+    color: ['#ffb43a', '#6fd0ff', '#a6ec5e', '#e48cff'][(id - 1) % 4],
     keys: {},
     turretAngle: null,       // cursor-controlled turret aim (null = fire toward ship facing)
     alive: true,
@@ -595,13 +603,14 @@ function spawnEnemy() {
   else if (r < 0.85) kind = 'gunship';
   else kind = 'heavy';
   const baseHp = 30 + sector * 6;
+  const ds = dmgScale();
   const profile = {
-    scout:    { hp: baseHp * 0.5, speed: 110 + sector * 10, fireDelay: [0.5, 1.2], bulletSp: 480, size: 0.7,  dmg: 8 },
-    gunship:  { hp: baseHp,        speed: 60  + sector * 8,  fireDelay: [1.2, 2.6], bulletSp: 420, size: 1.0,  dmg: 8 },
-    heavy:    { hp: baseHp * 2.2,  speed: 35  + sector * 4,  fireDelay: [2.0, 3.4], bulletSp: 360, size: 1.5,  dmg: 12 },
+    scout:    { hp: baseHp * 0.5, speed: 110 + sector * 10, fireDelay: [0.5, 1.2], bulletSp: 480, size: 0.7,  dmg: 8 * ds },
+    gunship:  { hp: baseHp,        speed: 60  + sector * 8,  fireDelay: [1.2, 2.6], bulletSp: 420, size: 1.0,  dmg: 8 * ds },
+    heavy:    { hp: baseHp * 2.2,  speed: 35  + sector * 4,  fireDelay: [2.0, 3.4], bulletSp: 360, size: 1.5,  dmg: 12 * ds },
     kamikaze: { hp: baseHp * 0.7,  speed: 210 + sector * 12, fireDelay: [99, 99],   bulletSp: 0,   size: 0.75, dmg: 0,  ram: true },
-    sniper:   { hp: baseHp * 0.8,  speed: 80  + sector * 5,  fireDelay: [1.8, 2.8], bulletSp: 950, size: 0.95, dmg: 20, range: 1300, keepDist: 850 },
-    swarm:    { hp: baseHp * 0.3,  speed: 170 + sector * 10, fireDelay: [0.8, 1.6], bulletSp: 460, size: 0.5,  dmg: 6 },
+    sniper:   { hp: baseHp * 0.8,  speed: 80  + sector * 5,  fireDelay: [1.8, 2.8], bulletSp: 950, size: 0.95, dmg: 20 * ds, range: 1300, keepDist: 850 },
+    swarm:    { hp: baseHp * 0.3,  speed: 170 + sector * 10, fireDelay: [0.8, 1.6], bulletSp: 460, size: 0.5,  dmg: 6 * ds },
   }[kind];
   // Swarm arrives as a small pack; everything else is a single ship.
   const count = kind === 'swarm' ? 4 : 1;
@@ -648,7 +657,9 @@ function spawnBoss() {
   const ang = Math.random() * Math.PI * 2;
   // Pick a boss archetype: bruiser / fast-glass-cannon / minion-summoner.
   const kind = ['dreadnought', 'interceptor', 'carrier'][Math.floor(Math.random() * 3)];
-  const hpBase = 1200 + sector * 150;
+  // Boss toughness follows the sector and how many pilots are fighting it.
+  const crew = Math.max(1, alive.length);
+  const hpBase = (TUNE.bossHp + sector * TUNE.bossHpSector) * (1 + TUNE.bossCrew * (crew - 1));
   const hp = kind === 'interceptor' ? hpBase * 0.7 : kind === 'carrier' ? hpBase * 0.9 : hpBase;
   // Fix 37: spawn offset must clear sun radius+pullRange so boss doesn't appear inside star
   const sun = curMW().sun;
@@ -711,6 +722,7 @@ function updateBoss(dt) {
   boss.x += boss.vx*dt; boss.y += boss.vy*dt;
 
   boss.fireCool -= dt;
+  boss.tg = boss.fireCool < 0.5 && d < 1100;   // cannons glow just before a volley
   if (boss.fireCool <= 0 && d < 1100 && Math.abs(dA) < 0.7) {
     let offsets, bsp, cool;
     if (kind === 'interceptor') {            // tight, rapid bursts
@@ -724,7 +736,7 @@ function updateBoss(dt) {
       const a = boss.a + off;
       // Fix 46: ownerId:-1 marks boss bullets (rendered orange)
       bullets.push({ id: nextEntityId++, x: boss.x+Math.cos(a)*55, y: boss.y+Math.sin(a)*55,
-        vx: Math.cos(a)*bsp, vy: Math.sin(a)*bsp, life: 2.5, friendly: false, ownerId: -1, dmg: 14 });
+        vx: Math.cos(a)*bsp, vy: Math.sin(a)*bsp, life: 2.5, friendly: false, ownerId: -1, dmg: Math.round(14 * dmgScale()) });
     }
     boss.fireCool = cool;
   }
@@ -741,7 +753,7 @@ function updateBoss(dt) {
         const a = Math.random()*Math.PI*2;
         enemies.push({ id: nextEntityId++, x: boss.x+Math.cos(a)*130, y: boss.y+Math.sin(a)*130,
           vx:0,vy:0,a:0, kind:'scout', hp:20,maxHp:20, fireCool:1, fireDelay:[0.5,1.2],
-          speed:120+sector*10, bulletSp:480, size:0.7, dmg:8 });
+          speed:120+sector*10, bulletSp:480, size:0.7, dmg:8 * dmgScale() });
       }
       boss.minCool = kind === 'carrier' ? 4 : 5;
     } else if (boss.minCool <= 0) {
@@ -773,7 +785,10 @@ function updateLoot(dt) {
     const l = loot[i];
     for (const p of players.values()) {
       if (!p.alive) continue;
-      if (Math.hypot(l.x-p.x, l.y-p.y) < 28) { applyLoot(p, l.type); loot.splice(i,1); break; }
+      const d = Math.hypot(l.x-p.x, l.y-p.y);
+      if (d < 40) { applyLoot(p, l.type); loot.splice(i,1); break; }
+      // Close pickups drift in toward the ship so you don't have to thread a needle.
+      if (d < 170) { const k = Math.min(1, (420 * dt) / d); l.x += (p.x - l.x) * k; l.y += (p.y - l.y) * k; break; }
     }
   }
 }
@@ -801,7 +816,7 @@ function updateAsteroids(dt) {
 function onEnemyKilled(e, owner) {
   if (owner) owner.kills++;
   totalKills++;
-  bossKillCounter++;
+  if (!boss) bossKillCounter++;   // minions shot during a boss fight don't charge the next boss
   if (totalKills % 5 === 0 && sector < 30) sector++;
   if (bossKillCounter >= BOSS_EVERY && !boss) { spawnBoss(); bossKillCounter = 0; }
   if (loot.length < 40 && Math.random() < 0.3) {
@@ -891,6 +906,8 @@ function updatePlayers(dt) {
         p.shiftWasDown = false;
         p.aimAngle = null;
         p.wormholeCool = 0;
+        p.invuln = 1.5;            // a moment to get your bearings before anyone can hit you
+        p.regenDelay = 0;
       }
       continue;
     }
@@ -1061,8 +1078,11 @@ function updatePlayers(dt) {
       const ammoBuff = p.buffs.some(b => b.type==='ammo') ? 2 : 1;
       p.fireCool = 0.18 / ((p.fireRateMul||1) * ammoBuff);
     }
-    // Shield regen
-    p.shield = clamp(p.shield + (p.shieldRegen || 14) * dt, 0, p.maxShield);
+    // Shield regen pauses for a moment after any hit, so dodging fire matters
+    // (with constant regen, chip damage never added up and face-tanking was free).
+    if (p.hp + p.shield < (p._hs == null ? Infinity : p._hs) - 0.01) p.regenDelay = TUNE.regenDelay;
+    if (p.regenDelay > 0) p.regenDelay -= dt;
+    else p.shield = clamp(p.shield + (p.shieldRegen || 14) * TUNE.regenMul * dt, 0, p.maxShield);
     // Bug 12: clamp HP/shield so they never go negative
     if (p.hp < 0) p.hp = 0;
     if (p.shield < 0) p.shield = 0;
@@ -1071,6 +1091,7 @@ function updatePlayers(dt) {
     if (!isFinite(p.vx)) p.vx = 0;
     if (!isFinite(p.vy)) p.vy = 0;
     if (!isFinite(p.x) || !isFinite(p.y)) { const s = curMW().sun; p.x = s.x + 1500; p.y = s.y; }
+    p._hs = p.hp + p.shield;
   }
   if (pendingJumpTier >= 0) triggerHyperjump(pendingJumpTier);
 }
@@ -1123,6 +1144,8 @@ function updateEnemies(dt) {
       continue;
     }
     e.fireCool -= dt;
+    // Snipers telegraph: their scope lights up (client draws a laser sight) before the shot.
+    e.tg = e.kind === 'sniper' && e.fireCool < 0.75 && d < (e.range || 700);
     if (!e.ram && e.fireCool <= 0 && d < (e.range || 700) && Math.abs(dA) < 0.4) {
       const shots = e.kind === 'heavy' ? [-0.18, 0.18] : [0];
       for (const off of shots) {
@@ -1144,7 +1167,7 @@ function updateEnemies(dt) {
   // Fix 41: cap enemies at 20 so the game doesn't become unplayable
   else if (spawnTimer <= 0 && players.size > 0 && enemies.length < MAX_ENEMIES) {
     spawnEnemy();
-    spawnTimer = Math.max(2, 8 - sector * 0.3 - players.size * 0.5);
+    spawnTimer = Math.max(TUNE.spawnMin, TUNE.spawnBase - sector * TUNE.spawnSector - (players.size - 1) * 0.6);
   } else if (spawnTimer <= 0) {
     spawnTimer = 2;
   }
@@ -1188,7 +1211,7 @@ function updateBullets(dt) {
     // Boss collision (friendly bullets only)
     if (b.friendly && boss) {
       const dx=b.x-boss.x, dy=b.y-boss.y;
-      if (dx*dx+dy*dy < 55*55) {
+      if (dx*dx+dy*dy < BOSS_R*BOSS_R) {
         const owner = players.get(b.ownerId);
         boss.hp -= 12 * (owner ? (owner.dmgMul||1) : 1);
         bullets.splice(i,1); continue;
@@ -1198,7 +1221,8 @@ function updateBullets(dt) {
       for (let j = enemies.length - 1; j >= 0; j--) {
         const e = enemies[j];
         const dx = b.x - e.x, dy = b.y - e.y;
-        if (dx*dx + dy*dy < 18*18) {
+        const hr = 12 + 10 * (e.size || 1);      // hit radius follows the drawn hull size
+        if (dx*dx + dy*dy < hr*hr) {
           const owner = players.get(b.ownerId);
           e.hp -= 12 * (owner ? (owner.dmgMul || 1) : 1);
           bullets.splice(i, 1);
@@ -1223,6 +1247,7 @@ function updateBullets(dt) {
           if (p.hp <= 0) {
             p.alive = false;
             p.respawnTimer = 4;
+            p.warpActive = false;
           }
           break;
         }
@@ -1365,11 +1390,12 @@ function buildSnapshot() {
     type: 'state',
     sector,
     location: locationLabel(),
+    region: inSingularity ? { s: 1 } : { m: curMW().name, g: UNIVERSES[currentUniverse].galaxies[currentGalaxy].name, u: UNIVERSES[currentUniverse].name },
     sun: { x: sun.x, y: sun.y, r: sun.r, color: sun.color, hot: sun.hot, name: sun.name, type: sun.type, pullRange: sun.pullRange },
     planets: planetsState.map(p => {
       // Tangent velocity of the orbit so the client can extrapolate planet
       // position between snapshots (otherwise they visibly stutter at 30Hz).
-      const tangent = p.orbitSpeed * p.orbitRadius;
+      const tangent = p.orbitSpeed * ORBIT_RATE * p.orbitRadius;
       const vx = Math.round(-Math.sin(p.orbitAngle) * tangent);
       const vy = Math.round( Math.cos(p.orbitAngle) * tangent);
       return { name: p.name, x: Math.round(p.x), y: Math.round(p.y), vx, vy, r: p.r, color: p.color, orbitRadius: p.orbitRadius, rogue: p.rogue, upgrade: p.upgrade, upgradeName: p.upgradeName, upgradeDesc: p.upgradeDesc };
@@ -1405,7 +1431,7 @@ function buildSnapshot() {
     enemies: enemies.map(e => ({
       id: e.id, x: Math.round(e.x), y: Math.round(e.y), a: +e.a.toFixed(3),
       vx: Math.round(e.vx), vy: Math.round(e.vy),
-      kind: e.kind, hp: Math.round(e.hp), maxHp: e.maxHp,
+      kind: e.kind, hp: Math.round(e.hp), maxHp: e.maxHp, ...(e.tg ? { tg: 1 } : {}),
     })),
     bullets: bullets.map(b => ({
       id: b.id, x: Math.round(b.x), y: Math.round(b.y),
@@ -1413,7 +1439,7 @@ function buildSnapshot() {
       friendly: b.friendly, ownerId: b.ownerId,
     })),
     boss: boss ? { id: boss.id, kind: boss.kind, x: Math.round(boss.x), y: Math.round(boss.y), a: +boss.a.toFixed(3),
-      vx: Math.round(boss.vx), vy: Math.round(boss.vy), hp: Math.round(boss.hp), maxHp: boss.maxHp, phase: boss.phase } : null,
+      vx: Math.round(boss.vx), vy: Math.round(boss.vy), hp: Math.round(boss.hp), maxHp: boss.maxHp, phase: boss.phase, tg: boss.tg ? 1 : 0 } : null,
     loot: loot.map(l => ({ id: l.id, x: Math.round(l.x), y: Math.round(l.y), type: l.type })),
     asteroids: asteroids.map(a => ({ id: a.id, x: Math.round(a.x), y: Math.round(a.y),
       r: a.r, hp: Math.round(a.hp), maxHp: a.maxHp, seed: a.seed, angle: +a.angle.toFixed(3) })),
