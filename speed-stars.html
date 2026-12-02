@@ -2,1142 +2,1505 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
 <title>Speed Stars</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800;1,900&family=Barlow:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
-  html, body { margin: 0; height: 100%; background: #000; color: #eee; overflow: hidden;
-    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
-  canvas { display: block; }
-  #hud {
-    position: fixed; inset: 0; pointer-events: none; z-index: 10;
-    display: flex; justify-content: space-between; align-items: flex-start;
-    padding: 18px;
+  :root {
+    --navy: #0d1a3a; --navy2: #16285a; --ink: #08112a; --paper: #f5f2ea; --line: #dfe5f2;
+    --yellow: #ffd23f; --yellow2: #f2b705; --red: #e0442b; --green: #39c27a; --mute: #93a3c8;
+    --fc: 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', system-ui, sans-serif;
+    --f: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --menu-w: 50px;
   }
-  .panel {
-    background: rgba(0,0,0,0.55);
-    border: 1px solid rgba(0,255,208,0.4);
-    border-radius: 8px;
-    padding: 10px 16px;
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
-    font-size: 12px;
-    color: #00ffd0;
-    backdrop-filter: blur(4px);
-  }
-  .panel b { color: #fff; font-size: 18px; letter-spacing: 0.05em; }
-  .panel .label { color: #88ccc0; font-size: 10px; display: block; }
+  @media (hover: none) { :root { --menu-w: 104px; } }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #0b1530; color: #fff; overflow: hidden;
+    font-family: var(--f); user-select: none; -webkit-user-select: none; touch-action: none; }
+  #cv { position: fixed; inset: 0; width: 100%; height: 100%; display: block; transition: filter .25s; }
+  #cv.photo { filter: grayscale(1) contrast(1.35) brightness(1.06); }
+  .hide { display: none !important; }
 
-  #speedwrap {
-    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
-    z-index: 10; pointer-events: none;
-    text-align: center;
-  }
-  #speedbar {
-    width: 320px; height: 12px;
-    background: rgba(255,255,255,0.08);
-    border: 1px solid rgba(255,255,255,0.2);
-    border-radius: 6px; overflow: hidden;
-  }
-  #speedfill {
-    height: 100%; width: 0%;
-    background: linear-gradient(90deg, #00ffd0 0%, #ffd400 60%, #ff3df0 100%);
-    transition: width 0.08s linear;
-  }
-  #speedhint {
-    margin-top: 8px; font-size: 11px; letter-spacing: 0.3em;
-    color: #88ccc0; text-transform: uppercase;
-  }
+  /* ---------- broadcast HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  #clock { position: absolute; top: 10px; left: var(--menu-w); display: flex; align-items: stretch;
+    filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); }
+  #clock .ev { background: var(--yellow); color: var(--ink); font: 800 italic 13px/1 var(--fc);
+    letter-spacing: .06em; padding: 0 10px 0 12px; display: flex; align-items: center;
+    clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); }
+  #clock .tm { background: var(--navy); padding: 4px 14px 5px 12px; min-width: 112px;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+  #tmv { font: 800 italic 34px/1 var(--fc); font-variant-numeric: tabular-nums; letter-spacing: .01em; display: block; }
+  #clock .sub { display: flex; align-items: center; gap: 6px; margin-top: 2px; font: 700 12px/1 var(--fc);
+    color: var(--mute); letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+  #kmh { color: #fff; font-size: 14px; min-width: 30px; }
+  #rhy { position: relative; flex: 1; height: 4px; min-width: 40px; background: rgba(255,255,255,.15); border-radius: 2px; overflow: hidden; }
+  #rhy b { position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); background: var(--yellow); transition: transform .12s; }
+  #place { position: absolute; top: 10px; right: 12px; background: var(--paper); color: var(--ink);
+    font: 800 italic 30px/1 var(--fc); padding: 6px 16px 6px 18px; min-width: 74px; text-align: center;
+    clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); }
+  #place sup { font-size: 15px; vertical-align: top; margin-left: 1px; position: relative; top: 2px; }
+  #hud.pre #place, #hud.pre #prog { display: none; }
+  #prog { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); width: min(30vw, 340px); height: 26px; }
+  #prog::before { content: ''; position: absolute; left: -14px; right: -14px; top: 1px; bottom: 1px; background: rgba(13,26,58,.72); border-radius: 12px; }
+  #prog .rail { position: absolute; left: 0; right: 0; top: 12px; height: 3px; background: rgba(255,255,255,.45); border-radius: 2px; }
+  #prog .hz { position: absolute; top: 8px; width: 2px; height: 11px; background: rgba(255,255,255,.75); }
+  #prog .fin { position: absolute; right: -2px; top: 4px; width: 4px; height: 19px; background: #fff; }
+  #prog .dot { position: absolute; top: 9px; width: 9px; height: 9px; margin-left: -4px; border-radius: 50%;
+    background: rgba(255,255,255,.8); box-shadow: 0 0 0 1.5px rgba(8,17,42,.6); }
+  #prog .dot.me { top: 5px; width: 15px; height: 15px; margin-left: -7px; background: var(--yellow); box-shadow: 0 0 0 2px var(--ink); z-index: 2; }
 
-  #legkeys {
-    position: fixed; left: 50%; bottom: 60px; transform: translateX(-50%);
-    z-index: 10; pointer-events: none;
-    display: flex; gap: 12px;
-  }
-  .key {
-    width: 56px; height: 56px;
-    border: 2px solid rgba(255,255,255,0.25);
-    border-radius: 10px;
-    display: grid; place-items: center;
-    font-size: 22px; color: #fff;
-    background: rgba(0,0,0,0.4);
-    letter-spacing: 0;
-  }
-  .key.active {
-    background: #00ffd0; color: #000;
-    border-color: #00ffd0;
-    box-shadow: 0 0 24px rgba(0,255,208,0.7);
-  }
-  .key small { display: block; font-size: 9px; letter-spacing: 0.2em;
-    margin-top: 4px; opacity: 0.7; }
+  /* lower-third callout */
+  #tag { position: fixed; left: 50%; bottom: 31%; transform: translateX(-50%); z-index: 12; pointer-events: none;
+    display: flex; opacity: 0; transition: opacity .15s; filter: drop-shadow(0 6px 14px rgba(0,0,0,.4)); }
+  #tag.on { opacity: 1; animation: tagin .28s cubic-bezier(.2,1.4,.4,1); }
+  #tag span { font: 800 italic clamp(24px, 5vw, 46px)/1 var(--fc); letter-spacing: .04em; padding: 8px 22px 6px;
+    background: var(--navy); color: #fff; clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); white-space: nowrap; }
+  #tag.warn span { background: var(--red); }
+  #tag.gold span { background: var(--yellow); color: var(--ink); }
+  @keyframes tagin { from { transform: translateX(-50%) scale(.6) skewX(-12deg); } to { transform: translateX(-50%) scale(1); } }
 
-  #overlay {
-    position: fixed; inset: 0; z-index: 50;
-    display: grid; place-items: center;
-    background: radial-gradient(circle at center, rgba(0,0,0,0.6), rgba(0,0,0,0.95));
-    text-align: center; padding: 24px;
-  }
-  #overlay h1 {
-    font-size: clamp(32px, 7vw, 64px);
-    letter-spacing: 0.15em; margin: 0 0 12px;
-    color: #00ffd0;
-    text-shadow: 0 0 12px #00ffd0, 2px 2px 0 #ff3df0;
-  }
-  #overlay p { color: #aaa; max-width: 480px; line-height: 1.6; }
-  #overlay button {
-    pointer-events: auto;
-    margin-top: 20px;
-    background: transparent; color: #ffd400;
-    border: 1px solid #ffd400;
-    padding: 10px 22px; font: inherit;
-    letter-spacing: 0.2em; text-transform: uppercase;
-    border-radius: 6px; cursor: pointer;
-  }
-  #overlay button:hover {
-    background: #ffd400; color: #000;
-    box-shadow: 0 0 24px rgba(255,212,0,0.6);
-  }
-  #overlay.hidden { display: none; }
-  .keys-hint { color: #00ffd0; font-size: 12px; letter-spacing: 0.2em;
-          margin-top: 16px; text-transform: uppercase; }
+  /* ---------- keycaps ---------- */
+  .kc { position: relative; width: 64px; height: 64px; border-radius: 12px; background: linear-gradient(#fbfaf6, #e4e1d8);
+    color: var(--ink); box-shadow: 0 5px 0 #a9a596, 0 8px 18px rgba(0,0,0,.35); display: grid; place-items: center;
+    font: 800 30px/1 var(--fc); transition: transform .06s, box-shadow .06s, background .1s; overflow: hidden; }
+  .kc.wide { width: 146px; height: 46px; font-size: 18px; letter-spacing: .14em; }
+  .kc.dn { transform: translateY(4px); box-shadow: 0 1px 0 #a9a596, 0 3px 8px rgba(0,0,0,.35); }
+  .kc.q-perfect { background: linear-gradient(#ffe479, var(--yellow)); }
+  .kc.q-good { background: linear-gradient(#ffffff, #f1efe6); }
+  .kc.q-bad { background: linear-gradient(#ff8a73, var(--red)); color: #fff; }
+  .kc .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--yellow2);
+    transform-origin: left; transform: scaleX(var(--p, 0)); opacity: 0; }
+  .kc.next .fill { opacity: 1; }
+  .kc.next.ripe .fill { background: var(--green); }
+  .kc svg { width: 26px; height: 26px; fill: currentColor; }
+  #keys { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 11;
+    display: grid; grid-template-columns: 64px 64px; gap: 12px 18px; justify-items: center; }
+  #keys .wide { grid-column: 1 / 3; }
 
-  #message {
-    position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%);
-    z-index: 20; pointer-events: none;
-    color: #ff3df0; font-size: clamp(28px, 6vw, 64px);
-    letter-spacing: 0.2em; text-transform: uppercase;
-    text-shadow: 0 0 16px #ff3df0, 2px 2px 0 #00ffd0;
-    opacity: 0; transition: opacity 0.2s;
+  /* ---------- touch pads ---------- */
+  #pads { position: fixed; inset: 0; z-index: 11; pointer-events: none; }
+  .pad { position: absolute; pointer-events: auto; touch-action: none; border-radius: 22px;
+    background: rgba(13,26,58,.42); border: 2px solid rgba(255,255,255,.55); display: grid; place-items: center;
+    color: #fff; overflow: hidden; transition: background .08s, transform .08s; }
+  .pad svg { width: 44%; max-width: 54px; height: auto; fill: currentColor; opacity: .95; }
+  .pad.leg { bottom: max(12px, env(safe-area-inset-bottom)); width: 25vw; height: 44vh; max-width: 240px; }
+  .pad.jump { width: 25vw; height: 22vh; max-width: 240px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 44vh + 10px);
+    background: rgba(255,210,63,.22); border-color: rgba(255,210,63,.8); }
+  .pad.jump svg { width: 34%; max-width: 40px; }
+  #pL, #pJL { left: max(12px, env(safe-area-inset-left)); }
+  #pR, #pJR { right: max(12px, env(safe-area-inset-right)); }
+  #pR svg { transform: scaleX(-1); }
+  .pad.dn { background: rgba(255,255,255,.55); transform: scale(.97); }
+  .pad.jump.dn { background: rgba(255,210,63,.75); }
+  .pad.q-perfect { background: rgba(255,210,63,.78); }
+  .pad.q-bad { background: rgba(224,68,43,.7); }
+  .pad .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: rgba(255,210,63,.28);
+    transform-origin: bottom; transform: scaleY(var(--p, 0)); opacity: 0; pointer-events: none; }
+  .pad.next .fill { opacity: 1; }
+  .pad.next.ripe .fill { background: rgba(57,194,122,.4); }
+
+  /* ---------- title ---------- */
+  #title { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center;
+    background: linear-gradient(90deg, rgba(8,17,42,.94) 0%, rgba(8,17,42,.82) 34%, rgba(8,17,42,0) 64%); }
+  #title .col { padding: 18px 0 18px calc(var(--menu-w) + 10px); max-width: 560px; display: flex; flex-direction: column; gap: clamp(8px, 2.2vh, 18px); }
+  .kick { font: 700 13px/1 var(--fc); letter-spacing: .3em; color: var(--yellow); }
+  #title h1 { margin: 0; font: 900 italic clamp(54px, 11.5vh, 112px)/.84 var(--fc); letter-spacing: -.01em; text-transform: uppercase; }
+  #title h1 span { display: block; }
+  #title h1 span + span { color: var(--yellow); margin-left: .32em; }
+  .event { align-self: flex-start; background: #fff; color: var(--ink); font: 800 italic clamp(16px, 3vh, 22px)/1 var(--fc);
+    letter-spacing: .08em; padding: 7px 18px 6px 14px; clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+  .tkeys { display: flex; align-items: flex-end; gap: 12px; margin-top: 4px; }
+  .tkeys .kc { width: clamp(46px, 9vh, 64px); height: clamp(46px, 9vh, 64px); font-size: clamp(22px, 4.4vh, 30px); }
+  .tkeys .kc.wide { width: clamp(110px, 20vh, 150px); height: clamp(46px, 9vh, 64px); font-size: clamp(14px, 2.6vh, 18px); }
+  .tkeys .ic { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--mute); }
+  .tkeys .ic svg { width: 18px; height: 18px; fill: currentColor; }
+  .tkeys .gap { width: 10px; }
+  .tpads { display: flex; gap: 10px; align-items: flex-end; }
+  .tpads div { border-radius: 14px; border: 2px solid rgba(255,255,255,.6); background: rgba(255,255,255,.08);
+    display: grid; place-items: center; width: 64px; height: 76px; }
+  .tpads div.j { height: 46px; border-color: rgba(255,210,63,.9); background: rgba(255,210,63,.18); }
+  .tpads svg { width: 28px; height: 28px; fill: #fff; }
+  .tpads .r svg { transform: scaleX(-1); }
+  .row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .seg { display: inline-flex; border: 2px solid rgba(255,255,255,.5); border-radius: 999px; overflow: hidden; }
+  .seg button { font: 800 italic 16px/1 var(--fc); letter-spacing: .1em; color: #fff; background: transparent; border: 0;
+    padding: 9px 16px 8px; cursor: pointer; }
+  .seg button.on { background: #fff; color: var(--ink); }
+  .pbline { font: 700 15px/1 var(--fc); letter-spacing: .12em; color: var(--mute); }
+  .pbline b { color: #fff; font-size: 20px; font-weight: 800; font-style: italic; margin-left: 6px; letter-spacing: .02em; }
+  .bigbtn { align-self: flex-start; font: 900 italic clamp(24px, 4.4vh, 32px)/1 var(--fc); letter-spacing: .08em; color: var(--ink);
+    background: var(--yellow); border: 0; padding: 12px 40px 11px 34px; cursor: pointer;
+    clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); transition: transform .08s, filter .15s; }
+  .bigbtn:hover { filter: brightness(1.08); transform: translateX(3px); }
+  .bigbtn:active { transform: scale(.96); }
+  #snd { position: absolute; right: 14px; bottom: 14px; width: 44px; height: 44px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.5); background: rgba(8,17,42,.6); color: #fff; cursor: pointer; display: grid; place-items: center; }
+  #snd svg { width: 22px; height: 22px; fill: currentColor; }
+  #snd .x { display: none; }
+  #snd.off .x { display: inline; }
+  #snd.off .w { display: none; }
+
+  /* ---------- photo finish ---------- */
+  #photo { position: fixed; inset: 0; z-index: 14; pointer-events: none; opacity: 0; transition: opacity .2s; }
+  #photo.on { opacity: 1; }
+  #photo .ln { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--red); }
+  #photo .lab { position: absolute; left: 50%; top: 14%; margin-left: 14px; background: #fff; color: var(--ink);
+    font: 800 italic 16px/1 var(--fc); letter-spacing: .18em; padding: 6px 12px 5px; }
+  #photo .t { position: absolute; left: 50%; top: calc(14% + 30px); margin-left: 14px; background: var(--navy); color: #fff;
+    font: 900 italic 42px/1 var(--fc); padding: 6px 14px 4px; font-variant-numeric: tabular-nums; }
+  #photo .t small { color: var(--yellow); font-size: 24px; margin-left: 10px; }
+  #flash { position: fixed; inset: 0; z-index: 15; background: #fff; opacity: 0; pointer-events: none; }
+  #flash.go { animation: flash .5s ease-out; }
+  @keyframes flash { from { opacity: .9; } to { opacity: 0; } }
+
+  /* ---------- results ---------- */
+  #res { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 10px;
+    background: radial-gradient(ellipse at center, rgba(8,17,42,.55), rgba(8,17,42,.85)); }
+  #res .card { width: min(820px, 100%); max-height: 100%; background: var(--paper); color: var(--ink); display: flex; flex-direction: column;
+    box-shadow: 0 20px 60px rgba(0,0,0,.5); animation: cardin .4s cubic-bezier(.2,1.2,.4,1); }
+  @keyframes cardin { from { transform: translateY(30px) skewX(-4deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  #res .hd { background: var(--navy); color: #fff; display: flex; justify-content: space-between; align-items: center;
+    padding: 9px 16px 8px; font: 800 italic 18px/1 var(--fc); letter-spacing: .1em; border-bottom: 4px solid var(--yellow); }
+  #res .hd span + span { color: var(--yellow); }
+  #res .bd { display: grid; grid-template-columns: 1fr 1.15fr; min-height: 0; }
+  #res .me { padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 10px; border-right: 1px solid #d9d4c6; }
+  .big { display: flex; align-items: center; gap: 14px; }
+  .medal { position: relative; width: 58px; height: 58px; flex: 0 0 58px; border-radius: 50%;
+    background: radial-gradient(circle at 34% 30%, #fff7cf 0 12%, #f5c518 40%, #b88400 100%); box-shadow: inset 0 0 0 4px rgba(255,255,255,.35), 0 4px 10px rgba(0,0,0,.25); }
+  .medal::after { content: '\2605'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 26px; color: rgba(90,60,0,.55); }
+  .medal.m2 { background: radial-gradient(circle at 34% 30%, #ffffff 0 12%, #c9cfd8 40%, #7d8796 100%); }
+  .medal.m2::after { color: rgba(40,50,70,.45); }
+  .medal.m3 { background: radial-gradient(circle at 34% 30%, #ffe2c4 0 12%, #d0884a 40%, #8a4f1e 100%); }
+  .medal.m3::after { color: rgba(70,30,0,.45); }
+  .medal.none { display: none; }
+  #rplace { font: 900 italic 64px/.9 var(--fc); }
+  #rplace sup { font-size: 26px; vertical-align: top; position: relative; top: 4px; }
+  #rtime { font: 900 italic 46px/.9 var(--fc); font-variant-numeric: tabular-nums; color: var(--navy2); }
+  #rtime small { font-size: 22px; margin-left: 2px; }
+  #rpb { align-self: flex-start; font: 800 italic 15px/1 var(--fc); letter-spacing: .14em; padding: 6px 12px 5px; background: #e8e3d6; color: #5a5f73; }
+  #rpb.new { background: var(--red); color: #fff; animation: pbpop .6s .2s both cubic-bezier(.2,1.8,.4,1); }
+  @keyframes pbpop { from { transform: scale(.3) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .stats div { background: #fff; border: 1px solid #e1dccf; padding: 7px 8px 6px; }
+  .stats b { display: block; font: 800 italic 22px/1 var(--fc); font-variant-numeric: tabular-nums; }
+  .stats small { display: block; font: 700 10px/1.1 var(--fc); letter-spacing: .12em; color: #6a7086; margin-top: 3px; }
+  .btns { display: flex; gap: 10px; margin-top: auto; flex-wrap: wrap; }
+  .btns .bigbtn { font-size: 24px; padding: 11px 26px 10px 24px; }
+  .ghost { font: 800 italic 18px/1 var(--fc); letter-spacing: .12em; background: transparent; color: var(--ink);
+    border: 2px solid var(--ink); padding: 10px 18px 9px; cursor: pointer; }
+  .ghost:hover { background: var(--ink); color: #fff; }
+  #rtable { list-style: none; margin: 0; padding: 8px 0; overflow: auto; }
+  #rtable li { display: grid; grid-template-columns: 34px 30px 1fr auto; align-items: center; gap: 6px; padding: 0 16px;
+    height: clamp(24px, 5.4vh, 34px); font: 700 16px/1 var(--fc); letter-spacing: .04em; border-bottom: 1px solid #e6e1d4;
+    animation: rowin .3s both; }
+  #rtable li:nth-child(1) { animation-delay: .05s } #rtable li:nth-child(2) { animation-delay: .1s } #rtable li:nth-child(3) { animation-delay: .15s }
+  #rtable li:nth-child(4) { animation-delay: .2s } #rtable li:nth-child(5) { animation-delay: .25s } #rtable li:nth-child(6) { animation-delay: .3s }
+  #rtable li:nth-child(7) { animation-delay: .35s } #rtable li:nth-child(8) { animation-delay: .4s }
+  @keyframes rowin { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+  #rtable .p { font: 900 italic 18px/1 var(--fc); }
+  #rtable .l { display: grid; place-items: center; width: 22px; height: 22px; background: var(--navy); color: #fff; font-size: 13px; }
+  #rtable .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #rtable .n i { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 2px; vertical-align: 0; box-shadow: inset 0 0 0 1px rgba(8,17,42,.35); }
+  #rtable .t { font: 800 italic 18px/1 var(--fc); font-variant-numeric: tabular-nums; }
+  #rtable li.you { background: var(--yellow); }
+  #rtable li.you .l { background: var(--ink); }
+  #rtable li.dnf .t { color: var(--red); }
+
+  /* ---------- rotate (phones in portrait) ---------- */
+  #rot { position: fixed; inset: 0; z-index: 60; background: var(--navy); display: none; place-items: center; text-align: center; padding: 30px; }
+  #rot svg { width: 64px; height: 64px; fill: var(--yellow); animation: tilt 1.6s ease-in-out infinite; }
+  #rot p { font: 800 italic 26px/1.1 var(--fc); letter-spacing: .06em; margin: 16px 0 0; }
+  @keyframes tilt { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+  @media (orientation: portrait) and (pointer: coarse) { #rot { display: grid; } }
+
+  /* ---------- small screens ---------- */
+  @media (max-height: 520px) {
+    #tmv { font-size: 26px; }
+    #clock .tm { min-width: 92px; padding: 3px 12px 4px 10px; }
+    #clock .ev { font-size: 11px; padding: 0 8px 0 10px; }
+    #place { font-size: 24px; padding: 5px 12px 5px 14px; min-width: 60px; }
+    #prog { top: 12px; width: 26vw; }
+    #tag { bottom: 50%; }
+    #res .me { padding: 10px 14px 12px; gap: 7px; }
+    #rplace { font-size: 48px; } #rtime { font-size: 36px; }
+    .stats b { font-size: 18px; }
+    .btns .bigbtn { font-size: 20px; padding: 9px 20px 8px; }
+    .ghost { font-size: 15px; padding: 8px 14px 7px; }
+    #rtable { padding: 4px 0; }
+    #rtable li { font-size: 14px; }
+    #res .hd { font-size: 15px; padding: 7px 14px 6px; }
   }
-  #message.show { opacity: 1; }
+  @media (max-width: 640px) {
+    #res .bd { grid-template-columns: 1fr; overflow: auto; }
+    #res .me { border-right: 0; border-bottom: 1px solid #d9d4c6; }
+    #title .col { padding-left: 18px; }
+  }
+  #smokeout { position: fixed; left: 8px; bottom: 8px; z-index: 99; max-height: 60vh; overflow: auto; margin: 0; padding: 8px 10px;
+    background: rgba(0,0,0,.85); color: #9f9; font: 11px/1.35 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
 </style>
 </head>
 <body>
+<canvas id="cv"></canvas>
+<div id="flash"></div>
 
-<div id="hud">
-  <div class="panel">
-    <span class="label">Time</span>
-    <b id="time">0.000</b>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-foot" viewBox="0 0 24 24"><path d="M10.2 2.2c2.9-.2 4.6 2.5 4.6 6.1 0 2.7-.9 4.3-1 6.2-.1 1.8.5 2.9.4 4.4-.2 2-1.6 3.1-3.4 3-1.9-.1-3-1.4-3.1-3.3-.1-1.7.6-2.8.3-4.6-.3-2-1.6-3.6-1.5-6.1.2-3.2 1.4-5.5 3.7-5.7z"/></symbol>
+    <symbol id="i-hurdle" viewBox="0 0 24 24"><path d="M3 14h18v3H3z"/><path d="M5 14h2v8H5zM17 14h2v8h-2z"/><path d="M4.5 11.5C6 5.5 9 3 12 3s6 2.5 7.5 8.5l-2 .6C16.3 7.2 14.3 5.1 12 5.1S7.7 7.2 6.5 12.1z"/><path d="M15.8 10.2l4.6.6-1.6 4.4z"/></symbol>
+    <symbol id="i-snd" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="w" d="M15.5 8.5a5 5 0 0 1 0 7l-1.4-1.4a3 3 0 0 0 0-4.2zM18.3 5.7a9 9 0 0 1 0 12.6l-1.4-1.4a7 7 0 0 0 0-9.8z"/><path class="x" d="M15 9.4l1.4-1.4 2.1 2.1 2.1-2.1L22 9.4l-2.1 2.1 2.1 2.1-1.4 1.4-2.1-2.1-2.1 2.1-1.4-1.4 2.1-2.1z"/></symbol>
+    <symbol id="i-rot" viewBox="0 0 24 24"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 3v13h10V5z"/></symbol>
+  </defs>
+</svg>
+
+<div id="hud" class="hide">
+  <div id="clock"><div class="ev">100M H</div><div class="tm"><span id="tmv">0.00</span>
+    <div class="sub"><span id="kmh">0</span>KM/H<i id="rhy"><b></b></i></div></div></div>
+  <div id="prog"><div class="rail"></div><div class="fin"></div></div>
+  <div id="place"><span id="plc">1</span><sup id="plcs">ST</sup></div>
+</div>
+<div id="tag"><span></span></div>
+
+<div id="keys" class="hide">
+  <div class="kc" id="kA"><i class="fill"></i>A</div>
+  <div class="kc" id="kL"><i class="fill"></i>L</div>
+  <div class="kc wide" id="kJ">SPACE</div>
+</div>
+<div id="pads" class="hide">
+  <div class="pad jump" id="pJL"><svg><use href="#i-hurdle"/></svg></div>
+  <div class="pad leg" id="pL"><i class="fill"></i><svg viewBox="0 0 24 24"><use href="#i-foot"/></svg></div>
+  <div class="pad jump" id="pJR"><svg><use href="#i-hurdle"/></svg></div>
+  <div class="pad leg" id="pR"><i class="fill"></i><svg viewBox="0 0 24 24"><use href="#i-foot"/></svg></div>
+</div>
+
+<div id="photo"><div class="ln"></div><div class="lab">PHOTO FINISH</div><div class="t"><span id="ptime">0.00</span><small id="pplace"></small></div></div>
+
+<div id="title">
+  <div class="col">
+    <div class="kick">LANE 1 &middot; THE FINAL</div>
+    <h1><span>Speed</span><span>Stars</span></h1>
+    <div class="event">100M HURDLES</div>
+    <div class="tkeys" id="tkeys">
+      <div class="ic"><div class="kc">A</div><svg viewBox="0 0 24 24"><use href="#i-foot"/></svg></div>
+      <div class="ic"><div class="kc">L</div><svg viewBox="0 0 24 24" style="transform:scaleX(-1)"><use href="#i-foot"/></svg></div>
+      <div class="gap"></div>
+      <div class="ic"><div class="kc wide">SPACE</div><svg viewBox="0 0 24 24"><use href="#i-hurdle"/></svg></div>
+    </div>
+    <div class="tpads hide" id="tpads">
+      <div><svg viewBox="0 0 24 24"><use href="#i-foot"/></svg></div>
+      <div class="r"><svg viewBox="0 0 24 24"><use href="#i-foot"/></svg></div>
+      <div class="j"><svg viewBox="0 0 24 24"><use href="#i-hurdle"/></svg></div>
+    </div>
+    <div class="row">
+      <div class="seg" id="modeSeg"><button data-m="normal">NORMAL</button><button data-m="easy">EASY</button></div>
+      <div class="pbline">PB<b id="tpb">--.--</b></div>
+    </div>
+    <button class="bigbtn" id="go">RACE</button>
   </div>
-  <div class="panel">
-    <span class="label">Distance</span>
-    <b id="dist">0 / 100m</b>
+  <button id="snd" aria-label="Sound"><svg viewBox="0 0 24 24"><use href="#i-snd"/></svg></button>
+</div>
+
+<div id="res" class="hide">
+  <div class="card">
+    <div class="hd"><span>100M HURDLES &middot; FINAL</span><span id="rmode">NORMAL</span></div>
+    <div class="bd">
+      <div class="me">
+        <div class="big"><i class="medal" id="rmedal"></i><span id="rplace">1<sup>ST</sup></span><span id="rtime">0.00</span></div>
+        <div id="rpb">PB</div>
+        <div class="stats">
+          <div><b id="rreact">0.00</b><small>REACTION</small></div>
+          <div><b id="rhurd">6/6</b><small>CLEAN HURDLES</small></div>
+          <div><b id="rrhy">0%</b><small>RHYTHM</small></div>
+        </div>
+        <div class="btns"><button class="bigbtn" id="again">RACE AGAIN</button><button class="ghost" id="tomenu">MENU</button></div>
+      </div>
+      <ol id="rtable"></ol>
+    </div>
   </div>
 </div>
 
-<div id="speedwrap">
-  <div id="speedbar"><div id="speedfill"></div></div>
-  <div id="speedhint">Alternate A / L &middot; Space to jump</div>
-</div>
-
-<div id="legkeys">
-  <div class="key" id="keyA">A<small>L LEG</small></div>
-  <div class="key" id="keyL">L<small>R LEG</small></div>
-</div>
-
-<div id="message"></div>
-
-<div id="overlay">
-  <div>
-    <h1>Speed Stars</h1>
-    <p>Sprint 100 meters over 6 hurdles. Alternate <b>A</b> and <b>L</b> in rhythm to move your legs.<br>
-       Tap <b>Space</b> to jump hurdles &mdash; generous timing.<br>
-       Easy mode: no faceplants, just keep alternating in any rhythm.</p>
-    <div class="keys-hint">A &middot; L &nbsp;&middot;&nbsp; Space</div>
-    <button id="startBtn">Click to start</button>
-  </div>
-</div>
+<div id="rot"><div><svg viewBox="0 0 24 24"><use href="#i-rot"/></svg><p>Turn your phone sideways</p></div></div>
+<pre id="smokeout" hidden></pre>
 
 <script type="importmap">
-{
-  "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
-  }
-}
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
 </script>
 
 <script type="module">
 import * as THREE from 'three';
 
-// ---------- scene ----------
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x080816);
-scene.fog = new THREE.Fog(0x080816, 50, 220);
+/* ============================================================
+   basics
+   ============================================================ */
+const HASH = location.hash;
+const TEST = /smoke|debug|check/.test(HASH);
+const SMOKE = /smoke/.test(HASH);
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
+const lerp = (a, b, t) => a + (b - a) * t;
+const sstep = (t) => { t = clamp(t); return t * t * (3 - 2 * t); };
+const TOUCH = matchMedia('(pointer: coarse)').matches || /touch/.test(HASH);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('speedstars.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('speedstars.' + k, JSON.stringify(v)); } catch (e) {} },
+};
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-document.body.appendChild(renderer.domElement);
-
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 500);
-camera.position.set(-3, 2.4, -4);
-camera.lookAt(0, 1, 5);
-
-// lights
-scene.add(new THREE.HemisphereLight(0x6677aa, 0x080808, 0.5));
-const sun = new THREE.DirectionalLight(0xffffff, 0.6);
-sun.position.set(20, 40, 10);
-sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
-sun.shadow.camera.left = -40; sun.shadow.camera.right = 40;
-sun.shadow.camera.top = 40; sun.shadow.camera.bottom = -40;
-scene.add(sun);
-
-// stadium lights (neon poles)
-function stadiumLight(x, z) {
-  const pole = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.15, 0.15, 12, 6),
-    new THREE.MeshStandardMaterial({ color: 0x222230 })
-  );
-  pole.position.set(x, 6, z);
-  scene.add(pole);
-  const head = new THREE.Mesh(
-    new THREE.BoxGeometry(1.6, 0.4, 0.6),
-    new THREE.MeshStandardMaterial({ color: 0xffd400, emissive: 0xffd400, emissiveIntensity: 1.2 })
-  );
-  head.position.set(x, 12, z);
-  scene.add(head);
-  const lamp = new THREE.PointLight(0xffeebb, 0.8, 30);
-  lamp.position.set(x, 11.5, z);
-  scene.add(lamp);
+/* ============================================================
+   race rules
+   ============================================================ */
+const LANE_W = 1.22, NL = 8, PL = 1;           // player runs lane 1, nearest the camera
+const laneX = (l) => (l - 4.5) * LANE_W;
+const HZ = [15, 30, 45, 60, 75, 90];
+const FIN = 100;
+const HURDLE_H = 0.84;
+const JUMP_H = 0.55;                           // peak hip lift over a hurdle
+const SIM_DT = 1 / 120;
+const MODES = {
+  // step timing windows are in seconds around the ideal step time for your current speed
+  normal: { vmax: 10.6, rMin: 0.45, spin: 0.085, eTol: 0.03, eFall: 0.12, lTol: 0.045, lFall: 0.16, stutter: 0.86, airT: 0.42, clear: 0.33, clip: 0.10, faceplant: true, field: [11.0, 11.35, 11.75, 12.2, 12.7, 13.3, 14.0] },
+  easy:   { vmax: 10.2, rMin: 0.72, spin: 0.06, eTol: 0.08, eFall: 0.14, lTol: 0.12, lFall: 0.3, stutter: 0.94, spinPush: 0.05, airT: 0.5, clear: 0.16, clip: 0.0, faceplant: false, field: [11.3, 11.75, 12.2, 12.7, 13.3, 14.0, 15.0] },
+};
+const ideal = (v, M) => 0.27 - 0.07 * clamp(v / M.vmax);
+function stepQuality(dt, id, M) {
+  const e = dt - id;
+  if (e < 0) { const x = -e - M.eTol; return x <= 0 ? 1 : Math.max(0.2, 1 - x / M.eFall); }
+  const x = e - M.lTol; return x <= 0 ? 1 : Math.max(0.12, 1 - x / M.lFall);
 }
-for (let z = 0; z <= 140; z += 20) {
-  stadiumLight(-6, z);
-  stadiumLight( 6, z);
-}
+const RIVAL_NAMES = ['QUICKLEY', 'DASHWOOD', 'HURDMAN', 'STRIDES', 'BLAZE', 'FLEETON', 'ZOOMER', 'SPRINGER', 'RUSHMORE', 'PACEY', 'SKIPWORTH', 'GALLOP'];
+const KITS = [
+  { s: 0xffd23f, sh: 0x0d1a3a, name: '#ffd23f' },       // you
+  { s: 0xd8342a, sh: 0xf2f2f2, name: '#d8342a' },
+  { s: 0x2f6fd6, sh: 0x1c2f66, name: '#2f6fd6' },
+  { s: 0x1f9e5a, sh: 0xf2f2f2, name: '#1f9e5a' },
+  { s: 0xf4f4f0, sh: 0xc8102e, name: '#f4f4f0' },
+  { s: 0xf07a1a, sh: 0x1c1c1c, name: '#f07a1a' },
+  { s: 0x7a3fc4, sh: 0xf2f2f2, name: '#7a3fc4' },
+  { s: 0x15a3b3, sh: 0x0f2a3a, name: '#15a3b3' },
+];
+const SKINS = [0x8a5a3c, 0xc68e64, 0x5e3a24, 0xe0b090, 0x9c6a48, 0x6e4430, 0xd4a07a, 0x4a2e1e];
+const HAIRS = [0x1a120c, 0x2a1a10, 0x0d0a08, 0x4a2c16, 0x14100c, 0x3a2414, 0x0d0a08, 0x22160e];
 
-// ---------- track ----------
-const TRACK_LENGTH = 140;
-const TRACK_WIDTH = 8;
-
-const trackMat = new THREE.MeshStandardMaterial({ color: 0xb53a2a, roughness: 0.9 });
-const track = new THREE.Mesh(new THREE.BoxGeometry(TRACK_WIDTH, 0.1, TRACK_LENGTH), trackMat);
-track.position.set(0, 0, TRACK_LENGTH/2 - 4);
-track.receiveShadow = true;
-scene.add(track);
-
-// lane lines
-const laneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x222222 });
-for (let i = -3; i <= 3; i += 2) {
-  const line = new THREE.Mesh(
-    new THREE.BoxGeometry(0.08, 0.11, TRACK_LENGTH),
-    laneMat
-  );
-  line.position.set(i, 0.06, TRACK_LENGTH/2 - 4);
-  scene.add(line);
-}
-
-// start/finish
-function lineAcross(z, color, h = 0.11) {
-  const m = new THREE.Mesh(
-    new THREE.BoxGeometry(TRACK_WIDTH, h, 0.4),
-    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.4 })
-  );
-  m.position.set(0, 0.06, z);
-  scene.add(m);
-  return m;
-}
-lineAcross(0, 0xffffff);
-const finishLine = lineAcross(100, 0x00ff80);
-const finishLight = new THREE.PointLight(0x00ff80, 1.6, 20);
-finishLight.position.set(0, 3, 100);
-scene.add(finishLight);
-
-// finish banner
-const banner = new THREE.Mesh(
-  new THREE.PlaneGeometry(TRACK_WIDTH, 1.6),
-  new THREE.MeshStandardMaterial({ color: 0x00ff80, emissive: 0x00ff80, emissiveIntensity: 0.6, side: THREE.DoubleSide })
-);
-banner.position.set(0, 4, 100);
-scene.add(banner);
-
-// distance markers every 10m
-for (let m = 10; m <= 90; m += 10) {
-  const mark = new THREE.Mesh(
-    new THREE.BoxGeometry(TRACK_WIDTH, 0.11, 0.1),
-    new THREE.MeshStandardMaterial({ color: 0xffffff })
-  );
-  mark.position.set(0, 0.06, m);
-  scene.add(mark);
-}
-
-// hurdles
-const HURDLE_HEIGHT = 0.85;
-const HURDLE_CLEAR  = 0.3; // jump height needed to clear
-const HURDLE_POSITIONS = [15, 30, 45, 60, 75, 90];
-const hurdles = [];
-const hurdlePostMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: 0.5 });
-const hurdleBarMat  = new THREE.MeshStandardMaterial({
-  color: 0xffd400, emissive: 0xffd400, emissiveIntensity: 0.35, roughness: 0.5,
-});
-
-function makeHurdle(z) {
-  const g = new THREE.Group();
-  // origin at base so it tips around X-axis cleanly
-  for (const x of [-1.2, 1.2]) {
-    const foot = new THREE.Mesh(
-      new THREE.BoxGeometry(0.08, 0.06, 0.7),
-      hurdlePostMat
-    );
-    foot.position.set(x, 0.03, 0);
-    foot.castShadow = true; g.add(foot);
-    const post = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.045, 0.045, HURDLE_HEIGHT, 8),
-      hurdlePostMat
-    );
-    post.position.set(x, HURDLE_HEIGHT/2, 0);
-    post.castShadow = true; g.add(post);
+/* ============================================================
+   sound: one sprite of real CC0 recordings (sfx/speed-stars-sfx.m4a, credits in sfx/CREDITS-speed-stars.txt)
+   ============================================================ */
+let MUTED = TEST || /mute/.test(HASH) ? true : store.get('mute', false);
+const SFX = (() => {
+  const MAP = {"ui":[[0.1,0.17]],"gun":[[0.47,0.47]],"step":[[1.14,0.2],[1.54,0.2],[1.94,0.2],[2.34,0.2],[2.74,0.2],[3.14,0.2]],"scuff":[[3.54,0.16],[3.9,0.17]],"land":[[4.27,0.36],[4.83,0.36]],"clip":[[5.39,0.5],[6.09,0.5],[6.79,0.5]],"clatter":[[7.49,0.55],[8.24,0.55]],"fall":[[8.99,0.9]],"grunt":[[10.09,0.33],[10.62,0.5]],"pant":[[11.32,1.95]],"cheer":[[13.47,4.05],[17.72,2.45]],"shutter":[[20.37,0.5]],"slow":[[21.07,2.22]]};
+  let ctx = null, buf = null, st = 0, master = null, last = {};
+  function init() {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    try { ctx = new AC(); } catch (e) { return; }
+    master = ctx.createGain(); master.gain.value = 0.9; master.connect(ctx.destination);
+    st = 1;
+    fetch('sfx/speed-stars-sfx.m4a').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+      .then((ab) => new Promise((ok, no) => ctx.decodeAudioData(ab, ok, no))).then((b) => { buf = b; st = 2; }).catch(() => { st = -1; });
   }
-  const bar = new THREE.Mesh(
-    new THREE.BoxGeometry(2.5, 0.08, 0.05),
-    hurdleBarMat
-  );
-  bar.position.set(0, HURDLE_HEIGHT - 0.04, 0);
-  bar.castShadow = true; g.add(bar);
-  // accent stripe
-  const stripe = new THREE.Mesh(
-    new THREE.BoxGeometry(2.5, 0.025, 0.052),
-    new THREE.MeshStandardMaterial({ color: 0xff3df0, emissive: 0xff3df0, emissiveIntensity: 0.4 })
-  );
-  stripe.position.set(0, HURDLE_HEIGHT - 0.12, 0.001);
-  g.add(stripe);
-
-  g.position.set(0, 0, z);
-  scene.add(g);
-  hurdles.push({ group: g, z, hit: false });
-}
-HURDLE_POSITIONS.forEach(makeHurdle);
-
-// grass / surrounding
-const grassMat = new THREE.MeshStandardMaterial({ color: 0x12331e, roughness: 1 });
-const grass = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), grassMat);
-grass.rotation.x = -Math.PI/2;
-grass.position.y = -0.05;
-grass.receiveShadow = true;
-scene.add(grass);
-
-// crowd seats (low-poly stands)
-function stands(x) {
-  const g = new THREE.Group();
-  for (let z = -4; z < TRACK_LENGTH; z += 6) {
-    const c = new THREE.Mesh(
-      new THREE.BoxGeometry(4, 2.5, 5.5),
-      new THREE.MeshStandardMaterial({ color: 0x18182a })
-    );
-    c.position.set(x, 1.25, z + 3);
-    g.add(c);
-    // crowd dots
-    for (let i = 0; i < 12; i++) {
-      const d = new THREE.Mesh(
-        new THREE.SphereGeometry(0.18, 6, 6),
-        new THREE.MeshStandardMaterial({
-          color: new THREE.Color().setHSL(Math.random(), 0.7, 0.5),
-          emissive: new THREE.Color().setHSL(Math.random(), 0.7, 0.2),
-        })
-      );
-      d.position.set(
-        x + (Math.random() - 0.5) * 3.5,
-        2.6 + Math.random() * 0.3,
-        z + Math.random() * 5
-      );
-      d.userData = { baseY: d.position.y, phase: Math.random() * 10 };
-      g.add(d);
-    }
+  // tiny fallback only used if the sprite can't load
+  function synth(name, o) {
+    const t = ctx.currentTime, dur = name === 'gun' ? 0.3 : name === 'cheer' ? 1.2 : 0.08;
+    const b = ctx.createBuffer(1, Math.max(1, (ctx.sampleRate * dur) | 0), ctx.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+    const s = ctx.createBufferSource(); s.buffer = b; const g = ctx.createGain(); g.gain.value = 0.25 * (o.vol ?? 1);
+    s.connect(g); g.connect(master); s.start(t);
   }
-  scene.add(g);
-  return g;
-}
-const leftCrowd = stands(-9);
-const rightCrowd = stands(9);
-
-// ---------- runner (anatomical) ----------
-const runner = new THREE.Group();
-scene.add(runner);
-
-const SKIN = 0xf2c79b;
-const SKIN_SHADE = 0xd9a672;
-const SHIRT = 0xff3df0;
-const SHORTS = 0x00ffd0;
-const SHORTS_SHADE = 0x00ccaa;
-const SHOE = 0x141420;
-const HAIR = 0x2a1a10;
-
-const skinMat       = new THREE.MeshStandardMaterial({ color: SKIN, roughness: 0.7 });
-const skinShadeMat  = new THREE.MeshStandardMaterial({ color: SKIN_SHADE, roughness: 0.75 });
-const shirtMat      = new THREE.MeshStandardMaterial({ color: SHIRT, roughness: 0.55 });
-const shortsMat     = new THREE.MeshStandardMaterial({ color: SHORTS, roughness: 0.5 });
-const shortsShadeMat= new THREE.MeshStandardMaterial({ color: SHORTS_SHADE, roughness: 0.5 });
-const shoeMat       = new THREE.MeshStandardMaterial({ color: SHOE, roughness: 0.6 });
-const hairMat       = new THREE.MeshStandardMaterial({ color: HAIR, roughness: 0.8 });
-
-// pelvis (root for body)
-const pelvis = new THREE.Group();
-pelvis.position.y = 1.0;
-runner.add(pelvis);
-
-// hips wedge
-const hips = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), shortsMat);
-hips.scale.set(1.15, 0.7, 0.95);
-hips.castShadow = true;
-pelvis.add(hips);
-
-// torso group — rotates around the spine for shoulder counter-swing
-const torsoGroup = new THREE.Group();
-torsoGroup.position.y = 0.05;
-pelvis.add(torsoGroup);
-
-// abs / waist
-const abs = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.18, 6, 12), shirtMat);
-abs.position.y = 0.2;
-abs.castShadow = true;
-torsoGroup.add(abs);
-
-// chest
-const chest = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), shirtMat);
-chest.scale.set(1.2, 0.85, 0.95);
-chest.position.y = 0.5;
-chest.castShadow = true;
-torsoGroup.add(chest);
-
-// neck
-const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.14, 10), skinMat);
-neck.position.y = 0.78;
-torsoGroup.add(neck);
-
-// head
-const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 14), skinMat);
-head.scale.set(0.95, 1.05, 1);
-head.position.y = 0.97;
-head.castShadow = true;
-torsoGroup.add(head);
-
-// hair: skull cap + back tuft + side flaps for a real haircut silhouette
-const hair = new THREE.Group();
-hair.position.copy(head.position);
-torsoGroup.add(hair);
-
-const hairCap = new THREE.Mesh(
-  new THREE.SphereGeometry(0.232, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.62),
-  hairMat
-);
-hairCap.position.set(0, 0, -0.01);
-hair.add(hairCap);
-
-// fringe sweeping over forehead
-const fringe = new THREE.Mesh(
-  new THREE.SphereGeometry(0.22, 16, 10, 0, Math.PI, 0, Math.PI * 0.32),
-  hairMat
-);
-fringe.position.set(0.03, 0.06, 0.03);
-fringe.rotation.x = -0.35;
-fringe.rotation.z = 0.15;
-hair.add(fringe);
-
-// back hair tuft
-const backHair = new THREE.Mesh(
-  new THREE.SphereGeometry(0.18, 12, 10),
-  hairMat
-);
-backHair.scale.set(1, 0.7, 0.7);
-backHair.position.set(0, -0.04, -0.13);
-hair.add(backHair);
-
-// face — parent group at head position so features animate with head bobs
-const face = new THREE.Group();
-face.position.copy(head.position);
-torsoGroup.add(face);
-
-const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-const irisMat = new THREE.MeshBasicMaterial({ color: 0x3a6b8c });
-const pupilMat = new THREE.MeshBasicMaterial({ color: 0x080808 });
-const lipMat = new THREE.MeshStandardMaterial({ color: 0xc46060, roughness: 0.6 });
-const browMat = hairMat;
-
-function makeEye(x) {
-  const g = new THREE.Group();
-  g.position.set(x, 0.02, 0.195);
-  const w = new THREE.Mesh(new THREE.SphereGeometry(0.034, 12, 10), eyeWhiteMat);
-  w.scale.set(1, 0.75, 0.7);
-  g.add(w);
-  const iris = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), irisMat);
-  iris.position.set(0, 0, 0.022);
-  g.add(iris);
-  const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 6), pupilMat);
-  pupil.position.set(0, 0, 0.032);
-  g.add(pupil);
-  face.add(g);
-  return g;
-}
-makeEye(-0.075);
-makeEye(0.075);
-
-// eyebrows
-function makeBrow(x) {
-  const b = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.012, 0.02), browMat);
-  b.position.set(x, 0.07, 0.205);
-  b.rotation.z = x < 0 ? 0.1 : -0.1;
-  face.add(b);
-}
-makeBrow(-0.075);
-makeBrow(0.075);
-
-// nose
-const nose = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.09, 8), skinShadeMat);
-nose.position.set(0, -0.02, 0.225);
-nose.rotation.x = Math.PI / 2;
-face.add(nose);
-const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), skinShadeMat);
-noseTip.position.set(0, -0.05, 0.235);
-face.add(noseTip);
-
-// mouth
-const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 8), lipMat);
-mouth.scale.set(1, 0.32, 0.4);
-mouth.position.set(0, -0.105, 0.205);
-face.add(mouth);
-
-// ears
-function makeEar(x) {
-  const ear = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 10), skinMat);
-  ear.scale.set(0.45, 1, 0.8);
-  ear.position.set(x, -0.005, 0.015);
-  face.add(ear);
-  const lobe = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), skinShadeMat);
-  lobe.position.set(x, -0.04, 0.02);
-  face.add(lobe);
-}
-makeEar(-0.21);
-makeEar(0.21);
-
-// chin/jaw shading
-const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 10), skinShadeMat);
-jaw.scale.set(0.95, 0.5, 0.85);
-jaw.position.set(0, -0.13, 0.02);
-face.add(jaw);
-
-// arm builder (deltoid, bicep, forearm, hand)
-function makeArm(side) {
-  const shoulder = new THREE.Group();
-  shoulder.position.set(side * 0.32, 0.62, 0);
-  torsoGroup.add(shoulder);
-
-  const delt = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), skinMat);
-  delt.scale.set(1, 0.9, 1);
-  delt.castShadow = true;
-  shoulder.add(delt);
-
-  const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.32, 6, 10), skinMat);
-  upper.position.y = -0.22;
-  upper.castShadow = true;
-  shoulder.add(upper);
-
-  const bicep = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), skinShadeMat);
-  bicep.scale.set(1, 1.6, 1);
-  bicep.position.set(0, -0.18, 0.045);
-  shoulder.add(bicep);
-
-  const elbow = new THREE.Group();
-  elbow.position.y = -0.42;
-  shoulder.add(elbow);
-
-  const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.28, 6, 10), skinMat);
-  forearm.position.y = -0.18;
-  forearm.castShadow = true;
-  elbow.add(forearm);
-
-  const hand = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), skinMat);
-  hand.scale.set(1, 0.85, 1.1);
-  hand.position.y = -0.36;
-  elbow.add(hand);
-
-  return { shoulder, elbow, bicep };
-}
-const armL = makeArm(-1);
-const armR = makeArm(+1);
-
-// leg builder
-function makeLeg(side) {
-  const hip = new THREE.Group();
-  hip.position.set(side * 0.14, 0, 0);
-  pelvis.add(hip);
-
-  const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.4, 6, 12), shortsMat);
-  thigh.position.y = -0.28;
-  thigh.castShadow = true;
-  hip.add(thigh);
-
-  // quad bulge on front
-  const quad = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), shortsShadeMat);
-  quad.scale.set(1, 1.7, 0.7);
-  quad.position.set(0, -0.28, 0.05);
-  hip.add(quad);
-
-  // hamstring bulge on back
-  const ham = new THREE.Mesh(new THREE.SphereGeometry(0.105, 10, 8), shortsShadeMat);
-  ham.scale.set(1, 1.5, 0.65);
-  ham.position.set(0, -0.32, -0.05);
-  hip.add(ham);
-
-  const knee = new THREE.Group();
-  knee.position.y = -0.56;
-  hip.add(knee);
-
-  const kneecap = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), skinMat);
-  kneecap.scale.set(1, 0.7, 1);
-  kneecap.position.set(0, 0.02, 0.04);
-  knee.add(kneecap);
-
-  const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.34, 6, 10), skinMat);
-  shin.position.y = -0.22;
-  shin.castShadow = true;
-  knee.add(shin);
-
-  // calf bulge on back
-  const calf = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), skinShadeMat);
-  calf.scale.set(1, 1.4, 0.7);
-  calf.position.set(0, -0.18, -0.06);
-  knee.add(calf);
-
-  const ankle = new THREE.Group();
-  ankle.position.y = -0.44;
-  knee.add(ankle);
-
-  const foot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.32), shoeMat);
-  foot.position.set(0, -0.04, 0.08);
-  foot.castShadow = true;
-  ankle.add(foot);
-
-  const stripe = new THREE.Mesh(
-    new THREE.BoxGeometry(0.165, 0.022, 0.33),
-    new THREE.MeshStandardMaterial({ color: 0xffd400, emissive: 0xffd400, emissiveIntensity: 0.4 })
-  );
-  stripe.position.set(0, -0.06, 0.08);
-  ankle.add(stripe);
-
-  return { hip, knee, ankle, quad, ham, calf };
-}
-const legL = makeLeg(-1);
-const legR = makeLeg(+1);
-
-// shadow plane (extra)
-const shadow = new THREE.Mesh(
-  new THREE.CircleGeometry(0.4, 16),
-  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 })
-);
-shadow.rotation.x = -Math.PI/2;
-shadow.position.y = 0.061;
-scene.add(shadow);
-
-// ---------- audio ----------
-const audio = (() => {
-  let ctx = null;
-  const ensure = () => {
-    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-    if (ctx.state === 'suspended') ctx.resume();
-    return ctx;
-  };
-  function tone({ freq=440, dur=0.1, type='sine', vol=0.15, slide=0 }) {
-    const c = ensure(); const t = c.currentTime;
-    const o = c.createOscillator(); const g = c.createGain();
-    o.type = type; o.frequency.setValueAtTime(freq, t);
-    if (slide) o.frequency.linearRampToValueAtTime(Math.max(20, freq+slide), t+dur);
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(vol, t+0.005);
-    g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
-    o.connect(g).connect(c.destination);
-    o.start(t); o.stop(t+dur+0.05);
+  function play(name, o = {}) {
+    if (MUTED || !ctx || ctx.state === 'closed') return;
+    const now = ctx.currentTime;
+    if (o.gap && last[name] && now - last[name] < o.gap) return;
+    last[name] = now;
+    const v = MAP[name];
+    if (st === 2 && v) {
+      const [off, len] = v[(Math.random() * v.length) | 0];
+      const s = ctx.createBufferSource(); s.buffer = buf; s.playbackRate.value = o.rate || 1;
+      const g = ctx.createGain(); g.gain.value = o.vol ?? 1;
+      s.connect(g);
+      if (o.pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = o.pan; g.connect(p); p.connect(master); } else g.connect(master);
+      s.start(now + (o.delay || 0), off, len);
+    } else if (st === -1) synth(name, o);
   }
-  function noise({ dur=0.1, vol=0.2, ff=1000 }) {
-    const c = ensure(); const t = c.currentTime;
-    const buf = c.createBuffer(1, Math.max(1, Math.floor(c.sampleRate*dur)), c.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i=0;i<d.length;i++) d[i] = Math.random()*2-1;
-    const s = c.createBufferSource(); s.buffer = buf;
-    const f = c.createBiquadFilter(); f.type='lowpass'; f.frequency.value=ff;
-    const g = c.createGain();
-    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+0.005);
-    g.gain.linearRampToValueAtTime(0, t+dur);
-    s.connect(f).connect(g).connect(c.destination);
-    s.start(t); s.stop(t+dur);
-  }
-  return {
-    resume: ensure,
-    step(pitch) { noise({ dur:0.06, vol:0.18, ff: 600 + pitch*200 }); },
-    jump() {
-      tone({ freq: 280, dur: 0.22, type: 'triangle', vol: 0.18, slide: 420 });
-      noise({ dur: 0.08, vol: 0.1, ff: 800 });
-    },
-    land() { noise({ dur: 0.08, vol: 0.2, ff: 400 }); },
-    hit() {
-      noise({ dur: 0.18, vol: 0.32, ff: 350 });
-      tone({ freq: 180, dur: 0.16, type: 'sawtooth', vol: 0.22, slide: -70 });
-    },
-    stumble() { tone({ freq: 200, dur:0.25, type:'sawtooth', vol:0.2, slide:-80 }); },
-    fall() {
-      tone({ freq: 180, dur:0.6, type:'sawtooth', vol:0.25, slide:-140 });
-      noise({ dur:0.4, vol:0.2, ff: 400 });
-    },
-    win() {
-      [523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone({freq:f,dur:0.15,type:'triangle',vol:0.22}),i*110));
-      setTimeout(()=>tone({freq:1568,dur:0.5,type:'triangle',vol:0.24}),470);
-    },
-    countTick(big=false) {
-      tone({ freq: big? 880 : 440, dur: big ? 0.25 : 0.12, type:'square', vol:0.2 });
-    },
-    crowd() {
-      // soft rumble
-      noise({ dur: 0.4, vol: 0.07, ff: 900 });
-    },
-  };
+  return { init, play, get state() { return st; } };
 })();
 
-// ---------- game state ----------
-const state = {
-  mode: 'menu', // menu | countdown | running | finished | crashed
-  pos: 0,            // meters along track
-  vel: 0,            // m/s
-  stridePhase: 0,    // 0..1 visual phase (leg cycle)
-  nextLeg: 'L',      // which leg should be pressed next
-  lastPressTime: 0,
-  lastPressKey: null,
-  totalStrides: 0,
-  rhythm: 0,         // 0..1 estimate of how "in rhythm" you are
-  stumble: 0,        // 0..1, decays
-  ragdoll: false,
-  ragdollVel: 0,
-  startTime: 0,
-  finishTime: 0,
-  countIn: 0,        // countdown seconds remaining
-  jumpY: 0,
-  jumpVel: 0,
-  grounded: true,
-};
+/* ============================================================
+   renderer + scene
+   ============================================================ */
+const canvas = $('cv');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const DPR_CAP = TOUCH ? 1.5 : 1.75;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_CAP));
+renderer.setSize(innerWidth, innerHeight, false);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene();
+const FOG = 0xc9b9a6;
+scene.fog = new THREE.Fog(FOG, 90, 330);
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 900);
 
-// HUD refs
-const timeEl = document.getElementById('time');
-const distEl = document.getElementById('dist');
-const speedFill = document.getElementById('speedfill');
-const speedHint = document.getElementById('speedhint');
-const keyAEl = document.getElementById('keyA');
-const keyLEl = document.getElementById('keyL');
-const messageEl = document.getElementById('message');
-const overlay = document.getElementById('overlay');
-
-function flash(msg, color = '#ff3df0') {
-  messageEl.textContent = msg;
-  messageEl.style.color = color;
-  messageEl.style.textShadow = `0 0 16px ${color}, 2px 2px 0 #00ffd0`;
-  messageEl.classList.add('show');
-  clearTimeout(flash._t);
-  flash._t = setTimeout(() => messageEl.classList.remove('show'), 700);
+// sky dome: golden-hour gradient
+{
+  const g = new THREE.SphereGeometry(600, 32, 16);
+  const m = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { top: { value: new THREE.Color(0x2c5fa8) }, mid: { value: new THREE.Color(0x8fb2d8) }, hor: { value: new THREE.Color(0xf3cf9c) } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'uniform vec3 top, mid, hor; varying vec3 vP; void main(){ float h = vP.y; vec3 c = h > 0.12 ? mix(mid, top, smoothstep(0.12, 0.6, h)) : mix(hor, mid, smoothstep(-0.02, 0.12, h)); gl_FragColor = vec4(c, 1.0); }',
+  });
+  scene.add(new THREE.Mesh(g, m));
 }
 
-// ---------- input ----------
-function pressLeg(which) {
-  if (state.mode !== 'running') return;
-  if (state.ragdoll) return;
+// lights: low warm sun from the infield side, cool sky fill
+const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x6a5440, 1.25);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffe0b5, 2.7);
+sun.castShadow = true;
+sun.shadow.mapSize.set(TOUCH ? 1024 : 2048, TOUCH ? 1024 : 2048);
+const SC = sun.shadow.camera; SC.left = -14; SC.right = 14; SC.top = 14; SC.bottom = -14; SC.near = 1; SC.far = 120;
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+scene.add(sun); scene.add(sun.target);
+const SUN_DIR = new THREE.Vector3(-0.55, 0.62, -0.42).normalize();
 
-  const now = performance.now() / 1000;
-  const dt = now - state.lastPressTime;
-
-  // visualize key
-  const el = which === 'L' ? keyAEl : keyLEl;
-  el.classList.add('active');
-  setTimeout(() => el.classList.remove('active'), 100);
-
-  // same leg twice => small slow, no crash
-  if (state.lastPressKey === which) {
-    state.vel *= 0.85;
-    audio.stumble();
-    state.lastPressTime = now;
-    state.lastPressKey = which;
-    return;
+/* ---------- geometry helpers ---------- */
+const _c = new THREE.Color();
+function paint(geo, fn) {
+  const p = geo.attributes.position, col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { _c.set(fn(p.getX(i), p.getY(i), p.getZ(i))); col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b; }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return geo;
+}
+function merge(list) {
+  const geos = list.map((g) => (g.index ? g.toNonIndexed() : g));
+  let n = 0; for (const g of geos) n += g.attributes.position.count;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  let o = 0;
+  for (const g of geos) {
+    pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3);
+    if (g.attributes.color) col.set(g.attributes.color.array, o * 3); else col.fill(1, o * 3, (o + g.attributes.position.count) * 3);
+    o += g.attributes.position.count;
   }
+  const m = new THREE.BufferGeometry();
+  m.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  m.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  m.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  m.computeBoundingSphere();
+  return m;
+}
+const box = (w, h, d, x = 0, y = 0, z = 0, color = 0xffffff) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), () => color);
+const vcMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
+function canvasTex(w, h, draw, repeat) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); draw(x, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
+  t.userData.redraw = () => { draw(x, w, h); t.needsUpdate = true; };
+  return t;
+}
+const FONT_C = "'Barlow Condensed', 'Arial Narrow', sans-serif";
 
-  // mashing too fast => just a soft cap, no crash
-  if (dt < 0.04 && state.lastPressKey !== null) {
-    state.vel = Math.min(14, state.vel + 0.4);
-    state.lastPressTime = now;
-    state.lastPressKey = which;
-    state.nextLeg = which === 'L' ? 'R' : 'L';
-    return;
+/* ---------- ground + track ---------- */
+const TRACK_HALF = NL * LANE_W / 2 + 0.3;        // 5.18
+const T0 = -30, T1 = 140;
+{
+  // infield + surrounds grass, mown stripes across the straight
+  const grassTex = canvasTex(64, 256, (x, w, h) => {
+    for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#4f8a3c' : '#5c9846'; x.fillRect(0, i * h / 8, w, h / 8); }
+    for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${Math.random() < .5 ? '30,60,20' : '120,170,90'},.12)`; x.fillRect(Math.random() * w, Math.random() * h, 1, 2); }
+  }, true);
+  grassTex.repeat.set(40, 12);
+  const grass = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }));
+  grass.rotation.x = -Math.PI / 2; grass.position.set(-60, -0.02, 50); grass.receiveShadow = true; scene.add(grass);
+
+  // the track: lanes as a repeating texture along the straight
+  const trackTex = canvasTex(1024, 128, (x, w, h) => {
+    x.fillStyle = '#b8462e'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 6000; i++) { const s = Math.random(); x.fillStyle = s < .5 ? 'rgba(90,22,12,.22)' : 'rgba(240,150,110,.16)'; x.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
+    x.fillStyle = '#f6f3ee';
+    for (let i = 0; i <= NL; i++) { const px = ((i - NL / 2) * LANE_W + TRACK_HALF) / (TRACK_HALF * 2) * w; x.fillRect(px - 2.5, 0, 5, h); }
+  }, true);
+  trackTex.repeat.set(1, (T1 - T0) / 1.3);
+  const track = new THREE.Mesh(new THREE.PlaneGeometry(TRACK_HALF * 2, T1 - T0), new THREE.MeshStandardMaterial({ map: trackTex, roughness: 0.92 }));
+  track.rotation.x = -Math.PI / 2; track.position.set(0, 0, (T0 + T1) / 2); track.receiveShadow = true; scene.add(track);
+
+  const parts = [];
+  // aprons + kerb
+  parts.push(box(1.8, 0.02, T1 - T0, TRACK_HALF + 0.9, -0.005, (T0 + T1) / 2, 0x8e4a3a));
+  parts.push(box(0.12, 0.06, T1 - T0, -TRACK_HALF - 0.06, 0.03, (T0 + T1) / 2, 0xe9e9e4));
+  parts.push(box(1.2, 0.02, T1 - T0, -TRACK_HALF - 0.72, -0.005, (T0 + T1) / 2, 0x9a4b38));
+  // start + finish lines, hurdle marks on the lane lines
+  parts.push(box(NL * LANE_W, 0.004, 0.06, 0, 0.003, -0.03, 0xffffff));
+  parts.push(box(NL * LANE_W, 0.004, 0.08, 0, 0.003, FIN + 0.04, 0xffffff));
+  for (const z of HZ) for (let i = 0; i <= NL; i++) parts.push(box(0.1, 0.004, 0.12, (i - NL / 2) * LANE_W, 0.003, z, 0x2f6fd6));
+  for (let z = 10; z < 100; z += 10) for (let i = 0; i <= NL; i++) parts.push(box(0.12, 0.004, 0.05, (i - NL / 2) * LANE_W, 0.003, z, 0xffffff));
+  // start blocks
+  for (let l = 1; l <= NL; l++) {
+    const x = laneX(l);
+    parts.push(box(0.08, 0.03, 0.9, x, 0.015, -0.85, 0x9aa0aa));
+    parts.push(box(0.36, 0.12, 0.05, x - 0.1, 0.06, -0.6, 0x2a2f3a), box(0.36, 0.14, 0.05, x + 0.1, 0.07, -0.95, 0x2a2f3a));
   }
+  const lines = new THREE.Mesh(merge(parts), vcMat); lines.receiveShadow = true; scene.add(lines);
 
-  // correct alternation
-  const idealMin = 0.07, idealMax = 0.6; // wide forgiving window
-  let boost = 0;
-  if (dt > 0.07 && dt < 1.5) {
-    // closer to ideal cadence = bigger boost
-    let quality;
-    if (dt >= idealMin && dt <= idealMax) {
-      quality = 1.0;
-    } else if (dt < idealMin) {
-      quality = 0.4; // too fast but not a trip
-    } else {
-      // too slow
-      quality = Math.max(0.2, 1 - (dt - idealMax) * 1.5);
+  // lane numbers painted before the start and after the finish
+  const numTex = canvasTex(1024, 128, (x, w, h) => {
+    x.clearRect(0, 0, w, h); x.fillStyle = '#f6f3ee'; x.font = `700 96px ${FONT_C}`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    for (let l = 1; l <= NL; l++) { x.save(); x.translate((l - 0.5) / NL * w, h / 2); x.rotate(Math.PI); x.fillText(String(l), 0, 6); x.restore(); }
+  });
+  const numMat = new THREE.MeshStandardMaterial({ map: numTex, transparent: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 });
+  for (const z of [-2.4, FIN + 1.8]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(NL * LANE_W, NL * LANE_W / 8), numMat);
+    m.rotation.x = -Math.PI / 2; m.position.set(0, 0.004, z); scene.add(m);
+  }
+  window.__redrawLater = [trackTex, numTex];
+}
+
+/* ---------- hurdles ---------- */
+const hurdleGeo = (() => {
+  const P = [];
+  const W = 1.16, x = W / 2 - 0.02;
+  for (const s of [-1, 1]) {
+    P.push(box(0.05, 0.035, 0.7, s * x, 0.018, -0.33, 0xd9dde4));            // L-shaped feet point back toward the start
+    P.push(box(0.035, HURDLE_H - 0.07, 0.035, s * x, (HURDLE_H - 0.07) / 2, 0, 0xc9ced8)); // uprights
+    P.push(box(0.06, 0.05, 0.06, s * x, 0.03, -0.66, 0x22262e));             // weights
+  }
+  const N = 7, seg = W / N;
+  for (let i = 0; i < N; i++) P.push(box(seg, 0.07, 0.022, -W / 2 + seg * (i + 0.5), HURDLE_H - 0.035, 0.02, i % 2 ? 0x15171c : 0xf7f7f3));
+  return merge(P);
+})();
+const hurdleMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.15 });
+const hurdles = [];   // hurdles[lane][i]
+for (let l = 1; l <= NL; l++) {
+  hurdles[l] = HZ.map((z) => {
+    const m = new THREE.Mesh(hurdleGeo, hurdleMat);
+    m.position.set(laneX(l), 0, z); m.castShadow = true; scene.add(m);
+    return { m, z, down: false, a: 0, av: 0, bounce: 0 };
+  });
+}
+function knockHurdle(l, i, speed) {
+  const h = hurdles[l][i]; if (h.down) return;
+  h.down = true; h.av = 4 + speed * 0.9; h.bounce = 0;
+}
+function resetHurdles() { for (let l = 1; l <= NL; l++) for (const h of hurdles[l]) { h.down = false; h.a = 0; h.av = 0; h.m.rotation.x = 0; h.m.position.y = 0; } }
+function animHurdles(dt) {
+  for (let l = 1; l <= NL; l++) for (const h of hurdles[l]) {
+    if (!h.down) continue;
+    if (h.a < 1.5 || h.av > 0.05) {
+      h.av += 9 * Math.sin(h.a) * dt; h.a += h.av * dt;
+      if (h.a > 1.5) { h.a = 1.5; h.av = -h.av * 0.28; if (Math.abs(h.av) < 0.5) h.av = 0; }
+      if (h.a < 0) { h.a = 0; h.av = Math.abs(h.av) * 0.3; }
+      h.m.rotation.x = h.a;
     }
-    boost = 2.6 + quality * 4.6; // m/s impulse target
-    state.rhythm = state.rhythm * 0.7 + quality * 0.3;
-  } else {
-    state.rhythm *= 0.5;
-    boost = 1.5;
   }
-
-  // accumulate as impulse onto velocity, capped
-  state.vel = Math.min(14, state.vel + boost * 0.5);
-  state.stumble = Math.max(0, state.stumble - 0.2);
-
-  state.lastPressTime = now;
-  state.lastPressKey = which;
-  state.nextLeg = which === 'L' ? 'R' : 'L';
-  state.totalStrides++;
-  audio.step(state.rhythm);
 }
 
-function tryJump() {
-  if (state.mode !== 'running' || state.ragdoll || !state.grounded) return;
-  state.jumpVel = 6.0;
-  state.grounded = false;
-  audio.jump();
+/* ---------- stadium ---------- */
+const crowdUniforms = { uT: { value: 0 }, uCheer: { value: 0 } };
+const glowTex = canvasTex(64, 64, (x, w, h) => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,250,230,1)'); g.addColorStop(.25, 'rgba(255,240,200,.55)'); g.addColorStop(1, 'rgba(255,230,180,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); });
+let adTex, clockTex, clockCtxState = { text: '0.00' };
+{
+  const R = rng(1234);
+  const crowd = [];   // [x,y,z,rotY,scale]
+  const standParts = [];
+  // A stand made of stepped rows. ox,oz = front-left corner, ux/uz = along-length direction, dx/dz = up-the-stand direction
+  function stand(ox, oz, along, outward, len, rows, baseY, depth, rise, dens, seatCol) {
+    const [ax, az] = along, [bx, bz] = outward;
+    const rot = Math.atan2(-bx, -bz);   // people face back toward the track
+    for (let r = 0; r < rows; r++) {
+      const y = baseY + r * rise, d0 = r * depth;
+      const cx = ox + ax * len / 2 + bx * (d0 + depth / 2), cz = oz + az * len / 2 + bz * (d0 + depth / 2);
+      const w = Math.abs(ax) * len + Math.abs(bx) * depth, dd = Math.abs(az) * len + Math.abs(bz) * depth;
+      standParts.push(box(w, y, dd, cx, y / 2, cz, r % 2 ? 0x8f94a0 : 0x9a9fab));
+      const sx = cx - bx * depth * 0.22, sz = cz - bz * depth * 0.22;
+      standParts.push(box(Math.abs(ax) * len + Math.abs(bx) * 0.3, 0.08, Math.abs(az) * len + Math.abs(bz) * 0.3, sx, y + 0.18, sz, seatCol(r)));
+      for (let s = 0.4; s < len; s += 0.62) {
+        if (R() > dens) continue;
+        if ((s % 16) < 1.4) continue;   // aisles
+        const px = ox + ax * s + bx * (d0 + depth * 0.45) + (R() - 0.5) * 0.12, pz = oz + az * s + bz * (d0 + depth * 0.45) + (R() - 0.5) * 0.12;
+        crowd.push([px, y, pz, rot + (R() - 0.5) * 0.5, 0.9 + R() * 0.2, r / rows]);
+      }
+    }
+    // back wall
+    const bd = rows * depth, top = baseY + rows * rise;
+    standParts.push(box(Math.abs(ax) * len + Math.abs(bx) * 0.4, top + 2.4, Math.abs(az) * len + Math.abs(bz) * 0.4,
+      ox + ax * len / 2 + bx * (bd + 0.2), (top + 2.4) / 2, oz + az * len / 2 + bz * (bd + 0.2), 0x6d7180));
+    return { bd, top };
+  }
+  const seatA = (r) => ((r >> 2) % 2 ? 0x1f3f8a : 0x264c9e);
+  const main = stand(TRACK_HALF + 3.6, T0 + 4, [0, 1], [1, 0], T1 - T0 - 8, 18, 1.3, 0.86, 0.44, 0.86, seatA);
+  const far = stand(-TRACK_HALF - 62, T1 - 10, [0, -1], [-1, 0], T1 - T0 - 20, 22, 1.0, 0.9, 0.5, 0.5, (r) => (r % 6 < 3 ? 0xd2a32a : 0x284a96));
+  stand(-46, T0 - 26, [1, 0], [0, -1], 66, 16, 1.0, 0.9, 0.5, 0.55, (r) => (r % 4 < 2 ? 0x264c9e : 0xb8442e));
+  // front wall + ad boards along the main stand
+  standParts.push(box(0.25, 1.3, T1 - T0 - 8, TRACK_HALF + 3.5, 0.65, (T0 + T1) / 2, 0x3c4152));
+  // main stand roof (cantilever) + fascia
+  const roofY = main.top + 5.2, roofX0 = TRACK_HALF + 2.0, roofX1 = TRACK_HALF + 3.6 + main.bd + 1;
+  const roof = new THREE.Mesh(merge([
+    box(roofX1 - roofX0, 0.35, T1 - T0 - 6, (roofX0 + roofX1) / 2, roofY, (T0 + T1) / 2, 0x51586a),
+    box(0.5, 1.1, T1 - T0 - 6, roofX0, roofY - 0.2, (T0 + T1) / 2, 0xe8e9ec),
+    ...Array.from({ length: 7 }, (_, i) => box(0.5, roofY, 0.5, roofX1 - 0.3, roofY / 2, T0 + 8 + i * 21, 0x4a5060)),
+  ]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }));
+  roof.rotation.z = 0; scene.add(roof);
+  // floodlight strip under the fascia + tall masts at the corners
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff6dc, fog: false });
+  for (let z = T0 + 6; z < T1 - 4; z += 6) {
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.35, 1.2), lampMat); lamp.position.set(roofX0 - 0.28, roofY - 0.45, z); scene.add(lamp);
+  }
+  for (const [x, z] of [[TRACK_HALF + 40, T0 - 30], [TRACK_HALF + 40, T1 + 25], [-80, T0 - 30], [-80, T1 + 25]]) {
+    standParts.push(box(1.0, 48, 1.0, x, 24, z, 0x5c6272));
+    const bank = new THREE.Mesh(new THREE.BoxGeometry(5, 3.4, 0.4), lampMat); bank.position.set(x, 49, z); bank.lookAt(0, 0, 50); scene.add(bank);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true, opacity: 0.85 }));
+    s.position.set(x, 49, z); s.scale.set(26, 26, 1); scene.add(s);
+  }
+  // photo-finish posts + the finish clock
+  standParts.push(box(0.12, 2.6, 0.12, TRACK_HALF + 1.3, 1.3, FIN, 0xdedfe3), box(0.34, 0.3, 0.4, TRACK_HALF + 1.3, 2.7, FIN, 0x1b1e26));
+  standParts.push(box(0.15, 2.0, 0.15, TRACK_HALF + 2.3, 1.0, FIN + 4, 0x2a2e38));
+  const sm = new THREE.Mesh(merge(standParts), vcMat); sm.receiveShadow = true; scene.add(sm);
+
+  clockTex = canvasTex(256, 96, (x, w, h) => {
+    x.fillStyle = '#05070c'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#ffd23f'; x.font = `800 italic 76px ${FONT_C}`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(clockCtxState.text, w / 2, h / 2 + 4);
+  });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1a1d26, roughness: 0.6 });
+  const clk = new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.0, 2.6), [dark, new THREE.MeshBasicMaterial({ map: clockTex, toneMapped: false }), dark, dark, dark, dark]);
+  clk.position.set(TRACK_HALF + 2.3, 2.4, FIN + 4); scene.add(clk);
+
+  // LED ad boards facing the track
+  adTex = canvasTex(2048, 64, (x, w, h) => {
+    const words = ['SPEED STARS', '100M HURDLES', 'GLITCHBOX', 'THE FINAL', 'LANE ONE'];
+    let px = 0, i = 0;
+    while (px < w) {
+      const bg = i % 2 ? '#0d1a3a' : '#e0442b', fg = i % 2 ? '#ffd23f' : '#ffffff';
+      x.font = `800 italic 44px ${FONT_C}`; const t = words[i % words.length], tw = x.measureText(t).width + 60;
+      x.fillStyle = bg; x.fillRect(px, 0, tw, h); x.fillStyle = fg; x.textBaseline = 'middle'; x.fillText(t, px + 30, h / 2 + 3);
+      px += tw; i++;
+    }
+  }, true);
+  adTex.repeat.set((T1 - T0) / 32, 1);
+  const adMat = new THREE.MeshBasicMaterial({ map: adTex, toneMapped: false });
+  const ad = new THREE.Mesh(new THREE.PlaneGeometry(T1 - T0 - 8, 0.9), adMat);
+  ad.position.set(TRACK_HALF + 2.6, 0.55, (T0 + T1) / 2); ad.rotation.y = -Math.PI / 2; scene.add(ad);
+  const adBack = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.1, T1 - T0 - 8), new THREE.MeshStandardMaterial({ color: 0x1b1e26 }));
+  adBack.position.set(TRACK_HALF + 2.69, 0.55, (T0 + T1) / 2); scene.add(adBack);
+
+  // crowd: two instanced meshes (shirts, heads) that bob in the vertex shader
+  const N = crowd.length;
+  const bodyG = new THREE.CylinderGeometry(0.19, 0.15, 0.62, 7).scale(1, 1, 0.72).translate(0, 0.5, 0);
+  const headG = new THREE.SphereGeometry(0.115, 8, 6).translate(0, 0.94, 0);
+  const ph = new Float32Array(N); for (let i = 0; i < N; i++) ph[i] = R() * 6.283;
+  const phAttr = new THREE.InstancedBufferAttribute(ph, 1);
+  bodyG.setAttribute('aPh', phAttr); headG.setAttribute('aPh', phAttr);
+  const crowdMat = (rough) => {
+    const m = new THREE.MeshStandardMaterial({ roughness: rough });
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uT = crowdUniforms.uT; sh.uniforms.uCheer = crowdUniforms.uCheer;
+      sh.vertexShader = 'uniform float uT; uniform float uCheer; attribute float aPh;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n transformed.y += 0.025 * sin(uT * 1.7 + aPh) + uCheer * 0.22 * max(0.0, sin(uT * 9.0 + aPh * 3.0));');
+    };
+    return m;
+  };
+  const bodies = new THREE.InstancedMesh(bodyG, crowdMat(0.9), N), heads = new THREE.InstancedMesh(headG, crowdMat(0.7), N);
+  const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+  const shirts = [0xe0442b, 0xffd23f, 0x2f6fd6, 0xf4f4f0, 0x1f9e5a, 0x0d1a3a, 0xf07a1a, 0x7a3fc4, 0xd8342a, 0x9ad0f5, 0x333333, 0xf2a0b6, 0x2a3550, 0x6b6f7a];
+  const grey = new THREE.Color(0x7d828e);
+  for (let i = 0; i < N; i++) {
+    const [x, y, z, r, s, row] = crowd[i];
+    Q.setFromAxisAngle(Y, r); V.set(x, y, z); S.set(s, s, s); M4.compose(V, Q, S);
+    bodies.setMatrixAt(i, M4); heads.setMatrixAt(i, M4);
+    const shade = 0.92 - 0.42 * row;
+    bodies.setColorAt(i, _c.set(shirts[(R() * shirts.length) | 0]).lerp(grey, 0.32).multiplyScalar(shade));
+    heads.setColorAt(i, _c.set(SKINS[(R() * SKINS.length) | 0]).multiplyScalar(0.6 + 0.4 * shade));
+  }
+  bodies.frustumCulled = heads.frustumCulled = false;
+  scene.add(bodies, heads);
 }
 
-document.addEventListener('keydown', (e) => {
+/* ============================================================
+   runner rig
+   ============================================================ */
+const LT = 0.46, LS = 0.45, SOLE = 0.075, TORSO_SH = 0.47, ARM_REACH = 0.64;
+const bodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0 });
+function taper(geo, f) { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const k = f(p.getY(i)); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } geo.computeVertexNormals(); return geo; }
+function buildRig(kit, skin, hair) {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const pelvis = new THREE.Group(); body.add(pelvis);
+  const meshes = [];
+  const add = (parent, geo) => { const m = new THREE.Mesh(geo, bodyMat); m.castShadow = true; parent.add(m); meshes.push(m); return m; };
+  add(pelvis, paint(new THREE.SphereGeometry(0.16, 12, 8).scale(1.15, 0.85, 0.9), () => kit.sh));
+  const torso = new THREE.Group(); pelvis.add(torso);
+  add(torso, paint(taper(new THREE.CylinderGeometry(0.17, 0.145, 0.5, 14, 4).translate(0, 0.25, 0), (y) => 1 + 0.12 * Math.sin(clamp(y / 0.5) * Math.PI)).scale(1, 1, 0.62),
+    (x, y) => (y > 0.38 && Math.abs(x) > 0.1 ? skin : y < 0.05 ? kit.sh : kit.s)));
+  const head = new THREE.Group(); head.position.y = 0.53; torso.add(head);
+  add(head, merge([
+    paint(new THREE.CylinderGeometry(0.05, 0.06, 0.12, 8).translate(0, 0.02, 0), () => skin),
+    paint(new THREE.SphereGeometry(0.105, 14, 10).scale(0.92, 1.05, 1).translate(0, 0.16, 0.01), (x, y, z) => (y > 0.19 && z < 0.07 ? hair : y > 0.215 ? hair : skin)),
+  ]));
+  const sh = [], el = [], hip = [], kn = [], an = [];
+  for (const s of [-1, 1]) {
+    const S = new THREE.Group(); S.position.set(s * 0.2, 0.45, 0); torso.add(S);
+    add(S, paint(new THREE.CapsuleGeometry(0.048, 0.22, 4, 8).translate(0, -0.14, 0), () => skin));
+    const E = new THREE.Group(); E.position.y = -0.29; S.add(E);
+    add(E, merge([paint(new THREE.CapsuleGeometry(0.04, 0.19, 4, 8).translate(0, -0.12, 0), () => skin), paint(new THREE.SphereGeometry(0.048, 8, 6).scale(0.8, 1.15, 1).translate(0, -0.29, 0.01), () => skin)]));
+    const H = new THREE.Group(); H.position.set(s * 0.095, -0.03, 0); pelvis.add(H);
+    add(H, paint(taper(new THREE.CapsuleGeometry(0.082, LT - 0.1, 4, 10).translate(0, -LT / 2, 0), (y) => lerp(0.78, 1.05, clamp((y + LT) / LT))), (x, y) => (y > -0.17 ? kit.sh : skin)));
+    const K = new THREE.Group(); K.position.y = -LT; H.add(K);
+    add(K, paint(taper(new THREE.CapsuleGeometry(0.062, LS - 0.08, 4, 10).translate(0, -LS / 2, 0), (y) => 1 + 0.22 * Math.max(0, Math.sin(clamp((y + LS * 0.75) / (LS * 0.75)) * Math.PI))), (x, y) => (y < -LS + 0.09 ? 0xf2f2f2 : skin)));
+    const A = new THREE.Group(); A.position.y = -LS; K.add(A);
+    add(A, paint(new THREE.BoxGeometry(0.095, 0.075, 0.25).translate(0, -0.035, 0.065), (x, y) => (y < -0.06 ? 0xf4f4f4 : kit.shoe || 0x1a1d26)));
+    sh.push(S); el.push(E); hip.push(H); kn.push(K); an.push(A);
+  }
+  return { root, body, pelvis, torso, head, sh, el, hip, kn, an, meshes, phi: 0 };
+}
+
+/* ---------- pose ---------- */
+// keyframes per leg, u = 0 at this leg's foot strike (radians: thigh flex fwd +, knee flex +, ankle toes-up +)
+const K_TH = [[0, 0.38], [0.1, 0.08], [0.22, -0.44], [0.32, -0.36], [0.46, 0.12], [0.62, 0.98], [0.75, 1.16], [0.88, 0.78], [1, 0.38]];
+const K_KN = [[0, 0.24], [0.1, 0.42], [0.22, 0.32], [0.35, 1.5], [0.48, 2.15], [0.62, 1.9], [0.78, 0.9], [0.9, 0.32], [1, 0.24]];
+const K_AN = [[0, 0.12], [0.1, 0.02], [0.22, -0.62], [0.36, -0.2], [0.55, 0.28], [0.8, 0.34], [0.95, 0.18], [1, 0.12]];
+function kf(T, u) {
+  u -= Math.floor(u); const n = T.length - 1;
+  let i = 0; while (i < n - 1 && u > T[i + 1][0]) i++;
+  const p1 = T[i], p2 = T[i + 1], p0 = T[(i - 1 + n) % n], p3 = T[(i + 2) % n];
+  const t = (u - p1[0]) / (p2[0] - p1[0]);
+  const a = p0[1], b = p1[1], c = p2[1], d = p3[1];
+  return 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t);
+}
+function newPose() { return { th: [0, 0], kn: [0, 0], an: [0, 0], ab: [0, 0], sh: [0, 0], el: [0, 0], shz: [0, 0], lean: 0, twist: 0, pz: 0, roll: 0, handsDown: 0 }; }
+const PA = newPose(), PB = newPose();
+function poseRun(o, phi, amp, lean) {
+  for (let s = 0; s < 2; s++) {
+    const u = phi + s * 0.5, uo = u + 0.5, ot = kf(K_TH, uo);
+    o.th[s] = kf(K_TH, u) * amp; o.kn[s] = 0.12 + (kf(K_KN, u) - 0.12) * amp; o.an[s] = kf(K_AN, u) * amp; o.ab[s] = 0;
+    o.sh[s] = 0.12 + (ot - 0.38) * 0.95 * amp; o.el[s] = 1.4 + (ot - 0.38) * 0.28; o.shz[s] = 0.08;
+  }
+  o.lean = lean; o.twist = 0.12 * Math.sin(phi * 6.283) * amp; o.pz = 0; o.roll = 0; o.handsDown = 0;
+}
+function poseStand(o, t, sway) {
+  for (let s = 0; s < 2; s++) { o.th[s] = 0.03; o.kn[s] = 0.07; o.an[s] = 0; o.ab[s] = 0.04; o.sh[s] = 0.05 + sway * 0.04 * Math.sin(t * 1.3 + s); o.el[s] = 0.35; o.shz[s] = 0.12; }
+  o.lean = 0.02; o.twist = sway * 0.05 * Math.sin(t * 0.7); o.pz = 0; o.roll = 0; o.handsDown = 0;
+}
+function poseBlocks(o, set) {
+  // set = 0: on your marks (low, knee down) .. 1: set (hips up)
+  o.th[0] = lerp(1.25, 0.86, set); o.kn[0] = lerp(2.2, 1.7, set); o.an[0] = 0.35;
+  o.th[1] = lerp(0.85, 0.28, set); o.kn[1] = lerp(2.4, 1.2, set); o.an[1] = 0.45;
+  o.ab[0] = o.ab[1] = 0.02; o.el[0] = o.el[1] = 0.05; o.sh[0] = o.sh[1] = 1.5; o.shz[0] = o.shz[1] = 0.14; o.twist = 0; o.roll = 0;
+  o.pz = lerp(-0.5, -0.46, set); o.lean = 1.55; o.handsDown = 1;
+}
+function poseHurdle(o, a, lead, lean) {
+  const L = lead, T = 1 - lead;
+  o.th[L] = lerp(1.15, 1.5, sstep(a / 0.35)) - 0.8 * sstep((a - 0.55) / 0.45); o.kn[L] = lerp(1.0, 0.1, sstep(a / 0.3)) + 0.15 * sstep((a - 0.6) / 0.4); o.an[L] = 0.3; o.ab[L] = 0;
+  o.th[T] = lerp(-0.4, 0.9, sstep((a - 0.2) / 0.8)); o.kn[T] = lerp(0.6, 1.9, sstep(a / 0.35)); o.an[T] = 0.1; o.ab[T] = 1.15 * Math.sin(Math.PI * clamp(a * 1.1));
+  o.sh[T] = 1.35; o.el[T] = 0.35; o.shz[T] = 0.1;     // arm opposite the lead leg reaches
+  o.sh[L] = -0.55; o.el[L] = 1.3; o.shz[L] = 0.35;
+  o.lean = lean + 0.42 * Math.sin(Math.PI * a); o.twist = (lead ? -1 : 1) * 0.2 * Math.sin(Math.PI * a); o.pz = 0; o.roll = 0; o.handsDown = 0;
+}
+function blendPose(o, b, k) {
+  if (k <= 0) return; if (k > 1) k = 1;
+  for (const f of ['th', 'kn', 'an', 'ab', 'sh', 'el', 'shz']) { o[f][0] = lerp(o[f][0], b[f][0], k); o[f][1] = lerp(o[f][1], b[f][1], k); }
+  o.lean = lerp(o.lean, b.lean, k); o.twist = lerp(o.twist, b.twist, k); o.pz = lerp(o.pz, b.pz, k); o.roll = lerp(o.roll, b.roll, k); o.handsDown = lerp(o.handsDown, b.handsDown, k);
+}
+function applyPose(rig, o, lift, airK) {
+  // pelvis height from leg FK so the lower foot meets the track (in the air: a fixed hip height)
+  let hmax = 0;
+  for (let s = 0; s < 2; s++) { const h = (LT * Math.cos(o.th[s]) + LS * Math.cos(o.th[s] - o.kn[s])) * Math.cos(o.ab[s] * 0.8); if (h > hmax) hmax = h; }
+  const py = lerp(hmax + SOLE, 0.9, airK || 0);
+  let lean = o.lean;
+  if (o.handsDown > 0) { const need = Math.acos(clamp((ARM_REACH - py) / TORSO_SH, -1, 1)); lean = lerp(lean, need, o.handsDown); }
+  rig.pelvis.position.set(0, py + lift, o.pz);
+  rig.pelvis.rotation.set(0, -o.twist * 0.5, 0);
+  rig.torso.rotation.set(lean, o.twist, 0);
+  rig.head.rotation.set(-lean * 0.6, 0, 0);
+  for (let s = 0; s < 2; s++) {
+    const side = s ? 1 : -1;
+    rig.hip[s].rotation.set(-o.th[s], 0, side * o.ab[s]);
+    rig.kn[s].rotation.x = o.kn[s];
+    rig.an[s].rotation.x = -o.an[s];
+    const shv = o.handsDown > 0 ? lerp(o.sh[s], lean, o.handsDown) : o.sh[s];
+    rig.sh[s].rotation.set(-shv, 0, side * o.shz[s]);
+    rig.el[s].rotation.x = -o.el[s];
+  }
+  rig.body.rotation.z = o.roll;
+}
+
+/* ---------- build runners ---------- */
+const runners = [];   // index 0 = player
+function makeRunners(seed) {
+  for (const r of runners) scene.remove(r.rig.root);
+  runners.length = 0;
+  const R = rng(seed);
+  const names = RIVAL_NAMES.slice().sort(() => R() - 0.5);
+  for (let l = 1; l <= NL; l++) {
+    const kit = KITS[l - 1];
+    const si = (R() * SKINS.length) | 0;
+    const rig = buildRig(kit, SKINS[si], HAIRS[si]);
+    rig.root.position.set(laneX(l), 0, 0);
+    scene.add(rig.root);
+    runners.push({ lane: l, rig, kit, name: l === PL ? 'YOU' : (String.fromCharCode(65 + ((R() * 26) | 0)) + '. ' + names[l]), traj: null, finishT: Infinity, hitIdx: 0 });
+  }
+}
+makeRunners(7);
+
+/* ============================================================
+   rivals: each one's whole race is simulated at the gun
+   ============================================================ */
+function simRival(prof, M, R) {
+  const N = 120 * 48, pos = new Float32Array(N), vel = new Float32Array(N), af = new Float32Array(N);
+  let p = -0.1, v = 0, air = false, a0 = 0, nh = 0, finishT = Infinity; const hits = [];
+  const takeoff = HZ.map(() => 2.05 + (R ? (R() - 0.5) * 0.5 : 0));
+  const clips = HZ.map(() => (R ? R() < prof.clipP : false));
+  for (let i = 0; i < N; i++) {
+    const t = i * SIM_DT;
+    if (t > prof.react) {
+      if (!air) {
+        const vt = p > FIN + 0.5 ? 1.8 : prof.vmax;
+        const tau = p > FIN + 0.5 ? 0.9 : prof.tau;
+        v += (vt - v) / tau * SIM_DT;
+      } else v -= 0.25 * SIM_DT;
+      if (!air && nh < HZ.length && p >= HZ[nh] - takeoff[nh]) { air = true; a0 = t; }
+    }
+    let aa = -1;
+    if (air) { const a = (t - a0) / M.airT; if (a >= 1) air = false; else aa = a; }
+    const pp = p; p += v * SIM_DT;
+    if (nh < HZ.length && pp < HZ[nh] && p >= HZ[nh]) { if (clips[nh]) { hits.push({ t, h: nh }); v *= 0.86; } nh++; }
+    if (finishT === Infinity && pp < FIN && p >= FIN) finishT = t - SIM_DT + (FIN - pp) / (p - pp) * SIM_DT;
+    pos[i] = p; vel[i] = v; af[i] = aa;
+  }
+  return { pos, vel, af, hits, finishT, N };
+}
+function rivalForTime(target, M, R, react) {
+  // binary search top speed so a clean race lands on the target time
+  let lo = 6, hi = 13;
+  const prof = { vmax: 10, tau: 1.25, react, clipP: 0 };
+  for (let k = 0; k < 18; k++) { prof.vmax = (lo + hi) / 2; const r = simRival(prof, M, null); if (r.finishT > target) lo = prof.vmax; else hi = prof.vmax; }
+  prof.vmax = (lo + hi) / 2; prof.clipP = 0.07;
+  return simRival(prof, M, R);
+}
+function setupRivals(seed, M) {
+  const R = rng(seed * 7 + 3);
+  const field = M.field.map((t) => t + (R() - 0.5) * 0.3).sort(() => R() - 0.5);
+  let k = 0;
+  for (const r of runners) {
+    r.hitIdx = 0; r.rig.phi = R();
+    if (r.lane === PL) continue;
+    r.traj = rivalForTime(field[k++], M, R, 0.13 + R() * 0.09);
+    r.finishT = r.traj.finishT;
+  }
+}
+function sampleTraj(tr, t) {
+  const f = clamp(t / SIM_DT, 0, tr.N - 1.001), i = f | 0, k = f - i;
+  const a0 = tr.af[i], a1 = tr.af[i + 1], a = a0 < 0 ? a1 : a1 < 0 ? a0 : lerp(a0, a1, k);
+  return [lerp(tr.pos[i], tr.pos[i + 1], k), lerp(tr.vel[i], tr.vel[i + 1], k), a];
+}
+
+/* ============================================================
+   game state
+   ============================================================ */
+const G = { mode: 'title', modeName: store.get('mode', 'normal') === 'easy' ? 'easy' : 'normal', M: null, simT: 0, acc: 0, ts: 1, tsTarget: 1,
+  gunT: 0, setHold: 1.2, stageT: 0, stageReal: 0, cam: 'orbit', camZ: 0, shake: 0, photoArmed: false, freeze: 0, seed: 1, results: null, paused: false, lockUntil: 0, realT: 0 };
+G.M = MODES[G.modeName];
+const P = {};
+function resetPlayer() {
+  Object.assign(P, { pos: -0.05, v: 0, y: 0, air: false, airT0: -99, lead: 0, r: 0.6, lastLeg: null, lastStepT: 0, steps: 0, qSum: 0, perfect: 0,
+    react: null, firstStepT: null, stumble: 0, stutter: 0, fallen: false, fallT: 0, fallV: 0, finished: false, finishT: null, nextH: 0,
+    clean: 0, clips: 0, stutters: 0, spins: 0, jumps: 0, phi: 0, phBase: 0, phT: 0, phDur: 0.3, lastQ: 1, dnf: false, landT: -9 });
+}
+resetPlayer();
+
+/* ---------- input ---------- */
+function simNow() {
+  let t = G.simT + G.acc;
+  if (!window.__SS_HOLD && G.wall) t += Math.min(0.05, (performance.now() - G.wall) / 1000) * G.scaleNow;
+  return t;
+}
+function press(leg) {
+  const t = simNow();
+  flashKey(leg);
+  if (G.mode !== 'race' || G.paused) return;
+  if (P.fallen || P.finished || P.air) return;
+  const M = G.M, id = ideal(P.v, M);
+  if (P.steps === 0) {
+    P.react = t - G.gunT; P.firstStepT = t;
+    stepAccepted(clamp(1 - (P.react - 0.3) / 0.6, 0.35, 1), leg, t);
+    return;
+  }
+  if (leg === P.lastLeg) {             // same leg twice: stutter
+    P.v *= M.stutter; P.r *= 0.75; P.stutter = 0.28; P.lastStepT = t; P.stutters++;
+    keyQuality(leg, 'bad'); SFX.play('scuff', { vol: 0.7 });
+    return;
+  }
+  const dt = t - P.lastStepT;
+  if (dt < M.spin) {                    // way too fast: feet spin, no drive (easy mode still creeps forward)
+    if (M.spinPush) { P.v += (M.vmax * 0.45 - P.v) * M.spinPush; } else P.v *= 0.97;
+    P.r *= 0.85; P.lastLeg = leg; P.lastStepT = t; P.spins++;
+    advancePhase(t, id * 0.6); keyQuality(leg, 'bad'); SFX.play('step', { vol: 0.25, rate: 1.2, gap: 0.05 });
+    return;
+  }
+  stepAccepted(stepQuality(dt, id, M), leg, t);
+}
+function stepAccepted(q, leg, t) {
+  const M = G.M;
+  P.r = P.r * 0.7 + q * 0.3;
+  const vT = M.vmax * (M.rMin + (1 - M.rMin) * P.r);
+  P.v += (vT - P.v) * (vT > P.v ? 0.22 * q : 0.1);
+  P.lastLeg = leg; P.lastStepT = t; P.steps++; P.qSum += q; P.lastQ = q; if (q > 0.95) P.perfect++;
+  advancePhase(t, ideal(P.v, M));
+  keyQuality(leg, q > 0.95 ? 'perfect' : q > 0.6 ? 'good' : 'bad');
+  SFX.play('step', { vol: 0.55 + 0.4 * q, rate: 0.94 + Math.random() * 0.12, pan: leg === 'L' ? -0.15 : 0.15 });
+}
+function advancePhase(t, dur) {
+  P.phBase = Math.ceil(P.phi * 2 - 0.1) / 2;           // the foot strike this press makes
+  P.phT = t; P.phDur = Math.max(0.12, dur);
+}
+function jump() {
+  const t = simNow();
+  flashKey('J');
+  if (G.mode !== 'race' || G.paused || P.air || P.fallen || P.finished || P.steps === 0 || P.v < 1) return;
+  P.air = true; P.airT0 = t; P.jumps++;
+  P.lead = Math.round(P.phi * 2) % 2 ? 0 : 1;
+  SFX.play('grunt', { vol: 0.5, rate: 0.95 + Math.random() * 0.1, gap: 0.6 });
+}
+function jumpYAt(t) { const a = (t - P.airT0) / G.M.airT; return a >= 0 && a <= 1 ? 4 * JUMP_H * a * (1 - a) : 0; }
+
+/* ---------- simulation ---------- */
+function stepPlayer(dt) {
+  const M = G.M, t = G.simT;
+  if (P.fallen) { P.fallV = Math.max(0, P.fallV - 6 * dt); P.pos += P.fallV * dt; return; }
+  const prev = P.pos;
+  if (P.finished) {
+    P.v = Math.max(0, P.v - 2.4 * dt);
+    if (P.air) { if (t - P.airT0 >= M.airT) { P.air = false; P.y = 0; } else P.y = jumpYAt(t); }
+    P.pos += P.v * dt; return;
+  }
+  if (P.air) {
+    if (t - P.airT0 >= M.airT) land(t);
+    else { P.y = jumpYAt(t); P.v = Math.max(0, P.v - 0.25 * dt); }
+  } else if (P.steps > 0) {
+    const over = (t - P.lastStepT) - ideal(P.v, M) * 1.3;
+    if (over > 0) P.v = Math.max(0, P.v - (1.5 + 5 * clamp(over / 0.4)) * dt);
+  }
+  P.stumble = Math.max(0, P.stumble - dt); P.stutter = Math.max(0, P.stutter - dt);
+  P.pos += P.v * dt;
+  if (P.nextH < HZ.length && prev < HZ[P.nextH] && P.pos >= HZ[P.nextH]) {
+    const tc = t - dt + (HZ[P.nextH] - prev) / (P.pos - prev) * dt;
+    crossHurdle(P.nextH, jumpYAt(tc));
+    P.nextH++;
+  }
+  if (!P.fallen && prev < FIN && P.pos >= FIN) {
+    P.finishT = (t - dt + (FIN - prev) / (P.pos - prev) * dt) - G.gunT;
+    P.finished = true; onFinish();
+  }
+}
+function land(t) {
+  P.air = false; P.y = 0; P.landT = t;
+  P.lastStepT = t - ideal(P.v, G.M) * 0.5; P.lastLeg = null;
+  P.phBase = Math.round(P.phi * 2) / 2; P.phi = P.phBase; P.phT = t; P.phDur = ideal(P.v, G.M);
+  SFX.play('land', { vol: 0.8 });
+}
+function crossHurdle(i, yc) {
+  const M = G.M;
+  if (yc >= M.clear) { P.clean++; return; }
+  knockHurdle(PL, i, P.v);
+  if (yc > 0 && yc >= M.clip) {
+    P.v *= 0.8; P.r *= 0.85; P.stumble = 0.55; P.clips++;
+    G.shake = Math.max(G.shake, 0.25); tag('CLIPPED', 'warn');
+    SFX.play('clip', { vol: 0.9 }); SFX.play('clatter', { vol: 0.6, delay: 0.12 });
+  } else if (M.faceplant && P.v > 3) {
+    P.fallen = true; P.fallT = G.simT; P.fallV = P.v * 0.55; P.v = 0; P.clips++; P.dnf = true;
+    G.shake = 0.6; G.tsTarget = 0.35; tag('DOWN!', 'warn');
+    SFX.play('clip', { vol: 1 }); SFX.play('fall', { vol: 1, delay: 0.18 }); SFX.play('clatter', { vol: 0.7, delay: 0.1 });
+  } else {
+    P.v *= P.v > 3 ? 0.5 : 0.4; P.r *= 0.7; P.stumble = 0.8; P.clips++;
+    G.shake = Math.max(G.shake, 0.4); tag('OOF', 'warn');
+    SFX.play('clip', { vol: 1 }); SFX.play('clatter', { vol: 0.8, delay: 0.1 });
+  }
+}
+function stepSim(dt) {
+  G.simT += dt;
+  if (G.mode === 'marks' || G.mode === 'set') {
+    G.stageT += dt;
+    if (G.mode === 'marks' && G.stageT > 1.7) { G.mode = 'set'; G.stageT = 0; tag('SET', ''); }
+    else if (G.mode === 'set' && G.stageT > G.setHold) gun();
+    return;
+  }
+  if (G.mode === 'race' || G.mode === 'photo' || G.mode === 'post' || G.mode === 'results') {
+    stepPlayer(dt);
+    const rt = G.simT - G.gunT;
+    for (const r of runners) {
+      if (!r.traj) continue;
+      while (r.hitIdx < r.traj.hits.length && r.traj.hits[r.hitIdx].t <= rt) { const h = r.traj.hits[r.hitIdx++]; knockHurdle(r.lane, h.h, 8); }
+    }
+    if (G.mode === 'race') {
+      if (!P.finished && !P.fallen && !G.photoArmed && P.v > 3 && (FIN - P.pos) / P.v < 0.32) {
+        G.photoArmed = true; G.cam = 'photo'; G.tsTarget = 0.3; SFX.play('slow', { vol: 0.6 });
+      }
+      if (P.fallen && G.simT - P.fallT > 2.2) showResults();
+      else if (!P.finished && rt > 45) { P.dnf = true; showResults(); }
+    }
+  }
+}
+function gun() {
+  G.mode = 'race'; G.gunT = G.simT; G.cam = 'track'; G.camZ = 0;
+  tag('', ''); SFX.play('gun', { vol: 1 }); $('hud').classList.remove('pre');
+  P.lastStepT = G.simT;
+}
+function onFinish() {
+  showControls(false);
+  G.mode = 'photo'; G.freeze = 1.5; G.ts = 0; G.tsTarget = 0; G.cam = 'photo';
+  $('cv').classList.add('photo'); $('photo').classList.add('on');
+  const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+  const place = 1 + runners.filter((r) => r.lane !== PL && r.finishT < P.finishT).length;
+  $('ptime').textContent = P.finishT.toFixed(2); $('pplace').textContent = ordinal(place);
+  SFX.play('shutter', { vol: 0.9 }); SFX.play('cheer', { vol: 0.75, delay: 0.25 });
+  crowdUniforms.uCheer.value = 1;
+}
+function ordinal(n) { return n + (n % 10 === 1 && n !== 11 ? 'ST' : n % 10 === 2 && n !== 12 ? 'ND' : n % 10 === 3 && n !== 13 ? 'RD' : 'TH'); }
+
+/* ============================================================
+   flow
+   ============================================================ */
+function startRace() {
+  SFX.init();
+  G.M = MODES[G.modeName];
+  G.seed = SMOKE ? (G.seed + 1) : ((Math.random() * 1e9) | 0);
+  resetPlayer(); resetHurdles();
+  setupRivals(G.seed, G.M);
+  G.mode = 'marks'; G.stageT = 0; G.setHold = 1.0 + rng(G.seed)() * 0.9; G.simT = 0; G.acc = 0; G.ts = 1; G.tsTarget = 1;
+  G.cam = 'start'; G.photoArmed = false; G.freeze = 0; G.results = null; G.shake = 0;
+  crowdUniforms.uCheer.value = 0;
+  $('cv').classList.remove('photo'); $('photo').classList.remove('on');
+  $('title').classList.add('hide'); $('res').classList.add('hide'); $('hud').classList.remove('hide'); $('hud').classList.add('pre');
+  showControls(true);
+  tag('ON YOUR MARKS', '');
+  buildProg(); hudLast.t = hudLast.kmh = hudLast.plc = ''; updateHud();
+}
+function toTitle() {
+  G.mode = 'title'; G.cam = 'orbit'; G.ts = 1; G.tsTarget = 1;
+  resetPlayer(); resetHurdles(); for (const r of runners) { r.traj = null; r.finishT = Infinity; }
+  crowdUniforms.uCheer.value = 0;
+  $('cv').classList.remove('photo'); $('photo').classList.remove('on');
+  $('res').classList.add('hide'); $('hud').classList.add('hide'); $('title').classList.remove('hide');
+  showControls(false); tag('', '');
+  paintTitle();
+}
+function showResults() {
+  if (G.mode === 'results') return;
+  G.mode = 'results'; G.tsTarget = 1; G.lockUntil = G.realT + 0.7;
+  $('cv').classList.remove('photo'); $('photo').classList.remove('on');
+  showControls(false); tag('', '');
+  const rows = runners.map((r) => ({ lane: r.lane, name: r.name, kit: r.kit, t: r.lane === PL ? (P.dnf || P.finishT == null ? Infinity : P.finishT) : r.finishT, me: r.lane === PL }));
+  rows.sort((a, b) => a.t - b.t || a.lane - b.lane);
+  const me = rows.findIndex((r) => r.me), place = me + 1, finished = !P.dnf && P.finishT != null;
+  const key = 'pb.' + G.modeName, oldPb = store.get(key, null);
+  let newPb = false;
+  if (finished && (oldPb == null || P.finishT < oldPb - 1e-9)) { newPb = true; store.set(key, +P.finishT.toFixed(3)); }
+  G.results = { rows, place, finished, newPb, time: P.finishT, pb: store.get(key, null) };
+  $('rmode').textContent = G.modeName === 'easy' ? 'EASY' : 'NORMAL';
+  $('rmedal').className = 'medal ' + (finished && place <= 3 ? 'm' + place : 'none');
+  $('rplace').innerHTML = finished ? place + '<sup>' + ordinal(place).slice(-2) + '</sup>' : 'DNF';
+  $('rtime').innerHTML = finished ? P.finishT.toFixed(2) + '<small>s</small>' : (P.fallen ? 'FELL' : '');
+  const pbEl = $('rpb');
+  pbEl.className = newPb ? 'new' : '';
+  pbEl.textContent = newPb ? (oldPb == null ? 'FIRST TIME ON THE BOARD' : 'NEW PB  -' + (oldPb - P.finishT).toFixed(2)) : (G.results.pb != null ? 'PB ' + G.results.pb.toFixed(2) : 'NO PB YET');
+  $('rreact').textContent = P.react != null ? P.react.toFixed(3) : '-';
+  $('rhurd').textContent = P.clean + '/' + HZ.length;
+  $('rrhy').textContent = P.steps ? Math.round(P.qSum / P.steps * 100) + '%' : '-';
+  const ol = $('rtable'); ol.innerHTML = '';
+  rows.forEach((r, i) => {
+    const li = document.createElement('li');
+    li.className = (r.me ? 'you' : '') + (isFinite(r.t) ? '' : ' dnf');
+    li.innerHTML = `<span class="p">${isFinite(r.t) ? i + 1 : '-'}</span><span class="l">${r.lane}</span><span class="n"><i style="background:${r.kit.name}"></i>${r.name}</span><span class="t">${isFinite(r.t) ? r.t.toFixed(2) : 'DNF'}</span>`;
+    ol.appendChild(li);
+  });
+  $('res').classList.remove('hide'); $('hud').classList.add('hide');
+  if (finished && G.modeName === 'normal' && !TEST && window.GLITCHBOX && GLITCHBOX.score) { try { GLITCHBOX.score(+P.finishT.toFixed(2), { low: true }); } catch (e) {} }
+  if (finished) SFX.play('pant', { vol: 0.45, delay: 0.3 });
+}
+
+/* ============================================================
+   HUD + controls
+   ============================================================ */
+const tagEl = $('tag');
+let tagTimer = 0;
+function tag(text, cls) {
+  clearTimeout(tagTimer);
+  if (!text) { tagEl.className = ''; return; }
+  tagEl.querySelector('span').textContent = text;
+  tagEl.className = ''; void tagEl.offsetWidth; tagEl.className = 'on ' + (cls || '');
+  if (cls === 'warn') tagTimer = setTimeout(() => { tagEl.className = ''; }, 900);
+}
+function showControls(on) {
+  $('keys').classList.toggle('hide', !on || TOUCH);
+  $('pads').classList.toggle('hide', !on || !TOUCH);
+}
+const keyEls = { L: [$('kA'), $('pL')], R: [$('kL'), $('pR')], J: [$('kJ'), $('pJL'), $('pJR')] };
+function flashKey(k) {
+  for (const el of keyEls[k]) { el.classList.add('dn'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('dn'), 90); }
+}
+function keyQuality(k, q) {
+  for (const el of keyEls[k]) {
+    el.classList.remove('q-perfect', 'q-good', 'q-bad'); void el.offsetWidth; el.classList.add('q-' + q);
+    clearTimeout(el._q); el._q = setTimeout(() => el.classList.remove('q-perfect', 'q-good', 'q-bad'), 160);
+  }
+}
+const progDots = [];
+function buildProg() {
+  const pr = $('prog');
+  pr.querySelectorAll('.hz,.dot').forEach((e) => e.remove()); progDots.length = 0;
+  for (const z of HZ) { const d = document.createElement('i'); d.className = 'hz'; d.style.left = (z / FIN * 100) + '%'; pr.appendChild(d); }
+  for (const r of runners) { const d = document.createElement('i'); d.className = 'dot' + (r.lane === PL ? ' me' : ''); pr.appendChild(d); progDots.push(d); }
+}
+let hudLast = { t: '', kmh: '', plc: '' };
+function updateHud() {
+  if (G.mode === 'title' || G.mode === 'results') return;
+  const rt = G.mode === 'marks' || G.mode === 'set' ? 0 : (P.finished ? P.finishT : G.simT - G.gunT);
+  const tt = rt.toFixed(2);
+  if (tt !== hudLast.t) { $('tmv').textContent = tt; hudLast.t = tt; }
+  const k = (P.v * 3.6).toFixed(0);
+  if (k !== hudLast.kmh) { $('kmh').textContent = k; hudLast.kmh = k; }
+  $('rhy').firstChild.style.transform = `scaleX(${P.steps ? P.r.toFixed(3) : 0})`;
+  let place = 1;
+  for (let i = 0; i < runners.length; i++) {
+    const r = runners[i], p = r.lane === PL ? P.pos : r.curPos || 0;
+    if (r.lane !== PL && p > P.pos + 0.01) place++;
+    if (progDots[i]) progDots[i].style.left = (clamp(p / FIN) * 100).toFixed(2) + '%';
+  }
+  if (P.finished) place = 1 + runners.filter((r) => r.lane !== PL && r.finishT < P.finishT).length;
+  const pl = String(place);
+  if (pl !== hudLast.plc) { $('plc').textContent = pl; $('plcs').textContent = ordinal(place).slice(-2); hudLast.plc = pl; }
+  // rhythm cue on the next leg
+  const id = ideal(P.v, G.M), since = simNow() - P.lastStepT;
+  const p = G.mode === 'race' && P.steps > 0 && !P.air && !P.fallen && !P.finished ? clamp(since / id) : 0;
+  for (const leg of ['L', 'R']) {
+    const isNext = p > 0 && P.lastLeg !== leg;
+    for (const el of keyEls[leg]) {
+      el.classList.toggle('next', isNext); el.classList.toggle('ripe', isNext && since >= id - G.M.eTol);
+      if (isNext) el.style.setProperty('--p', p.toFixed(3));
+    }
+  }
+  // the finish clock at the line
+  const ct = rt.toFixed(2);
+  if (ct !== clockCtxState.text && (G.realT * 20 | 0) % 2 === 0) { clockCtxState.text = ct; clockTex.userData.redraw(); }
+}
+function paintTitle() {
+  for (const b of $('modeSeg').children) b.classList.toggle('on', b.dataset.m === G.modeName);
+  const pb = store.get('pb.' + G.modeName, null);
+  $('tpb').textContent = pb != null ? (+pb).toFixed(2) : '--.--';
+  $('tkeys').classList.toggle('hide', TOUCH); $('tpads').classList.toggle('hide', !TOUCH);
+  $('snd').classList.toggle('off', MUTED);
+}
+
+/* ---------- events ---------- */
+addEventListener('keydown', (e) => {
+  const c = e.code;
+  if (['Space', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'ArrowDown'].includes(c)) e.preventDefault();
   if (e.repeat) return;
-  if (e.code === 'KeyA' || e.code === 'ArrowLeft')  pressLeg('L');
-  if (e.code === 'KeyL' || e.code === 'ArrowRight') pressLeg('R');
-  if (e.code === 'Space') { e.preventDefault(); tryJump(); }
+  if (G.mode === 'title') {
+    if (c === 'Enter' || c === 'Space') { SFX.init(); SFX.play('ui'); startRace(); }
+    else if (c === 'KeyE' || c === 'KeyN' || c === 'Tab') { if (c === 'Tab') e.preventDefault(); setMode(G.modeName === 'easy' ? 'normal' : 'easy'); }
+    else if (c === 'KeyM') toggleMute();
+    return;
+  }
+  if (G.mode === 'results') {
+    if (G.realT < G.lockUntil) return;
+    if (c === 'Enter' || c === 'Space') { SFX.play('ui'); startRace(); }
+    else if (c === 'Escape') toTitle();
+    return;
+  }
+  if (c === 'Escape') { toTitle(); return; }
+  if (c === 'KeyA' || c === 'ArrowLeft') press('L');
+  else if (c === 'KeyL' || c === 'ArrowRight') press('R');
+  else if (c === 'Space' || c === 'ArrowUp' || c === 'KeyW') jump();
 });
-
-// touch support
-keyAEl.addEventListener('pointerdown', () => pressLeg('L'));
-keyLEl.addEventListener('pointerdown', () => pressLeg('R'));
-
-// ---------- crash / ragdoll ----------
-function crash() {
-  if (state.ragdoll) return;
-  state.ragdoll = true;
-  state.ragdollVel = state.vel;
-  audio.fall();
-  flash('FACEPLANT!', '#ff3030');
-  setTimeout(() => endRun(false), 1800);
+function bindPad(el, fn) {
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); fn(); });
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
+bindPad($('pL'), () => press('L')); bindPad($('pR'), () => press('R'));
+bindPad($('pJL'), jump); bindPad($('pJR'), jump);
+bindPad($('kA'), () => press('L')); bindPad($('kL'), () => press('R')); bindPad($('kJ'), jump);
+function setMode(m) { G.modeName = m; G.M = MODES[m]; store.set('mode', m); SFX.play('ui'); paintTitle(); }
+function toggleMute() { MUTED = !MUTED; if (!TEST) store.set('mute', MUTED); SFX.init(); paintTitle(); if (!MUTED) SFX.play('ui'); }
+for (const b of $('modeSeg').children) b.addEventListener('click', () => { SFX.init(); setMode(b.dataset.m); b.blur(); });
+$('go').addEventListener('click', (e) => { e.currentTarget.blur(); SFX.init(); SFX.play('ui'); startRace(); });
+$('again').addEventListener('click', (e) => { e.currentTarget.blur(); if (G.realT < G.lockUntil) return; SFX.play('ui'); startRace(); });
+$('tomenu').addEventListener('click', (e) => { e.currentTarget.blur(); SFX.play('ui'); toTitle(); });
+$('snd').addEventListener('click', (e) => { e.currentTarget.blur(); toggleMute(); });
 
-function endRun(won) {
-  if (state.mode === 'finished' || state.mode === 'crashed') return;
-  state.mode = won ? 'finished' : 'crashed';
-  state.finishTime = (performance.now() / 1000) - state.startTime;
-  if (won) audio.win();
-  setTimeout(() => {
-    overlay.classList.remove('hidden');
-    const h1 = overlay.querySelector('h1');
-    const p = overlay.querySelector('p');
-    const btn = document.getElementById('startBtn');
-    if (won) {
-      h1.textContent = `FINISH ${state.finishTime.toFixed(3)}s`;
-      h1.style.color = '#00ff80';
-      h1.style.textShadow = '0 0 16px #00ff80, 2px 2px 0 #ffd400';
-      let medal = '';
-      if (state.finishTime < 10) medal = '🥇 World class!';
-      else if (state.finishTime < 13) medal = '🥈 Pro';
-      else if (state.finishTime < 17) medal = '🥉 Solid';
-      else medal = 'Finisher';
-      p.innerHTML = `${medal}<br>${state.totalStrides} strides &middot; avg rhythm ${(state.rhythm*100|0)}%`;
-      btn.textContent = 'Run again';
-    } else {
-      h1.textContent = 'CRASHED';
-      h1.style.color = '#ff3030';
-      h1.style.textShadow = '0 0 16px #ff3030, 2px 2px 0 #ffd400';
-      p.innerHTML = `You made it <b>${state.pos.toFixed(1)}m</b>.<br>Slower, more rhythmic taps win. Find the beat.`;
-      btn.textContent = 'Try again';
-    }
-  }, won ? 1200 : 0);
-}
-
-// ---------- update loop ----------
-const clock = new THREE.Clock();
-
-function update(dt) {
-  // crowd bobbing
-  const t = performance.now() * 0.005;
-  for (const grp of [leftCrowd, rightCrowd]) {
-    for (const c of grp.children) {
-      if (c.userData?.baseY) c.position.y = c.userData.baseY + Math.sin(t + c.userData.phase) * 0.05;
-    }
-  }
-
-  if (state.mode === 'countdown') {
-    state.countIn -= dt;
-    if (state.countIn <= 0) {
-      state.mode = 'running';
-      state.startTime = performance.now() / 1000;
-      state.lastPressTime = state.startTime;
-      flash('GO!', '#00ff80');
-      audio.countTick(true);
-    } else {
-      const n = Math.ceil(state.countIn);
-      if (flash._lastCount !== n) {
-        flash._lastCount = n;
-        flash(String(n), '#ffd400');
-        audio.countTick(false);
-      }
-    }
-  }
-
-  if (state.mode === 'running' || state.mode === 'crashed') {
-    if (!state.ragdoll) {
-      // friction / decay if not pressing
-      const sincePress = (performance.now() / 1000) - state.lastPressTime;
-      const decay = sincePress > 0.8 ? 1.2 : 0.3;
-      state.vel = Math.max(0, state.vel - decay * dt);
-      state.stumble = Math.max(0, state.stumble - dt * 0.5);
-
-      state.pos += state.vel * dt;
-
-      // jump physics
-      if (!state.grounded) {
-        state.jumpVel -= 14 * dt;
-        state.jumpY += state.jumpVel * dt;
-        if (state.jumpY <= 0) {
-          state.jumpY = 0;
-          state.jumpVel = 0;
-          state.grounded = true;
-          audio.land();
-        }
-      }
-
-      // hurdle collision
-      for (const h of hurdles) {
-        if (h.hit) continue;
-        const dz = state.pos - h.z;
-        if (Math.abs(dz) < 0.35 && state.jumpY < HURDLE_CLEAR) {
-          h.hit = true;
-          audio.hit();
-          flash('CLIP!', '#ffd400');
-          state.vel *= 0.75;
-        }
-      }
-
-      // stride phase animation based on velocity
-      const stridesPerSec = Math.max(0.4, state.vel * 0.45);
-      state.stridePhase = (state.stridePhase + stridesPerSec * dt) % 1;
-    } else {
-      // ragdoll forward slide
-      state.ragdollVel = Math.max(0, state.ragdollVel - dt * 6);
-      state.pos += state.ragdollVel * dt;
-      state.vel = state.ragdollVel;
-    }
-  }
-
-  // animate knocked-over hurdles
-  for (const h of hurdles) {
-    if (h.hit && h.group.rotation.x < Math.PI/2.2) {
-      h.group.rotation.x = Math.min(Math.PI/2.2, h.group.rotation.x + dt * 6);
-    }
-  }
-
-  // place runner
-  runner.position.z = state.pos;
-  runner.position.x = 0;
-
-  if (!state.ragdoll) {
-    const phase = state.stridePhase;
-    const cycle = phase * Math.PI * 2;
-    const s = Math.sin(cycle);
-    const c = Math.cos(cycle);
-
-    // legs: thigh swing, knee bend, ankle flex
-    const lThigh =  s * 1.0;
-    const rThigh = -s * 1.0;
-    const lKnee  = Math.max(0, -c) * 1.7 + Math.max(0,  s) * 0.35;
-    const rKnee  = Math.max(0,  c) * 1.7 + Math.max(0, -s) * 0.35;
-    legL.hip.rotation.x = lThigh;
-    legR.hip.rotation.x = rThigh;
-    legL.knee.rotation.x = lKnee;
-    legR.knee.rotation.x = rKnee;
-    // ankle: plantarflex on push, dorsiflex on swing
-    legL.ankle.rotation.x = -s * 0.55;
-    legR.ankle.rotation.x =  s * 0.55;
-
-    // muscle flex — quads pop when leg drives down, calves pop on push-off
-    const lQuadFlex = 1 + Math.max(0, -s) * 0.4;
-    const rQuadFlex = 1 + Math.max(0,  s) * 0.4;
-    legL.quad.scale.set(lQuadFlex, 1.7, 0.7 * lQuadFlex);
-    legR.quad.scale.set(rQuadFlex, 1.7, 0.7 * rQuadFlex);
-    legL.calf.scale.set(1 + Math.max(0, -c) * 0.3, 1.4, 0.7);
-    legR.calf.scale.set(1 + Math.max(0,  c) * 0.3, 1.4, 0.7);
-    legL.ham.scale.set (1 + Math.max(0,  s) * 0.25, 1.5, 0.65);
-    legR.ham.scale.set (1 + Math.max(0, -s) * 0.25, 1.5, 0.65);
-
-    // arms: shoulders swing opposite to same-side leg
-    armL.shoulder.rotation.x = -lThigh * 0.9;
-    armR.shoulder.rotation.x = -rThigh * 0.9;
-    // tuck inward more at high speed
-    const tuck = Math.min(0.3, state.vel * 0.028);
-    armL.shoulder.rotation.z =  tuck;
-    armR.shoulder.rotation.z = -tuck;
-    // elbow bend cycles: bent ~60–95° depending on drive
-    armL.elbow.rotation.x = -1.0 - Math.max(0,  s) * 0.7;
-    armR.elbow.rotation.x = -1.0 - Math.max(0, -s) * 0.7;
-    // bicep flex on drive
-    armL.bicep.scale.set(1, 1.6 + Math.max(0,  s) * 0.5, 1);
-    armR.bicep.scale.set(1, 1.6 + Math.max(0, -s) * 0.5, 1);
-
-    // pelvic counter-rotation around Y — hips rotate one way, shoulders the other
-    pelvis.rotation.y = -s * 0.18;
-    torsoGroup.rotation.y = s * 0.22;
-
-    // forward torso lean with speed
-    torsoGroup.rotation.x = Math.min(0.42, state.vel * 0.045);
-
-    // head: counter to torso lean, slight bob
-    head.rotation.x = -torsoGroup.rotation.x * 0.4;
-    hair.rotation.x = head.rotation.x;
-    face.rotation.x = head.rotation.x;
-    // tiny head yaw counter to pelvis rotation for life
-    head.rotation.y = pelvis.rotation.y * 0.4;
-    hair.rotation.y = head.rotation.y;
-    face.rotation.y = head.rotation.y;
-
-    // breathing — chest scaleY oscillation
-    const breathRate = 0.003 + state.vel * 0.0008;
-    const breath = 1 + Math.sin(performance.now() * breathRate) * 0.05;
-    chest.scale.set(1.2, 0.85 * breath, 0.95);
-    // abs slight pulse too
-    abs.scale.y = breath * 0.98;
-
-    // overall body bob (+ jump height)
-    runner.position.y = Math.abs(s) * 0.06 + state.jumpY;
-
-    // airborne tuck overrides leg cycle
-    if (!state.grounded) {
-      const t = Math.min(1, state.jumpY * 1.8 + 0.4);
-      legL.hip.rotation.x  = THREE.MathUtils.lerp(legL.hip.rotation.x,  0.95 * t, 0.35);
-      legR.hip.rotation.x  = THREE.MathUtils.lerp(legR.hip.rotation.x,  0.6  * t, 0.35);
-      legL.knee.rotation.x = THREE.MathUtils.lerp(legL.knee.rotation.x, 1.7  * t, 0.35);
-      legR.knee.rotation.x = THREE.MathUtils.lerp(legR.knee.rotation.x, 1.5  * t, 0.35);
-      legL.ankle.rotation.x = 0; legR.ankle.rotation.x = 0;
-      armL.shoulder.rotation.x = THREE.MathUtils.lerp(armL.shoulder.rotation.x, -0.5, 0.25);
-      armR.shoulder.rotation.x = THREE.MathUtils.lerp(armR.shoulder.rotation.x, -0.5, 0.25);
-    }
-
-    // stumble wobble
-    if (state.stumble > 0) {
-      runner.rotation.z = Math.sin(performance.now() * 0.04) * state.stumble * 0.3;
-    } else {
-      runner.rotation.z *= 0.9;
-    }
-    runner.rotation.x = 0;
+/* ============================================================
+   visuals per frame
+   ============================================================ */
+const LOOK = new THREE.Vector3(), CAMP = new THREE.Vector3();
+function poseRunner(r, dt, now) {
+  const rig = r.rig, isP = r.lane === PL;
+  let pos, v, y, airA = -1, lead = 0, setK = 0, standK = 0, stumble = 0, fallK = 0, lean;
+  const racing = G.mode === 'race' || G.mode === 'photo' || G.mode === 'post' || G.mode === 'results';
+  const rt = racing ? G.simT - G.gunT : 0;
+  if (isP) {
+    pos = P.pos; v = P.v; y = P.y;
+    if (P.air && !P.fallen) { airA = clamp((G.simT - P.airT0) / G.M.airT); lead = P.lead; }
+    if (racing && !P.finished && !P.fallen && P.steps > 0) {
+      const target = P.phBase + 0.5 * Math.min(0.97, Math.max(0, G.simT - P.phT) / P.phDur);
+      if (target - P.phi > 0.6) P.phi = target - 0.5;
+      P.phi += (Math.max(P.phi, target) - P.phi) * Math.min(1, dt * 28);
+    } else if (racing && (P.finished || G.mode !== 'race')) P.phi += dt * (1.2 + v * 0.22);
+    rig.phi = P.phi;
+    setK = racing ? (P.firstStepT == null ? 1 : 1 - sstep((G.simT - P.firstStepT) / 0.4)) : 0;
+    standK = racing ? (P.steps === 0 ? 0 : 1 - clamp(v / 1.4)) : 1;
+    stumble = Math.max(P.stumble / 0.55, P.stutter / 0.28 * 0.6);
+    fallK = P.fallen ? sstep((G.simT - P.fallT) / 0.38) : 0;
+    lean = 0.1 + 0.34 * clamp(1 - P.pos / 22) * clamp(v / 2);
   } else {
-    // ragdoll fall
-    runner.rotation.x = Math.min(Math.PI/2, runner.rotation.x + dt * 4);
-    runner.position.y = Math.max(0.1, 1 - (runner.rotation.x / (Math.PI/2)) * 0.6);
-    legL.hip.rotation.x *= 0.9; legR.hip.rotation.x *= 0.9;
-    legL.knee.rotation.x *= 0.92; legR.knee.rotation.x *= 0.92;
-    legL.ankle.rotation.x *= 0.9; legR.ankle.rotation.x *= 0.9;
-    armL.shoulder.rotation.x *= 0.9; armR.shoulder.rotation.x *= 0.9;
-    armL.elbow.rotation.x = THREE.MathUtils.lerp(armL.elbow.rotation.x, -0.4, 0.1);
-    armR.elbow.rotation.x = THREE.MathUtils.lerp(armR.elbow.rotation.x, -0.4, 0.1);
-    pelvis.rotation.y *= 0.9;
-    torsoGroup.rotation.y *= 0.9;
+    let a = -1;
+    if (r.traj && racing) { [pos, v, a] = sampleTraj(r.traj, rt); } else { pos = -0.05; v = 0; }
+    r.curPos = pos;
+    rig.phi += dt * (v < 0.5 ? 0 : (1.25 + 0.95 * clamp(v / 10)));
+    y = 0;
+    if (a >= 0) { airA = a; y = 4 * JUMP_H * a * (1 - a); lead = r.lane % 2; }
+    const react = r.traj ? 0.15 : 0;
+    setK = racing ? 1 - sstep((rt - react) / 0.4) : 0;
+    standK = racing ? 0 : 1;
+    lean = 0.1 + 0.34 * clamp(1 - pos / 22) * clamp(v / 2);
   }
-
-  shadow.position.x = runner.position.x;
-  shadow.position.z = runner.position.z;
-  shadow.scale.setScalar(0.9 + Math.sin(state.stridePhase * Math.PI * 2) * 0.1);
-
-  // camera follow
-  const camTargetZ = runner.position.z - 4 - Math.min(2, state.vel * 0.15);
-  const camTargetX = -2.5 + Math.sin(performance.now() * 0.001) * 0.05;
-  camera.position.z += (camTargetZ - camera.position.z) * Math.min(1, dt * 5);
-  camera.position.x += (camTargetX - camera.position.x) * Math.min(1, dt * 3);
-  camera.position.y = 2.4;
-  camera.lookAt(runner.position.x, 1.1, runner.position.z + 2);
-  // camera shake while sprinting
-  if (state.vel > 6 && !state.ragdoll) {
-    camera.position.x += (Math.random()-0.5) * 0.02 * (state.vel/10);
-    camera.position.y += (Math.random()-0.5) * 0.02 * (state.vel/10);
+  // build the pose
+  const amp = 0.42 + 0.58 * clamp(v / 8);
+  poseRun(PA, rig.phi, amp, lean);
+  if (standK > 0) { poseStand(PB, now + r.lane, 1); blendPose(PA, PB, standK); }
+  if (G.mode === 'marks' || G.mode === 'set') {
+    const k = G.mode === 'marks' ? sstep(G.stageT / 0.6) : 1;
+    poseBlocks(PB, G.mode === 'set' ? sstep(G.stageT / 0.45) : 0); blendPose(PA, PB, k);
+  } else if (setK > 0) { poseBlocks(PB, 1); blendPose(PA, PB, setK); }
+  let airK = 0;
+  if (airA >= 0) { airK = Math.min(1, airA / 0.12, (1 - airA) / 0.12); poseHurdle(PB, airA, lead, lean); blendPose(PA, PB, airK); }
+  if (stumble > 0) {
+    PA.lean += 0.45 * stumble; PA.shz[0] += 0.9 * stumble; PA.shz[1] += 0.9 * stumble;
+    PA.sh[0] += 0.6 * stumble * Math.sin(now * 23); PA.sh[1] -= 0.6 * stumble * Math.sin(now * 19);
+    PA.roll = Math.sin(now * 17) * 0.12 * stumble;
   }
-
-  // HUD
-  if (state.mode === 'running' && !state.ragdoll) {
-    const elapsed = performance.now()/1000 - state.startTime;
-    timeEl.textContent = elapsed.toFixed(3);
-  } else if (state.mode === 'menu' || state.mode === 'countdown') {
-    timeEl.textContent = '0.000';
+  if (fallK > 0) {
+    for (let s = 0; s < 2; s++) { PA.th[s] = lerp(PA.th[s], 0.1 - s * 0.25, fallK); PA.kn[s] = lerp(PA.kn[s], 0.3 + s * 0.6, fallK); PA.sh[s] = lerp(PA.sh[s], 2.7, fallK); PA.el[s] = lerp(PA.el[s], 0.3, fallK); }
+    PA.lean = lerp(PA.lean, 0.05, fallK);
   }
-  distEl.textContent = `${state.pos.toFixed(1)} / 100m`;
-  speedFill.style.width = Math.min(100, state.vel / 14 * 100) + '%';
-
-  if (state.mode === 'running' && state.rhythm > 0.7 && state.vel > 8) {
-    speedHint.textContent = 'In the zone';
-    speedHint.style.color = '#00ff80';
-  } else if (state.mode === 'running') {
-    speedHint.textContent = 'Alternate A / L in rhythm';
-    speedHint.style.color = '#88ccc0';
+  const hop = isP && P.stutter > 0 ? Math.sin((1 - P.stutter / 0.28) * Math.PI) * 0.06 : 0;
+  applyPose(rig, PA, (y || 0) + hop + (v > 1 && airK === 0 ? Math.abs(Math.sin(rig.phi * 6.283)) * 0.03 : 0), airK);
+  rig.body.rotation.x = fallK * 1.45;
+  rig.body.position.y = fallK * 0.12;
+  rig.root.position.set(laneX(r.lane), 0, pos);
+}
+function updateCamera(dtReal, now) {
+  const aspect = innerWidth / innerHeight;
+  const hfov = 62, vfov = clamp(2 * Math.atan(Math.tan(hfov * Math.PI / 360) / aspect) * 180 / Math.PI, 34, 62);
+  if (Math.abs(camera.fov - vfov) > 0.01) { camera.fov = vfov; camera.updateProjectionMatrix(); }
+  const px = laneX(PL);
+  if (G.cam === 'orbit') {
+    const t = now * 0.05;
+    CAMP.set(px - 7.5 + Math.sin(t) * 1.5, 2.6 + Math.sin(t * 0.7) * 0.4, 7.5 + Math.sin(t * 0.6) * 1.2);
+    LOOK.set(px + 3.2, 0.9, -0.5);
+  } else if (G.cam === 'start') {
+    const k = G.mode === 'set' ? sstep(G.stageT / 2) : 0;
+    CAMP.set(px - 2.8 + k * 0.4, 0.75 + k * 0.05, 5.6 - k * 0.9);
+    LOOK.set(px + 2.2, 0.45, -0.6);
+  } else if (G.cam === 'photo') {
+    CAMP.set(px - 6.2, 1.55, FIN);
+    LOOK.set(px + 3.0, 0.85, FIN);
+  } else {
+    const target = P.pos;
+    G.camZ += (target - G.camZ) * Math.min(1, dtReal * 7);
+    CAMP.set(px - 7.2, 2.0, G.camZ + 0.9);
+    LOOK.set(px + 1.6, 0.92, G.camZ + 3.4 + clamp(P.v / 11) * 0.6);
   }
-
-  // finish line
-  if (state.pos >= 100 && state.mode === 'running' && !state.ragdoll) {
-    endRun(true);
+  camera.position.copy(CAMP);
+  if (G.shake > 0) {
+    const s = G.shake * 0.06; camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s;
+    G.shake = Math.max(0, G.shake - dtReal * 1.8);
   }
-
-  // occasional crowd cheer
-  if (state.mode === 'running' && Math.random() < dt * 0.5 && state.vel > 5) audio.crowd();
+  camera.lookAt(LOOK);
+  // keep the shadow box around the action
+  const fz = G.cam === 'orbit' || G.cam === 'start' ? 2 : G.cam === 'photo' ? FIN : P.pos + 3;
+  sun.target.position.set(0, 0, fz); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 60);
 }
 
-function loop() {
-  const dt = Math.min(0.05, clock.getDelta());
-  update(dt);
-  renderer.render(scene, camera);
+/* ============================================================
+   main loop
+   ============================================================ */
+let lastNow = performance.now();
+function frame(dtReal, noRender) {
+  G.realT += dtReal;
+  G.paused = TOUCH && innerHeight > innerWidth && G.mode !== 'title' && G.mode !== 'results';
+  // time scale (slow-mo + photo freeze)
+  if (G.mode === 'photo') {
+    if (G.freeze > 0) { G.freeze -= dtReal; G.ts = 0; if (G.freeze <= 0) { G.mode = 'post'; G.stageReal = 0; G.ts = 0.35; G.tsTarget = 1; G.cam = 'track'; $('cv').classList.remove('photo'); $('photo').classList.remove('on'); } }
+  } else {
+    G.ts += (G.tsTarget - G.ts) * Math.min(1, dtReal * (G.tsTarget < G.ts ? 9 : 2.5));
+    if (P.fallen && G.tsTarget < 1 && G.simT - P.fallT > 0.5) G.tsTarget = 1;
+  }
+  if (G.mode === 'post') { G.stageReal += dtReal; if (G.stageReal > 1.6) showResults(); }
+  const scale = G.paused ? 0 : G.ts;
+  G.wall = performance.now(); G.scaleNow = scale;
+  G.acc += Math.min(0.1, dtReal) * scale;
+  let n = 0;
+  while (G.acc >= SIM_DT && n < 40) { G.acc -= SIM_DT; stepSim(SIM_DT); n++; }
+  const vdt = Math.min(0.1, dtReal) * scale;
+  const now = G.realT;
+  for (const r of runners) poseRunner(r, vdt, now);
+  animHurdles(vdt);
+  crowdUniforms.uT.value = now;
+  if (crowdUniforms.uCheer.value > 0 && G.mode !== 'photo') crowdUniforms.uCheer.value = Math.max(0, crowdUniforms.uCheer.value - dtReal * 0.12);
+  adTex.offset.x = (now * 0.02) % 1;
+  updateCamera(dtReal, now);
+  updateHud();
+  if (!noRender) renderer.render(scene, camera);
+}
+function loop(t) {
+  const dt = (t - lastNow) / 1000; lastNow = t;
+  if (!window.__SS_HOLD) frame(Math.max(0, dt));
   requestAnimationFrame(loop);
 }
-loop();
-
-// ---------- start ----------
-function reset() {
-  state.mode = 'menu';
-  state.pos = 0;
-  state.vel = 0;
-  state.stridePhase = 0;
-  state.nextLeg = 'L';
-  state.lastPressTime = 0;
-  state.lastPressKey = null;
-  state.totalStrides = 0;
-  state.rhythm = 0;
-  state.stumble = 0;
-  state.ragdoll = false;
-  state.ragdollVel = 0;
-  state.countIn = 0;
-  runner.rotation.set(0, 0, 0);
-  runner.position.set(0, 0, 0);
-  pelvis.rotation.set(0, 0, 0);
-  torsoGroup.rotation.set(0, 0, 0);
-  legL.hip.rotation.set(0,0,0); legR.hip.rotation.set(0,0,0);
-  legL.knee.rotation.set(0,0,0); legR.knee.rotation.set(0,0,0);
-  legL.ankle.rotation.set(0,0,0); legR.ankle.rotation.set(0,0,0);
-  armL.shoulder.rotation.set(0,0,0); armR.shoulder.rotation.set(0,0,0);
-  armL.elbow.rotation.set(0,0,0); armR.elbow.rotation.set(0,0,0);
-  head.rotation.set(0,0,0); hair.rotation.set(0,0,0);
-  state.jumpY = 0; state.jumpVel = 0; state.grounded = true;
-  for (const h of hurdles) { h.hit = false; h.group.rotation.x = 0; }
-  flash._lastCount = null;
+function resize() {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_CAP));
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
+addEventListener('resize', resize);
+addEventListener('orientationchange', () => setTimeout(resize, 200));
+document.addEventListener('visibilitychange', () => { lastNow = performance.now(); });
 
-document.getElementById('startBtn').addEventListener('click', () => {
-  reset();
-  overlay.classList.add('hidden');
-  audio.resume();
-  state.mode = 'countdown';
-  state.countIn = 3;
-});
+// redraw canvas text once the web fonts arrive
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { for (const t of (window.__redrawLater || [])) t.userData.redraw(); adTex.userData.redraw(); clockTex.userData.redraw(); });
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+paintTitle();
+requestAnimationFrame((t) => { lastNow = t; loop(t); });
+
+/* ============================================================
+   test hooks + #smoke
+   ============================================================ */
+if (TEST) window.__SS = { G, P, runners, hurdles, press, jump, startRace, toTitle, showResults, frame, stepSim, MODES, ideal, simNow, setMode, HZ };
+if (SMOKE) setTimeout(runSmoke, 300);
+
+// bots drive the real sim step with presses timed on the sim clock
+// kinds: perfect (steps on the ideal beat, jumps jt seconds before the hurdle), fast (steady tapping every opts.every s),
+//        masher (random keys 20-30 a second), sloppy (alternates with +-0.12 s timing, 8% wrong leg, jumps at random distances)
+function gauss(R) { return Math.sqrt(-2 * Math.log(R() + 1e-9)) * Math.cos(6.2832 * R()); }
+function botRace(kind, modeName, seed, opts = {}) {
+  setMode(modeName);
+  G.seed = seed - 1;
+  startRace();
+  const R = rng(seed * 31 + 7);
+  let leg = 'L', jumped = -1, wantFor = -1, want = 0, safety = 0, landSeen = -9, steps = 0;
+  const jt = opts.jt ?? 0.19;
+  while (G.mode !== 'race' && safety++ < 2000) frame(1 / 60, true);
+  let nextKey = G.simT + (kind === 'masher' ? 0.05 : 0.17);
+  while (G.mode === 'race' && safety++ < 60 * 240) {
+    const t = simNow();
+    const h = HZ[P.nextH];
+    const sd = kind === 'sloppy' ? 0.07 : kind === 'human' ? (opts.sd ?? 0.03) : 0;
+    const wrong = kind === 'sloppy' ? 0.08 : kind === 'human' ? (opts.wrong ?? 0.02) : 0;
+    if (h != null && wantFor !== P.nextH) {
+      wantFor = P.nextH;
+      want = kind === 'sloppy' ? 0.03 + R() * 0.37 : kind === 'human' ? (opts.jlo ?? 0.1) + R() * ((opts.jhi ?? 0.28) - (opts.jlo ?? 0.1)) : kind === 'masher' ? (R() < 0.35 ? 0.1 + R() * 0.5 : -1) : jt;
+    }
+    if (h != null && !P.air && P.v > 1 && jumped !== P.nextH && !opts.noJump && want > 0 && (h - P.pos) / P.v <= want) { jump(); jumped = P.nextH; }
+    if ((kind === 'perfect' || kind === 'sloppy' || kind === 'human') && P.landT !== landSeen) { landSeen = P.landT; nextKey = P.landT + ideal(P.v, G.M) * 0.5 + gauss(R) * sd; }
+    if (t >= nextKey && !(P.air && kind !== 'masher')) {
+      if (kind === 'perfect' || kind === 'human') { if (R() < wrong) press(leg === 'L' ? 'R' : 'L'); else { press(leg); leg = leg === 'L' ? 'R' : 'L'; } nextKey = t + ideal(P.v, G.M) + gauss(R) * sd; }
+      else if (kind === 'fast') { press(leg); leg = leg === 'L' ? 'R' : 'L'; nextKey = t + (opts.every || 0.1); }
+      else if (kind === 'masher') { press(R() < 0.5 ? 'L' : 'R'); if (R() < 0.06) jump(); nextKey = t + 0.033 + R() * 0.017; }
+      else { if (R() < wrong) press(leg === 'L' ? 'R' : 'L'); else { press(leg); leg = leg === 'L' ? 'R' : 'L'; } nextKey = t + ideal(P.v, G.M) + (R() - 0.5) * 0.24; }
+      steps++;
+    }
+    frame(1 / 240, true);
+  }
+  while (G.mode !== 'results' && safety++ < 60 * 240 + 4000) frame(1 / 30, true);
+  return { time: P.finishT, dnf: P.dnf, fallen: P.fallen, clean: P.clean, clips: P.clips, place: G.results ? G.results.place : null, steps, q: P.steps ? P.qSum / P.steps : 0, stutters: P.stutters, spins: P.spins, react: P.react };
+}
+if (TEST) window.__SS.botRace = botRace;
+async function runSmoke() {
+  const out = [], ok = (name, cond, info = '') => { out.push((cond ? 'ok   ' : 'FAIL ') + name + (info ? '  ' + info : '')); };
+  const fmt = (r) => r.dnf ? 'DNF' : (r.time ?? NaN).toFixed(2);
+  window.__SS_HOLD = true;
+  try {
+    try { localStorage.removeItem('speedstars.pb.normal'); localStorage.removeItem('speedstars.pb.easy'); } catch (e) {}
+    ok('title shows', !$('title').classList.contains('hide') && G.mode === 'title');
+    // presses before the gun do nothing
+    setMode('normal'); startRace(); press('L'); press('R');
+    ok('presses before the gun ignored', P.steps === 0 && P.v === 0);
+    for (let i = 0; i < 300 && G.mode !== 'race'; i++) frame(1 / 60, true);
+    ok('marks -> set -> gun', G.mode === 'race' && G.cam === 'track');
+    toTitle();
+    const perf = botRace('perfect', 'normal', 11);
+    ok('perfect run finishes', !perf.dnf && perf.time > 0, fmt(perf));
+    ok('perfect clears all 6 hurdles', perf.clean === 6, perf.clean + ' clean');
+    ok('perfect time is a real hurdles time', perf.time > 10 && perf.time < 12.2, fmt(perf));
+    ok('perfect wins the race', perf.place === 1, 'place ' + perf.place);
+    ok('results card shows 8 rows', $('rtable').children.length === 8 && !$('res').classList.contains('hide'));
+    ok('player row marked', $('rtable').querySelector('li.you') != null);
+    ok('first finish sets a PB', G.results.newPb && store.get('pb.normal', null) != null);
+    const timeRow = +$('rtable').querySelector('li.you .t').textContent;
+    ok('results time matches the sim', Math.abs(timeRow - perf.time) < 0.006, timeRow + ' vs ' + perf.time.toFixed(3));
+    // timer: crossing time against pos and speed
+    const sl = botRace('sloppy', 'normal', 12);
+    const ms = botRace('masher', 'normal', 13);
+    const fast = botRace('fast', 'normal', 14, { every: 0.1 });
+    ok('sloppy is clearly slower than rhythm', sl.dnf || sl.time > perf.time + 1.0, fmt(sl));
+    ok('masher loses to rhythm', ms.dnf || ms.time > perf.time + 4, fmt(ms) + ' stutters ' + ms.stutters);
+    ok('steady fast tapping loses to rhythm', fast.dnf || fast.time > perf.time + 2, fmt(fast));
+    const nj = botRace('perfect', 'normal', 15, { noJump: true });
+    ok('no jump = faceplant in normal', nj.fallen && nj.dnf, 'fallen ' + nj.fallen);
+    ok('DNF card', $('rplace').textContent === 'DNF' && $('rtable').querySelector('li.you .t').textContent === 'DNF');
+    const late = botRace('perfect', 'normal', 16, { jt: 0.04 });
+    ok('late jump clips', late.clips > 0 && late.clean < 6, late.clips + ' clips');
+    const early = botRace('perfect', 'normal', 17, { jt: 0.385 });
+    ok('early jump clips', early.clips > 0 && early.clean < 6, early.clips + ' clips');
+    const ok2 = botRace('perfect', 'normal', 18, { jt: 0.1 });
+    const ok3 = botRace('perfect', 'normal', 19, { jt: 0.3 });
+    ok('jump window is fair (0.10 s and 0.30 s early both clear)', ok2.clean === 6 && ok3.clean === 6, ok2.clean + '/' + ok3.clean);
+    const ez = botRace('perfect', 'easy', 20, { noJump: true });
+    ok('easy: no faceplants, still finishes', !ez.dnf && !ez.fallen && ez.time > 0, fmt(ez));
+    const ezs = botRace('sloppy', 'easy', 21);
+    ok('easy: sloppy rhythm still finishes', !ezs.dnf, fmt(ezs));
+    const ezm = botRace('masher', 'easy', 22);
+    ok('easy: mashing still loses to rhythm', ezm.dnf || ezm.time > ezs.time, fmt(ezm));
+    // rival field
+    const rt = runners.filter((r) => r.lane !== PL).map((r) => r.finishT);
+    ok('rivals all finish with sane times', rt.every((t) => t > 10 && t < 18), rt.map((t) => t.toFixed(2)).join(' '));
+    // restart resets everything
+    setMode('normal'); startRace();
+    ok('restart resets runner + clock', P.pos < 0 && P.v === 0 && P.steps === 0 && $('tmv').textContent === '0.00' && G.mode === 'marks');
+    ok('restart stands hurdles back up', hurdles.every((l, i) => !i || l.every((h) => !h.down && h.m.rotation.x === 0)));
+    ok('results hidden on restart', $('res').classList.contains('hide'));
+    toTitle();
+    ok('menu returns to title', G.mode === 'title' && !$('title').classList.contains('hide'));
+    // same-leg double tap costs speed
+    setMode('normal'); startRace(); for (let i = 0; i < 400 && G.mode !== 'race'; i++) frame(1 / 60, true);
+    let lg = 'L'; for (let i = 0; i < 7; i++) { press(lg); lg = lg === 'L' ? 'R' : 'L'; for (let k = 0; k < 26; k++) frame(1 / 120, true); }
+    const v0 = P.v; press(lg === 'L' ? 'R' : 'L');
+    ok('same leg twice = stutter', P.v < v0 * 0.9 && P.stutters === 1, v0.toFixed(2) + ' -> ' + P.v.toFixed(2) + ' ' + [G.mode, P.steps, P.air, P.fallen, G.ts.toFixed(2), G.paused].join(','));
+    // touch pads drive the same input
+    const s0 = P.steps; for (let k = 0; k < 30; k++) frame(1 / 120, true);
+    $('pR').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); for (let k = 0; k < 30; k++) frame(1 / 120, true);
+    $('pL').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    ok('touch pads register steps', P.steps >= s0 + 1, (P.steps - s0) + ' steps');
+    for (let k = 0; k < 30; k++) frame(1 / 120, true);
+    $('pJR').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    ok('jump pad jumps', P.air, [P.pos.toFixed(1), P.v.toFixed(1), P.fallen].join(','));
+    toTitle();
+    // keyboard path
+    document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true }));
+    ok('Enter starts a race from the title', G.mode === 'marks');
+    toTitle();
+    // NaN check over a full frame with rendering
+    ok('no NaN in player state', Object.values(P).every((v) => typeof v !== 'number' || isFinite(v) || v === -99));
+    frame(1 / 60, false);
+    ok('renders a frame', renderer.info.render.calls > 20, renderer.info.render.calls + ' calls');
+  } catch (e) { ok('exception', false, String(e && e.stack || e)); }
+  const pass = out.filter((l) => l.startsWith('ok')).length;
+  const pre = $('smokeout'); pre.hidden = false;
+  pre.textContent = `SMOKE ${pass === out.length ? 'PASS' : 'FAIL'} ${pass}/${out.length}\n` + out.join('\n');
+  document.title = `SMOKE ${pass === out.length ? 'PASS' : 'FAIL'} ${pass}/${out.length}`;
+  window.__SS_HOLD = false;
+}
 </script>
 <script src="glitchbox-menu.js" defer></script>
 </body>
