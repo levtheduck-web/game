@@ -1450,7 +1450,7 @@ function stepActor(base, ibase, btn, aim, gidx){
   if(WF[base+A_X] < PW/2) { WF[base+A_X] = PW/2; WF[base+A_VX]=0; }
   if(WF[base+A_X] > SCRW-PW/2){ WF[base+A_X]=SCRW-PW/2; WF[base+A_VX]=0; }
 
-  if(!isGhost && grounded && WI[ibase+AI_GROUND] !== 0 && Math.floor(xPre/44) !== Math.floor(WF[base+A_X]/44)) sfx('step');
+  if(!isGhost && grounded && WI[ibase+AI_GROUND] !== 0 && Math.floor(xPre/52.36) !== Math.floor(WF[base+A_X]/52.36)) sfx('step');
   if(WI[ibase+AI_GROUND] !== 0 || clinging) WI[ibase+AI_ADASH] = 1;   // any footing gives the air dash back
   if(!isGhost && hitsSpike(WF[base+A_X], WF[base+A_Y], PW, PH)) hurtPlayer(1, base);
 }
@@ -2599,7 +2599,7 @@ function drawFigure(g, x, y, o){
   g.scale(sx, sy);
   const lean = Math.max(-0.3, Math.min(0.3, vx*0.0007)) + (o.dash ? f*0.25 : 0);
   const run = !air && Math.abs(vx) > 25;
-  const ph = (o.dist||x) * 0.085;
+  const ph = (o.dist||x) * 0.06;            // a footfall every 52 px, the same 52 px the footstep sound uses
   const bob = run ? Math.abs(Math.sin(ph))*-2 : (air ? 0 : Math.sin((o.t||0)*0.05)*0.6);
   const hipY = (o.kneel ? -9 : -15) + bob;
 
@@ -4078,7 +4078,7 @@ function drawEnding(dtms){
 // The two exceptions run only while you hold R: the tape whirr, and the clock
 // ticking off the chrono you are spending. If the sprite cannot load, a few
 // quiet blips stand in so the game is never silent.
-const SFXMAP = {};
+const SFXMAP = {"step":[[0.1,0.15],[0.5,0.15],[0.9,0.16],[1.31,0.16]],"land":[[1.72,0.52]],"jump":[[2.49,0.32]],"dash":[[3.06,0.45]],"hurt":[[3.76,0.35]],"die":[[4.36,1.45]],"shot":[[6.06,0.47],[6.78,0.45]],"eshot":[[7.48,0.3]],"blade":[[8.03,0.37],[8.65,0.35]],"tick":[[9.25,0.3],[9.8,0.3],[10.35,0.28]],"kill":[[10.88,0.8]],"rewind":[[11.93,0.5]],"whirr":[[12.68,2.25]],"clock":[[15.18,0.17],[15.6,0.17]],"fork":[[16.02,1.2]],"swap":[[17.47,0.45]],"slip":[[18.17,0.39]],"stasis":[[18.81,0.75]],"park":[[19.81,2.01]],"censor":[[22.07,0.39]],"door":[[22.71,1.05]],"grab":[[24.01,0.27]],"slam":[[24.53,0.67]],"plate":[[25.45,0.4],[26.1,0.4],[26.75,0.4]],"pickup":[[27.4,1.25]],"swapfloor":[[28.9,1.65]],"phase":[[30.8,2.05]],"ui":[[33.1,0.17]],"clap":[[33.52,0.4]],"stamp":[[34.17,0.3]],"gold":[[34.72,1.55]],"unlock":[[36.52,2.45]],"cascade":[[39.22,3.8]]};   // written by /Users/lev/fatespine-sound/build-sfx.mjs (sfxmap.json)
 let AC = null, master = null, SPR = null, sprState = 0;
 let soundOn = true;
 try{ if(localStorage.getItem('fatespine.sound') === '0') soundOn = false; }catch(e){}
@@ -4129,7 +4129,7 @@ function play(name, rate, vol){
 }
 function sfx(name, rate, vol){
   if(!AC || muted) return;
-  const now = AC.currentTime, P = SFXV[name] || [.6,0,.03];
+  const now = performance.now()/1000, P = SFXV[name] || [.6,0,.03];
   if(lastPlay[name] !== undefined && now - lastPlay[name] < P[2]) return;
   lastPlay[name] = now;
   if(SPR && SFXMAP[name]){ play(name, rate, vol); return; }
@@ -5233,6 +5233,11 @@ function runSmoke(){
   all.replace(/\bsfx\('([a-z]+)'/g, (m, n)=>{ names.add(n); return m; });
   const missing = [...names].filter(n => !SFXV[n]);
   ok('every sound the game asks for has a mix level', missing.length === 0, missing.join(','));
+  const unmapped = [...names].filter(n => n !== 'win' && !SFXMAP[n]);
+  ok('and a real recording in the sprite', unmapped.length === 0, unmapped.join(','));
+  ok('the rewind whirr is a recording too', !!SFXMAP.whirr && SFXV.whirr[0] > 0);
+  let sprEnd = 0; for(const k in SFXMAP) for(const c of SFXMAP[k]) sprEnd = Math.max(sprEnd, c[0]+c[1]);
+  ok('every clip sits inside a sprite under a minute long', sprEnd > 10 && sprEnd < 60, sprEnd.toFixed(1)+' s');
   ok('the smoke test is silent', muted === true && AC === null);
 
   } catch(err){
@@ -5266,7 +5271,7 @@ if(DEV) window.__FS = {
   get spineSel(){return spineSel;}, set spineSel(v){spineSel=v;}, get pipsLeft(){return pipsLeft;},
   get mouse(){return {x:mouseX,y:mouseY};}, setMouse(x,y){mouseX=x;mouseY=y;lastMouseMove=performance.now();},
   startNode, finishNode, closeMedalCard, step, simTick, measure, makeEcho, tickFrame,
-  beginRewind, endRewind, rewindTick, onKey, exitOpen, sfx, audioState:()=>audioState(),
+  beginRewind, endRewind, rewindTick, onKey, exitOpen, sfx, audioState:()=>audioState(), get SPR(){return SPR;}, get AC(){return AC;},
   ringRestore, ringRec, rebuildFacts, nodeOpen, medalFor, parkRoom, unparkRoom,
   worldHash, loadRoom, PL, PLI, GH0, GSI, GS_N, AC_N, AI_N, EN, EN_N, ENI, EI_N, PR, PR_N, PRI, PI_N,
   A_X, A_Y, A_VX, A_VY, A_PHASE, A_DASHCD, A_IFR, I_EXIT, I_CARRY, I_HP, I_TICK, I_DOOR, I_WINDOW,
