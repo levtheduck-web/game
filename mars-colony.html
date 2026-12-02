@@ -125,7 +125,7 @@
   #info .st.bad{background:#ff4d3a22;color:var(--bad);} #info .st.warn{background:#ffc23f22;color:var(--warn);}
   #info .d{color:var(--dim);font-size:14px;margin-bottom:6px;font-weight:500;}
   #info .btns{display:flex;gap:6px;margin-top:9px;}
-  .ib{flex:1;height:34px;border-radius:4px;border:1px solid var(--line2);background:var(--panel2);cursor:pointer;font-weight:700;font-size:14px;letter-spacing:.8px;text-transform:uppercase;}
+  .ib{flex:1;height:34px;white-space:nowrap;padding:0 6px;border-radius:4px;border:1px solid var(--line2);background:var(--panel2);cursor:pointer;font-weight:700;font-size:14px;letter-spacing:.8px;text-transform:uppercase;}
   .ib.fix{background:var(--good);border-color:var(--good);color:#0f1a08;}
   .ib.fix:disabled{opacity:.45;cursor:default;}
   .ib.del{color:var(--bad);border-color:#ff4d3a66;}
@@ -214,8 +214,8 @@
   #turn b{font-size:24px;letter-spacing:2px;text-transform:uppercase;} #turn span{color:var(--dim);font-size:16px;}
   #smokeout{position:fixed;left:0;bottom:0;max-height:60%;overflow:auto;z-index:999;background:#fff;color:#000;font:11px/1.3 monospace;padding:6px;display:none;margin:0;}
 
-  /* ---------- small screens (phones in landscape) ---------- */
-  @media (max-height:520px), (max-width:760px){
+  /* ---------- small screens (phones in landscape, small laptops) ---------- */
+  @media (max-height:520px), (max-width:1180px){
     :root{--hudH:40px; --barH:74px;}
     #hud{background:none;border:0;box-shadow:none;padding:0;pointer-events:none;height:auto;}
     #hud::after{display:none;}
@@ -259,6 +259,15 @@
     .end{padding:14px 14px;} .stats{margin:10px 0;} .stats b{font-size:18px;}
     #title .sub{margin:8px 0 14px 3px;letter-spacing:4px;}
     .bigb,.ghost{height:42px;font-size:16px;padding:0 18px;}
+  }
+  /* the smallest phones */
+  @media (max-height:380px), (max-width:760px){
+    #gauges{top:44px;}
+    #gauges .res{height:29px;}
+    .res b{font-size:12px;} .res i{font-size:9px;}
+    .tab,.tl{width:44px;font-size:10px;letter-spacing:.5px;}
+    .card{width:60px;}
+    .grp{padding:0 4px;gap:3px;}
   }
 
 </style>
@@ -777,11 +786,13 @@ function update(dt){
 function triggerEvent(){
   const B=allB().filter(b=>!b.broken && b.type!=='CMD');
   const pool=['breakthrough','breakthrough'];
-  if(!S.storm.active && S.terra<60){ pool.push('storm'); if(S.sol>6) pool.push('storm'); } // storms stop once the air is thick
+  if(!S.storm.active && S.terra<60 && S.sol>1){ pool.push('storm'); if(S.sol>6) pool.push('storm'); } // storms stop once the air is thick
   if((S.rates.housing||0)>S.pop) pool.push('transport','transport');
-  if(B.length>3) pool.push('malfunction','malfunction');
+  // the first sol is a grace period: nothing breaks while a new player finds their feet
+  const grace=S.sol<=1;
+  if(B.length>3&&!grace) pool.push('malfunction','malfunction');
   if(!S.flare.active&&!S.storm.active&&solar>0.2) pool.push('flare');
-  if(B.length>2) pool.push('meteor');
+  if(B.length>2&&!grace) pool.push('meteor');
   let e=pool[Math.floor(Math.random()*pool.length)];
   if(S.relief && (S.rates.housing||0)>S.pop) e='transport';
   S.relief=false;
@@ -1175,7 +1186,6 @@ function sunInfo(){
   return {alt, az, day:alt>0};
 }
 const LIVE={
-  CMD(g,s,b,t,on){ if(!on) return; },
   SOLAR(g,s,b,t,on){
     const si=sunInfo(), skew=si.day?(.5-si.az)*.5:0, lit=si.day?Math.max(0,si.alt):0, storm=S&&S.storm.active;
     for(const [px,py] of [[.3,.42],[.7,.42],[.3,.8],[.7,.8]]){
@@ -1188,6 +1198,7 @@ const LIVE={
       if(lit>0.02 && !b.broken){ const gx=(si.az-.5)*w*1.6; g.save(); g.beginPath(); g.rect(-w/2,-h,w,h); g.clip();
         g.fillStyle='rgba(255,240,205,'+(0.18+lit*0.3).toFixed(3)+')'; g.beginPath(); g.moveTo(gx-w*.15,-h); g.lineTo(gx+w*.05,-h); g.lineTo(gx-w*.15,0); g.lineTo(gx-w*.35,0); g.closePath(); g.fill(); g.restore(); }
       if(storm){ g.fillStyle='rgba(170,105,62,.55)'; g.fillRect(-w/2,-h,w,h); }
+      if(b.broken){ g.fillStyle='rgba(28,16,10,.55)'; g.fillRect(-w/2-s*.012,-h-s*.012,w+s*.024,h+s*.024); g.strokeStyle='rgba(15,8,5,.8)'; g.lineWidth=Math.max(1,s*.015); g.beginPath(); g.moveTo(-w*.3,-h*.8); g.lineTo(0,-h*.4); g.lineTo(w*.2,-h*.7); g.stroke(); }
       g.restore();
     }
   },
@@ -1233,7 +1244,6 @@ const LIVE={
     g.strokeStyle='#d8a04a'; g.lineWidth=Math.max(1,s*.018); g.beginPath(); g.arc(hx,hy,s*.06,0,Math.PI*2); g.stroke();
     g.beginPath(); for(let i=0;i<4;i++){ const q=a+i*Math.PI/2; g.moveTo(hx,hy); g.lineTo(hx+Math.cos(q)*s*.06,hy+Math.sin(q)*s*.06); } g.stroke();
   },
-  COMMS(g,s,b,t,on){},
 };
 
 /* ---------- night lights: [kind, x, y, w, h, colour] in tile fractions; pool = ground light colour ---------- */
@@ -1603,7 +1613,11 @@ function stepRovers(dt){
 }
 
 /* ---------- the ship from Earth ---------- */
-function launchRocket(n){ const lp=landingPad(); rocket={x:lp.x,y:lp.y,alt:14,phase:'down',t:0,n:n||3,crew:[]}; sfx('rocket',{vol:.8}); }
+function launchRocket(n){
+  // set down on open ground beside the Command Hub so the arrival is on screen
+  let lp=landingPad(), best=1e9; const hub=allB().find(b=>b.type==='CMD')||{r:CFG.ROWS/2,c:CFG.COLS/2};
+  for(const [r,c] of edgeSpots()){ const d=Math.hypot(r-hub.r,c-hub.c)+(r>hub.r?.5:0); if(d<best){ best=d; lp={x:c+.5,y:r+.62}; } }
+  rocket={x:lp.x,y:lp.y,alt:14,phase:'down',t:0,n:n||3,crew:[]}; sfx('rocket',{vol:.8}); }
 function stepRocket(dt){
   const rk=rocket; if(!rk) return;
   rk.t+=dt;
@@ -1631,6 +1645,8 @@ function lightRGB(){
   for(let i=0;i<SKY.length-1;i++) if(t2>=SKY[i][0]&&t2<=SKY[i+1][0]){ a=SKY[i]; b=SKY[i+1]; break; }
   const f=(t2-a[0])/Math.max(1e-6,b[0]-a[0]);
   let rgb=a[1].map((v,i)=>v+(b[1][i]-v)*f);
+  // a terraformed sky lights the ground cooler and bluer
+  if(S.terra>0){ const tf=clamp(S.terra/100,0,1)*.55, br=(rgb[0]+rgb[1]+rgb[2])/765; rgb=rgb.map((v,i)=>v+([226,238,255][i]*br-v)*tf); }
   if(stormVis>0) rgb=rgb.map((v,i)=>v*(1-stormVis*.32)+[200,140,100][i]*stormVis*.1);
   return rgb;
 }
@@ -1736,7 +1752,8 @@ function drawMeteorWarn(k){
   ctx.fillStyle='rgba(20,5,0,'+(0.2+p*.45).toFixed(3)+')'; ctx.beginPath(); ctx.ellipse(x,y,tile*.5*p+tile*.05,tile*.3*p+tile*.03,0,0,Math.PI*2); ctx.fill();
   // the rock itself: it shows up partway through the warning and dives in from the upper right
   if(p<.3){ ctx.restore(); return; }
-  const e=Math.pow((p-.3)/.7,1.5), dx=Math.min(W*.4,tile*6.5), dy=Math.min(H*.6,tile*4.8);
+  // dive steeply when there's sky above the target, flatter when it sits right under the HUD
+  const e=Math.pow((p-.3)/.7,1.5), dy=clamp(y-viewTop-40,tile*1.2,tile*4.8), dx=Math.min(W*.4,dy*1.35+tile);
   const hx=x+(1-e)*dx, hy=y-tile*.2-(1-e)*dy;
   const tx=hx+dx*.45, ty=hy-dy*.45;
   ctx.globalCompositeOperation='lighter';
@@ -2284,7 +2301,7 @@ function drawTitle(dt){
   ridge(hz-H*.02,H*.09,'#6e3428',1.3,.004); ridge(hz+H*.01,H*.06,'#4a2018',4.1,.007); ridge(hz+H*.035,H*.035,'#2e130c',7.7,.011);
   g=ctx.createLinearGradient(0,hz,0,H); g.addColorStop(0,'#2a120b'); g.addColorStop(1,'#120705'); ctx.fillStyle=g; ctx.fillRect(0,hz+H*.03,W,H);
   // colony silhouettes on the plain, windows lit
-  const gy=hz+H*.065, u=Math.max(9,Math.min(W,H*1.8)*.022);
+  const gy=hz+H*.065, u=Math.max(7,Math.min(W*.42/28,H*.032));
   const base=W*.55;
   g=ctx.createRadialGradient(base+u*9,gy,0,base+u*9,gy,u*17); g.addColorStop(0,'rgba(255,170,90,.32)'); g.addColorStop(1,'rgba(255,170,90,0)'); ctx.fillStyle=g; ctx.fillRect(base-u*10,gy-u*12,u*38,u*20);
   ctx.fillStyle='#0e0605';
@@ -2317,13 +2334,18 @@ function drawTitle(dt){
 /* ============================================================
    START, LOOP
    ============================================================ */
+// everything that belongs to one colony and not the next: called by new game, resume and account restore
+function resetWorld(){
+  recount(); lostShown=false; parts=[]; rocket=null; selected=null; hover=null; walkers=[]; rovers=[]; scorch=[]; tracks=[]; rings=[];
+  wasBrown=!!(S.rates&&S.rates.brownout); stormVis=S.storm.active?1:0; stormFront=2; shake=0; flash=0; gustT=0; turnPaused=false;
+  newTabs.clear(); terrCv=null; terrGreen=null; SPR={}; hideInfo(); hideTip(); closeModals();
+  syncWalkers(); buildTabs(); showTab('life'); tool=null; selectTool('cursor'); setSpeed(1);
+  started=true; $('title').classList.add('gone'); document.body.classList.add('playing'); syncMute();
+  resize(); focusColony(); updateHUD(); checkOrientation();
+}
 function startGame(fresh){
   if(fresh||!load()){ S=blankState(); makeGrid(); placeStart(); }
-  recount(); lostShown=false; parts=[]; rocket=null; selected=null; walkers=[]; rovers=[]; scorch=[]; tracks=[]; rings=[]; wasBrown=false; stormVis=S.storm.active?1:0; stormFront=2;
-  terrCv=null; SPR={}; hideInfo(); closeModals();
-  syncWalkers(); buildTabs(); showTab('life'); selectTool('cursor'); setSpeed(1);
-  started=true; $('title').classList.add('gone'); document.body.classList.add('playing'); syncMute();
-  resize(); focusColony(); audioInit(); updateHUD(); checkOrientation();
+  resetWorld(); audioInit();
 }
 try{ muted=localStorage.getItem(MUTE_KEY)==='1'; }catch(e){}
 $('startBtn').addEventListener('click',()=>{ audioInit(); sfx('ui'); startGame(false); });
@@ -2334,9 +2356,7 @@ $('newBtn').addEventListener('click',()=>{ try{ localStorage.removeItem(SAVE); }
 /* ---------- account-backed save (GLITCHBOX) ---------- */
 function restoreSnapshot(d){
   if(!load(d)) return false;
-  recount(); lostShown=false; parts=[]; rocket=null; selected=null; walkers=[]; rovers=[]; terrCv=null; SPR={};
-  syncWalkers(); buildTabs(); showTab(curTab); selectTool('cursor'); setSpeed(1);
-  started=true; $('title').classList.add('gone'); document.body.classList.add('playing'); closeModals(); resize(); focusColony();
+  resetWorld();
   toast('Colony restored.','good','LOADED');
   return true;
 }
@@ -2440,6 +2460,10 @@ async function runSmoke(){
     const tg=grid[cr-2][cc].b; tg.broken=false; S.incoming={r:cr-2,c:cc,t:CFG.METEOR_WARN};
     update(.5); const mid=!tg.broken&&!!S.incoming; for(let i=0;i<30;i++) update(.1);
     return {ok:mid&&tg.broken&&!S.incoming, info:mid}; });
+  await tryOk('nothing breaks during the first sol',()=>{
+    const R0=Math.random; let bad=0; const keep=snapshot();
+    for(let i=0;i<60;i++){ Math.random=rng(100+i); S.sol=1; S.storm.active=false; S.incoming=null; for(const b of allB()) b.broken=false; triggerEvent(); if(S.incoming||S.storm.active||allB().some(b=>b.broken)) bad++; }
+    Math.random=R0; load(keep); recount(); S.incoming=null; S.storm.active=false; return {ok:bad===0, info:bad}; });
   await tryOk('meteor never breaks the Command Hub',()=>{ S.incoming={r:cr,c:cc,t:.05}; update(.1); return !grid[cr][cc].b.broken; });
   // ---- storms + gusts ----
   await tryOk('wind gusts play only during a dust storm',()=>{
