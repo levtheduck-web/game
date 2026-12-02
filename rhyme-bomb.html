@@ -579,7 +579,8 @@ function setConn(t){ const e = $('conn'); if(!e) return; e.textContent = t || ''
 // G is what everyone sees (the host broadcasts it). HS is the host's private bookkeeping.
 const G = { phase:'off', players:[], cur:'', word:'', used:[], deadline:0, total:10, round:0, turn:0, host:'',
             settings:{ mode:'fuse', fuse:10, hearts:3, loose:0 }, boom:null, winner:'', offline:false, started:0 };
-const HS = { set:null, turnEnd:0, potatoEnd:0, nextAt:0, seen:{}, prompts:[], next:null, gen:0, rhymes:0, lastPush:0 };
+const HS = { set:null, turnEnd:0, potatoEnd:0, nextAt:0, seen:{}, prompts:[], next:null, gen:0, rhymes:0, lastPush:0,
+             lastTick:0, kicked:new Set(), leftAt:0, waitShown:false };
 let lastHostMsg = 0, lastTurnSeen = -1, lastPhase = '', typingText = '', typingCid = '';
 const P = cid => G.players.find(p => p.cid === cid);
 const alive = () => G.players.filter(p => p.alive);
@@ -596,7 +597,7 @@ function hostOut(o){ if(MODE === 'host') net.send(o); clientHandle(o); }
 function pushState(){ HS.lastPush = now(); hostOut(packState()); }
 function nextColor(){ for(let i=0;i<COLORS.length;i++) if(!G.players.some(p => p.ci === i)) return i; return G.players.length % COLORS.length; }
 function newPlayer(cid, name){
-  const inGame = G.phase !== 'lobby' && G.phase !== 'over' && G.phase !== 'off';
+  const inGame = G.phase !== 'lobby' && G.phase !== 'off';
   // `wait`: joined while a game was running, so they sit this one out and play the next.
   return { cid, name:cleanName(name), ci:nextColor(), hearts:inGame ? 0 : G.settings.hearts,
            score:0, alive:!inGame, rh:0, away:false, wait:inGame };
@@ -618,7 +619,7 @@ function hostAddPlayer(cid, name){
   if(G.players.length >= MAX_PLAYERS){ net.send({ t:'full', to:cid }); return; }
   const np = newPlayer(cid, name); np.name = uniqueName(name, cid);
   G.players.push(np);
-  feedOut(np.name + ' joined.' + (G.phase === 'play' || G.phase === 'boom' || G.phase === 'load' ? ' They’ll play next game.' : ''), 'sys');
+  feedOut(np.name + ' joined.' + (np.wait ? ' They’ll play next game.' : ''), 'sys');
   pushState();
 }
 function hostRemove(cid, why){
@@ -784,24 +785,52 @@ function checkOver(){
   pushState();
   return true;
 }
+// Stop the clocks for a while: every timer the host keeps moves on by `ms`.
+function freezeClock(ms, keepSeen){
+  HS.turnEnd += ms; HS.potatoEnd += ms; HS.nextAt += ms;
+  if(!keepSeen) for(const k in HS.seen) HS.seen[k] += ms;
+  if(G.phase === 'play') syncDeadline();
+}
 function hostTick(){
   if(!isHostSide()) return;
+  // Time this device spent asleep (or this tab spent frozen) isn't anybody's turn.
+  const real = performance.now(), gap = HS.lastTick ? real - HS.lastTick : 0;
+  HS.lastTick = real;
+  if(!SMOKE && gap > 1500){ freezeClock(gap); pushState(); }
+  // While the host can't hear anybody, nobody's fuse burns and nobody counts as gone.
+  if(MODE === 'host' && !net.online && !SMOKE){ if(gap > 0 && gap <= 1500) freezeClock(gap); return; }
   const t = now();
-  if(G.phase === 'play' && (t >= HS.turnEnd || (G.settings.mode === 'potato' && t >= HS.potatoEnd))) hostBoom();
-  else if(G.phase === 'boom' && t >= HS.nextAt){ if(!checkOver()) newRound(); }
+  // Online, with everybody else's phone asleep: hold the bomb's fuse until someone's back,
+  // rather than blowing up the one person still playing.
+  const awake = G.players.filter(p => p.alive && !p.away).length;
+  const stalled = MODE === 'host' && G.started > 1 && awake < 2 && alive().length >= 2 && (G.phase === 'play' || G.phase === 'boom');
+  if(stalled){
+    if(gap > 0) freezeClock(Math.min(gap, 1500), true);   // a phone that never comes back still gets dropped
+    if(!HS.waitShown){ HS.waitShown = true; feedOut('Waiting for the others to come back…', 'sys'); }
+  } else HS.waitShown = false;
+  if(!stalled){
+    if(G.phase === 'play' && (t >= HS.turnEnd || (G.settings.mode === 'potato' && t >= HS.potatoEnd))) hostBoom();
+    else if(G.phase === 'boom' && t >= HS.nextAt){ if(!checkOver()) newRound(); }
+  }
   if(MODE === 'host'){
-    for(const p of G.players.slice()){
-      if(p.cid === MY_CID) continue;
-      const quiet = t - (HS.seen[p.cid] || t);
+    // pushState rebuilds G.players, so look each player up fresh rather than keep the object
+    for(const cid of G.players.map(p => p.cid)){
+      const p = P(cid);
+      if(!p || cid === MY_CID) continue;
+      const seen = HS.seen[cid] || t, quiet = t - seen;
+      // someone's socket closed (the relay can't say whose): whoever hasn't spoken since is gone
+      const closed = HS.leftAt && t - HS.leftAt > 3500 && seen < HS.leftAt;
       // A locked phone keeps its seat, hearts and score; the bomb just skips it.
-      if(quiet > GUEST_TIMEOUT && !p.away){
+      if((quiet > GUEST_TIMEOUT || closed) && !p.away){
         p.away = true;
         feedOut(p.name + '’s phone went quiet.', 'bad');
         if(p.cid === G.cur && G.phase === 'play'){ G.cur = nextAlive(p.cid); G.turn++; HS.turnEnd = t + turnLen() * 1000; syncDeadline(); }
         pushState();
+        continue;
       }
-      if(p.away && quiet > (G.phase === 'lobby' || G.phase === 'over' ? AWAY_DROP_LOBBY : AWAY_DROP_GAME)) hostRemove(p.cid, 'gone');
+      if(p.away && quiet > (G.phase === 'lobby' || G.phase === 'over' ? AWAY_DROP_LOBBY : AWAY_DROP_GAME)) hostRemove(cid, 'gone');
     }
+    if(HS.leftAt && t - HS.leftAt > 3500) HS.leftAt = 0;
     if(t - HS.lastPush > 2000) pushState();
   }
 }
@@ -817,7 +846,7 @@ function handleNet(m){
         pushState(); saveSession();
         return;
       }
-      G.phase = 'lobby'; G.host = MY_CID; HS.seen = {};
+      G.phase = 'lobby'; G.host = MY_CID; HS.seen = {}; HS.kicked = new Set(); HS.leftAt = 0;
       G.players = []; G.players.push(newPlayer(MY_CID, myName()));
       pushState(); saveSession(); loadLobbyFriends();
       return;
@@ -836,7 +865,7 @@ function handleNet(m){
       homeStatus(m.msg || 'That didn’t work.', true);
       net.close(); MODE = 'off'; G.phase = 'off'; show('screen-home');
       return;
-    case 'left': return;
+    case 'left': if(MODE === 'host') HS.leftAt = now(); return;
   }
   if(MODE === 'host'){
     const p = m.cid && P(m.cid);
@@ -844,9 +873,14 @@ function handleNet(m){
       HS.seen[m.cid] = now();
       if(p.away && m.t !== 'bye'){ p.away = false; feedOut(p.name + ' is back.', 'sys'); pushState(); }
     }
+    if(m.cid && HS.kicked.has(m.cid)){ net.send({ t:'kick', to:m.cid }); return; }   // kicked stays kicked
     if(m.t === 'hi') hostAddPlayer(m.cid, m.name);
     else if(m.t === 'hb'){ if(!p) net.send({ t:'who', to:m.cid }); }
-    else if(m.t === 'r') hostRhyme(m.cid, m.w);
+    else if(m.t === 'r'){
+      // a rhyme that arrives after the bomb already moved on (or blew up) gets an answer, not silence
+      if(p && (G.phase !== 'play' || m.cid !== G.cur)) net.send({ t:'bad', to:m.cid, cid:m.cid, w:norm(m.w).slice(0, 30), why:'too late' });
+      else hostRhyme(m.cid, m.w);
+    }
     else if(m.t === 'ty') clientHandle(m);
     else if(m.t === 'bye') hostRemove(m.cid);
     return;
@@ -1750,7 +1784,7 @@ function renderLobby(){
         (p.away ? '<span class="badge away">asleep</span>' : '') + (p.cid === G.host ? '<span class="badge">host</span>' : '') + (p.cid === MY_CID ? '<span class="badge">you</span>' : '') +
         (host && p.cid !== MY_CID ? '<button class="kick" data-kick="' + esc(p.cid) + '">kick</button>' : '') + '</div>').join('');
       list.querySelectorAll('.av').forEach(s => { const p = G.players[+s.dataset.i]; if(p) s.replaceWith(avatarCanvas(p, 40, p.away ? 'away' : 'idle')); });
-      list.querySelectorAll('[data-kick]').forEach(b => b.onclick = () => { net.send({ t:'kick', to:b.dataset.kick }); hostRemove(b.dataset.kick, 'kick'); });
+      list.querySelectorAll('[data-kick]').forEach(b => b.onclick = () => { HS.kicked.add(b.dataset.kick); net.send({ t:'kick', to:b.dataset.kick }); hostRemove(b.dataset.kick, 'kick'); });
     }
   }
   const s = G.settings;
@@ -1885,7 +1919,7 @@ function hostStart(){
   soloBestShown = -1;
   if(!hostStartGame()) toast('You need at least 2 players.');
 }
-function playAgain(){ soloBestShown = -1; hostStartGame(); }
+function playAgain(){ soloBestShown = -1; if(!hostStartGame()) toast('You need at least 2 players.'); }
 function backToLobby(){
   HS.gen++; G.phase = 'lobby'; G.boom = null; G.winner = '';
   G.players.forEach(p => { p.alive = true; p.hearts = G.settings.hearts; });
@@ -1931,7 +1965,8 @@ function resumeSession(){
   MODE = 'host'; net.code = s.code; keepAwake();
   net.connect(s.code, 'host', () => hostCreate(s.code));
   // The rhyme list for the word in play lived in memory, so deal a fresh word.
-  if(G.phase === 'play' || G.phase === 'load' || G.phase === 'boom') newRound();
+  if(G.phase === 'boom'){ if(!checkOver()) newRound(); }
+  else if(G.phase === 'play' || G.phase === 'load') newRound();
   render();
   return true;
 }
@@ -2108,8 +2143,8 @@ if(SMOKE) setTimeout(async () => {
   ok('second boom eliminates them', !P(third).alive && G.boom.out === 1);
   SKEW += BOOM_MS + 10; hostTick(); await settle();
   ok('the game goes on without them', G.phase === 'play' && G.cur !== third);
-  hostRhyme(G.cur, DICT[G.word][0]);
-  ok('eliminated players are skipped', G.cur !== third);
+  const usedB = G.used.length; hostRhyme(G.cur, DICT[G.word][0]);
+  ok('eliminated players are skipped', G.used.length === usedB + 1 && G.cur !== third);
   // knock out whoever holds it twice → the last one wins
   const loser = G.cur, winner = G.players.find(p => p.alive && p.cid !== loser).cid;
   SKEW += 11000; hostTick(); SKEW += BOOM_MS + 10; hostTick(); await settle();
@@ -2202,7 +2237,7 @@ if(SMOKE) setTimeout(async () => {
   ok('two-word rhymes count', judge('look at') === '');
   ok('rude words never count', judge('hoe') === 'keep it clean' && judge(r13('shpxvat')) === 'keep it clean');
   ok('the word itself, shouted, is still the word itself', judge(norm('WAY!')) === 'that’s the word itself');
-  ok('the prompt plus an s does not rhyme', judge('ways') === 'doesn’t rhyme');
+  ok('the prompt plus an s is turned down (it is not in the rhyme list)', judge('ways') === 'doesn’t rhyme');
   ok('blank or number-only input is not a word', judge('') === 'type a word' && judge(norm('123')) === 'type a word');
   ok('points are one per syllable', (hostRhyme(G.cur, 'matinee'), G.used[1] && G.used[1].p === 3));
   SKEW += 11000; hostTick();
@@ -2237,13 +2272,30 @@ if(SMOKE) setTimeout(async () => {
   ok('a player who reconnects keeps their seat and hearts', JSON.stringify(P('GUEST2')) === gil && G.players.length === 4);
   const ph = G.phase, np = G.players.length, wd = G.word;
   handleNet({ t:'created' });
-  ok('the host reconnecting carries on the same game', G.phase === ph && G.players.length === np && G.word === wd);
+  ok('the relay saying "created" again (host reconnect) carries on the same game', G.phase === ph && G.players.length === np && G.word === wd);
+  // rhymes that arrive late get an answer; kicked players stay kicked
+  const sent = [], realSend = net.send; net.send = o => { sent.push(o); };
+  const notCur = G.players.find(p => p.cid !== G.cur && p.cid !== MY_CID && p.alive);
+  handleNet({ t:'r', cid:notCur.cid, w:'Mat' });
+  ok('a rhyme that arrives after the bomb moved on is answered "too late"', sent.some(o => o.t === 'bad' && o.to === notCur.cid && o.why === 'too late') && !G.used.some(u => u.w === 'mat'));
+  HS.kicked.add('KICKME'); sent.length = 0;
+  handleNet({ t:'hi', cid:'KICKME', name:'Pest' });
+  ok('a kicked phone that reconnects is kicked again, not seated', !P('KICKME') && sent.some(o => o.t === 'kick' && o.to === 'KICKME'));
+  net.send = realSend;
+  // everyone else asleep: the one player still here doesn't get blown up by the fuse
+  const others = G.players.filter(p => p.cid !== MY_CID && p.alive);
+  others.forEach(p => { p.away = true; });
+  G.cur = MY_CID; HS.turnEnd = now() + 500; syncDeadline(); pushState();
+  others.forEach(p => { P(p.cid).away = true; HS.seen[p.cid] = now(); });
+  SKEW += 400; hostTick(); const te = HS.turnEnd; SKEW += 3000; HS.lastTick = performance.now() - 1000; hostTick();
+  ok('with everybody else asleep, the fuse holds instead of blowing up the last one awake', G.phase === 'play' && HS.turnEnd > te);
+  G.players.forEach(p => { p.away = false; HS.seen[p.cid] = now(); }); pushState(); HS.turnEnd = now() + 5000; syncDeadline(); HS.lastTick = 0;
   Stage.draw();
   ok('every player has a seat at the table', Object.keys(Stage.layout.seats).length === G.players.length);
   ok('the bomb sits with whoever holds it', Stage.bomb.vis && Stage.bomb.holder === G.cur);
   ok('the bomb never lands on the word card', G.players.every(p => { const [x, y] = Stage.spotOf(p.cid), C = Stage.layout.card; return !(Math.abs(x - C.x) < C.w / 2 && Math.abs(y - C.y) < C.h / 2); }));
   ok('the word card never covers a seat', G.players.every(p => { const st = Stage.layout.seats[p.cid], C = Stage.layout.card; return Math.abs(st.y - C.y) > C.h / 2 || Math.abs(st.x - C.x) > C.w / 2; }));
-  HS.seen.GUEST1 = now() - AWAY_DROP_GAME - GUEST_TIMEOUT - 1; hostTick();
+  HS.seen.GUEST1 = now() - AWAY_DROP_GAME - GUEST_TIMEOUT - 1; hostTick(); hostTick();
   ok('a phone gone for minutes is dropped from the room', !P('GUEST1') && G.phase === 'play');
   G.cur = 'NOBODY'; HS.turnEnd = now() - 1; hostTick();
   ok('a missing bomb holder never stalls the fuse', G.phase === 'play' && !!P(G.cur));
@@ -2256,7 +2308,9 @@ if(SMOKE) setTimeout(async () => {
     SKEW += BOOM_MS + 10; hostTick(); await settle();
   }
   ok('online game ends with the host as last one standing', G.phase === 'over' && G.winner === MY_CID);
-  ok('the late joiner is listed as waiting, not ranked', !document.querySelector('#ovbox .rank[data-cid="GUEST3"]'));
+  ok('the late joiner is not ranked', !document.querySelector('#ovbox .rank[data-cid="GUEST3"]') && document.querySelectorAll('#ovbox .rank').length >= 2);
+  handleNet({ t:'hi', cid:'GUEST4', name:'Newbie' });
+  ok('someone joining during the results waits for the next game, unranked', P('GUEST4') && P('GUEST4').wait && !P('GUEST4').alive && !document.querySelector('#ovbox .rank[data-cid="GUEST4"]'));
   G.players.forEach(p => { HS.seen[p.cid] = now(); });
   playAgain(); await settle();
   ok('next game the late joiner plays', P('GUEST3') && P('GUEST3').alive && !P('GUEST3').wait);
