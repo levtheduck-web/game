@@ -98,7 +98,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px dash
 .clip span{display:block;height:5px;margin:4px 0;background:repeating-linear-gradient(90deg,#9c968b 0 26px,transparent 26px 30px);opacity:.55}
 .stain{right:30px;bottom:30px;width:120px;height:120px;border-radius:50%;border:7px solid rgba(80,45,15,.16);box-shadow:inset 0 0 10px rgba(80,45,15,.12);transform:scaleX(1.08)}
 #start-str{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;overflow:visible}
-#start-str path{fill:none;stroke:#c0262d;stroke-width:1.8;opacity:.75;filter:drop-shadow(1px 2px 1px rgba(0,0,0,.35))}
+#start-str{filter:drop-shadow(1px 2px 1px rgba(0,0,0,.35))}
+#start-str path{fill:none;stroke:#c0262d;stroke-width:1.8;opacity:.75}
 .start-board .title-card,.start-board .mode,.start-board .tally{z-index:1}
 @media (max-width:999px){.start-board .deco-2,.start-board .clip,.start-board .stain{display:none}}
 @media (max-width:760px){.start-board .deco{display:none}}
@@ -143,11 +144,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px dash
 .row-top{display:flex;gap:26px;align-items:flex-start}
 .strings{position:absolute;left:0;top:0;pointer-events:none;z-index:0;overflow:visible}
 .row-top,.ev-area{position:relative;z-index:1}
-.strings path{fill:none;stroke:#c0262d;stroke-width:1.7;stroke-linecap:round;opacity:.5;filter:drop-shadow(1px 2px 1px rgba(0,0,0,.35));transition:opacity .2s,stroke-width .2s}
+.strings{filter:drop-shadow(1px 2px 1px rgba(0,0,0,.35))}
+.strings path{fill:none;stroke:#c0262d;stroke-width:1.7;stroke-linecap:round;opacity:.55;transition:opacity .2s,stroke-width .2s}
 .strings path.hot{opacity:1;stroke-width:2.4}
 .strings path.draw{stroke-dasharray:var(--len);stroke-dashoffset:var(--len);animation:draw .7s ease-out forwards}
 @keyframes draw{to{stroke-dashoffset:0}}
-.strings .apin{filter:drop-shadow(2px 3px 2px rgba(0,0,0,.45))}
 .anchor{display:block;width:10px;height:12px}
 
 .casecard{position:relative;flex:0 0 280px;padding:16px 16px 14px;color:var(--ink);transform:rotate(-1deg);
@@ -709,7 +710,7 @@ const THEMES = [
    boss:'Ms Varga', bossRole:'director', worth:1200, day:'Friday', mess:'spilled stage glitter', high:'The mask hung on a high hook in the cupboard, 2 metres up.',
    crime:'At {t1}, an hour before the dress rehearsal, Ms Varga opened the props cupboard. The Silver Mask was gone.',
    seen:['Sid Brack','Sound tech','Did a sound check at {t0}. Walked past the props cupboard, the mask was on its hook.'],
-   meeting:['Cast notes','the green room'], mechs:['key','code','shoe','height'],
+   meeting:['Cast meeting','the green room'], mechs:['key','code','shoe','height'],
    made:['Cast list','THE PHANTOM (wears the Silver Mask): {n}','It\'s my mask! I wear it on opening night.','wears the mask on opening night anyway'],
    jealous:'I should be the one in that mask. I know every line better than they do.',
    roles:['Lead actor','Understudy','Stagehand','Costume designer','Lighting tech','Theatre critic','Usher','Dance captain'] },
@@ -847,69 +848,6 @@ function genCase(seed, level){
   // ── window start: someone who is not a suspect saw it there at t0
   const dSeen = D('statement', 'Statement: ' + T.seen[0], T.seen[1], [fill(T.seen[2])], [{ f:'t0', t:t0 }]);
 
-  // ── MEANS
-  const MY = S.filter(s => s.truth.means), MN = S.filter(s => !s.truth.means);
-  const mech = pick(T.mechs);
-  if (mech === 'key') {
-    D('report', 'Scene report', '', [`${cap(T.container)}: lock not forced, nothing broken.`, 'It was opened with its own key.', 'No fingerprints. Wiped clean.'], [{ f:'req', kind:'key' }]);
-    let holders = MY.slice(), gain = null, returned = null, trapS = null;
-    if (twist && R() < .6) { gain = pick(MY); holders = holders.filter(s => s !== gain); }
-    if (twist && R() < .6) returned = pick(MN);
-    if (trap) { const c = MN.filter(s => s !== returned); if (c.length) trapS = pick(c); }
-    const listed = shuf(returned ? [...holders, returned] : holders);
-    const lines = [`KEYS TO ${T.container.toUpperCase()}`], facts = [];
-    listed.forEach((s, i) => { lines.push(`Key No. ${i + 1}: ${nm(s)}`); facts.push({ f:'keyholder', who:s.id }); s.keyNo = i + 1;
-      s.why.means = s === returned ? `handed key No. ${i + 1} back on Monday (Office note)` : `has key No. ${i + 1} (Key register)`; });
-    lines.push('Spare key: kept in the office safe.', '', 'SPARE KEY SIGN-OUT');
-    const outs = [];
-    if (gain) { const a = t0 - 5*(1 + ri(8)), b = t1 + 5*(2 + ri(10)); outs.push([a, `${nms(gain)}: out ${fmt(a)}, back ${fmt(b)}`]); facts.push({ f:'spare', who:gain.id, a, b });
-      gain.why.means = `had the spare key out from ${fmt(a)} to ${fmt(b)} (Key register)`; }
-    if (trapS) { const b = t0 - 5*(3 + ri(8)), a = b - 5*(4 + ri(6)); outs.push([a, `${nms(trapS)}: out ${fmt(a)}, back ${fmt(b)}`]); facts.push({ f:'spare', who:trapS.id, a, b });
-      trapS.why.means = `only had the spare key from ${fmt(a)} to ${fmt(b)}, well before (Key register)`; }
-    outs.sort((x, y) => x[0] - y[0]).forEach(o => lines.push(o[1]));
-    if (!outs.length) lines.push('(nobody this week)');
-    D('ledger', 'Key register', '', lines, facts);
-    if (returned) D('note', 'Office note', '', [`Key No. ${returned.keyNo} was handed back by ${nm(returned)} on Monday.`, 'It\'s locked in the office safe now.'], [{ f:'keyReturned', who:returned.id }]);
-    MN.forEach(s => { if (!s.why.means) s.why.means = 'has no key (Key register)'; });
-  } else if (mech === 'code') {
-    D('report', 'Scene report', '', [`${cap(T.codeOn)}: not forced.`, 'The keypad shows the right code was typed in.', 'No fingerprints. Wiped clean.'], [{ f:'req', kind:'code' }]);
-    let sent = MY.slice(), gain = null, deny = null;
-    if (twist && R() < .6) { gain = pick(MY); sent = sent.filter(s => s !== gain); }
-    if (trap || (twist && R() < .5)) deny = pick(MN);
-    sent = shuf(sent);
-    D('memo', 'Door code memo', '', ['MEMO', `New code for ${T.codeOn} from Monday.`, `Sent ONLY to: ${list(sent.map(nm))}.`, 'Do not share it with anyone.'], sent.map(s => ({ f:'codeSent', who:s.id })));
-    sent.forEach(s => { s.why.means = 'got the new door code (Door code memo)'; });
-    if (gain || deny) {
-      const lines = [], facts = [];
-      if (gain) { const h = sent[0]; lines.push(`${nm(gain)}: can you send me the new code for ${T.codeOn}? never got the memo`, `${nm(h)}: ok. it's ${1000 + ri(9000)}. delete this!`); facts.push({ f:'codeShared', who:gain.id, yes:true });
-        gain.why.means = `was texted the code by ${h.name} (Text messages)`; }
-      if (deny) { const h = sent[sent.length - 1]; if (lines.length) lines.push('---'); lines.push(`${nm(deny)}: what's the new code for ${T.codeOn}?`, `${nm(h)}: not allowed to say. ask the office`); facts.push({ f:'codeShared', who:deny.id, yes:false });
-        deny.why.means = 'asked for the code and got told no (Text messages)'; }
-      D('phone', 'Text messages', 'printed from a phone', lines, facts);
-    }
-    MN.forEach(s => { if (!s.why.means) s.why.means = 'never got the door code (Door code memo)'; });
-  } else if (mech === 'shoe') {
-    const v = 5 + ri(7);
-    D('report', 'Scene report', '', [`${cap(T.container)}: opened, nothing broken.`, `Shoe prints in the ${T.mess} next to it. Size ${v}.`, 'Only one set of prints.'], [{ f:'req', kind:'shoe', v }]);
-    const lines = [], facts = [];
-    shuf(S).forEach(s => {
-      let z = v; if (!s.truth.means) { do { z = v + pick([-3,-2,-1,1,2,3]); } while (z < 3 || z > 13); }
-      lines.push(`${nm(s)}: size ${z}`); facts.push({ f:'shoe', who:s.id, v:z });
-      s.why.means = s.truth.means ? `wears size ${z}, same as the prints (Shoe sizes)` : `wears size ${z}, not ${v} (Shoe sizes)`;
-    });
-    D('list', 'Shoe sizes', 'taken at interview', lines, facts);
-  } else {
-    const v = pick([170, 175, 178, 180, 182]);
-    D('report', 'Scene report', '', [T.high, 'The step ladder was still locked away. Nothing was moved to stand on.', `Whoever took it is at least ${v} cm tall.`], [{ f:'req', kind:'height', v }]);
-    const lines = [], facts = [];
-    shuf(S).forEach(s => {
-      const h = s.truth.means ? v + ri(17) : v - 4 - ri(17);
-      lines.push(`${nm(s)}: ${h} cm`); facts.push({ f:'height', who:s.id, v:h });
-      s.why.means = s.truth.means ? `is ${h} cm, tall enough (Heights)` : `is only ${h} cm (Heights)`;
-    });
-    D('list', 'Heights', 'from ID photos', lines, facts);
-  }
-
   // ── OPPORTUNITY: records place people. A full alibi covers the whole window.
   const OY = S.filter(s => s.truth.opportunity), ON = S.filter(s => !s.truth.opportunity);
   const useMeeting = level >= 2 || R() < .5;
@@ -969,6 +907,73 @@ function genCase(seed, level){
     D('statement', 'Statement: ' + w[0], w[1], [`I saw ${nm(s)} near ${T.scene} at about ${fmt(t)}.`, pick(['They looked like they were in a hurry.', 'They kept looking over their shoulder.', 'They had a big bag with them.', 'They didn\'t see me. I don\'t think.'])], [{ f:'seen', who:s.id, t }]);
     s.why.opportunity = `was seen near ${T.scene} at ${fmt(t)} (Statement: ${w[0]})`; s.opp = { k:'witness', t };
   });
+
+  // ── MEANS
+  const MY = S.filter(s => s.truth.means), MN = S.filter(s => !s.truth.means);
+  const mech = pick(T.mechs);
+  if (mech === 'key') {
+    D('report', 'Scene report', '', [`${cap(T.container)}: lock not forced, nothing broken.`, 'It was opened with its own key.', 'No fingerprints. Wiped clean.'], [{ f:'req', kind:'key' }]);
+    let holders = MY.slice(), gain = null, returned = null, trapS = null;
+    if (twist && R() < .6) { gain = pick(MY); holders = holders.filter(s => s !== gain); }
+    if (twist && R() < .6) returned = pick(MN);
+    if (trap) { const c = MN.filter(s => s !== returned); if (c.length) trapS = pick(c); }
+    const listed = shuf(returned ? [...holders, returned] : holders);
+    const lines = [`KEYS TO ${T.container.toUpperCase()}`], facts = [];
+    listed.forEach((s, i) => { lines.push(`Key No. ${i + 1}: ${nm(s)}`); facts.push({ f:'keyholder', who:s.id }); s.keyNo = i + 1;
+      s.why.means = s === returned ? `handed key No. ${i + 1} back on Monday (Office note)` : `has key No. ${i + 1} (Key register)`; });
+    lines.push('Spare key: kept in the office safe.', '', 'SPARE KEY SIGN-OUT');
+    const outs = [];
+    const awayOf = x => docs.flatMap(d => d.facts).filter(f => f.f === 'away' && f.who === x.id);
+    const free = (x, t) => !awayOf(x).some(w => t >= w.a && t <= w.b);
+    const slot = (x, gen) => { let r; for (let n = 0; n < 80; n++) { r = gen(); if (free(x, r[0]) && free(x, r[1])) return r; }
+      const aw = awayOf(x); return [Math.min(r[0], ...aw.map(w => w.a - 10)), Math.max(r[1], ...aw.map(w => w.b + 10))]; };
+    if (gain) { const [a, b] = slot(gain, () => [t0 - 5*ri(13), t1 + 5*(1 + ri(12))]); outs.push([a, `${nms(gain)}: out ${fmt(a)}, back ${fmt(b)}`]); facts.push({ f:'spare', who:gain.id, a, b });
+      gain.why.means = `had the spare key out from ${fmt(a)} to ${fmt(b)} (Key register)`; }
+    if (trapS) { const [a, b] = slot(trapS, () => { const e = t0 - 5*(3 + ri(14)); return [e - 5*(4 + ri(6)), e]; }); outs.push([a, `${nms(trapS)}: out ${fmt(a)}, back ${fmt(b)}`]); facts.push({ f:'spare', who:trapS.id, a, b });
+      trapS.why.means = `only had the spare key from ${fmt(a)} to ${fmt(b)}, well before (Key register)`; }
+    outs.sort((x, y) => x[0] - y[0]).forEach(o => lines.push(o[1]));
+    if (!outs.length) lines.push('(nobody this week)');
+    D('ledger', 'Key register', '', lines, facts);
+    if (returned) D('note', 'Office note', '', [`Key No. ${returned.keyNo} was handed back by ${nm(returned)} on Monday.`, 'It\'s locked in the office safe now.'], [{ f:'keyReturned', who:returned.id }]);
+    MN.forEach(s => { if (!s.why.means) s.why.means = 'has no key (Key register)'; });
+  } else if (mech === 'code') {
+    D('report', 'Scene report', '', [`${cap(T.codeOn)}: not forced.`, 'The keypad shows the right code was typed in.', 'No fingerprints. Wiped clean.'], [{ f:'req', kind:'code' }]);
+    let sent = MY.slice(), gain = null, deny = null;
+    if (twist && R() < .6) { gain = pick(MY); sent = sent.filter(s => s !== gain); }
+    if (trap || (twist && R() < .5)) deny = pick(MN);
+    sent = shuf(sent);
+    D('memo', 'Door code memo', '', ['MEMO', `New code for ${T.codeOn} from Monday.`, `Sent ONLY to: ${list(sent.map(nm))}.`, 'Do not share it with anyone.'], sent.map(s => ({ f:'codeSent', who:s.id })));
+    sent.forEach(s => { s.why.means = 'got the new door code (Door code memo)'; });
+    if (gain || deny) {
+      const lines = [], facts = [];
+      if (gain) { const h = sent[0]; lines.push(`${nm(gain)}: can you send me the new code for ${T.codeOn}? never got the memo`, `${nm(h)}: ok. it's ${1000 + ri(9000)}. delete this!`); facts.push({ f:'codeShared', who:gain.id, yes:true });
+        gain.why.means = `was texted the code by ${h.name} (Text messages)`; }
+      if (deny) { const h = sent[sent.length - 1]; if (lines.length) lines.push('---'); lines.push(`${nm(deny)}: what's the new code for ${T.codeOn}?`, `${nm(h)}: not allowed to say. ask the office`); facts.push({ f:'codeShared', who:deny.id, yes:false });
+        deny.why.means = 'asked for the code and got told no (Text messages)'; }
+      D('phone', 'Text messages', 'printed from a phone', lines, facts);
+    }
+    MN.forEach(s => { if (!s.why.means) s.why.means = 'never got the door code (Door code memo)'; });
+  } else if (mech === 'shoe') {
+    const v = 5 + ri(7);
+    D('report', 'Scene report', '', [`${cap(T.container)}: opened, nothing broken.`, `Shoe prints in the ${T.mess} next to it. Size ${v}.`, 'Only one set of prints.'], [{ f:'req', kind:'shoe', v }]);
+    const lines = [], facts = [];
+    shuf(S).forEach(s => {
+      let z = v; if (!s.truth.means) { do { z = v + pick([-3,-2,-1,1,2,3]); } while (z < 3 || z > 13); }
+      lines.push(`${nm(s)}: size ${z}`); facts.push({ f:'shoe', who:s.id, v:z });
+      s.why.means = s.truth.means ? `wears size ${z}, same as the prints (Shoe sizes)` : `wears size ${z}, not ${v} (Shoe sizes)`;
+    });
+    D('list', 'Shoe sizes', 'taken at interview', lines, facts);
+  } else {
+    const v = pick([170, 175, 178, 180, 182]);
+    D('report', 'Scene report', '', [T.high, 'The step ladder was still locked away. Nothing was moved to stand on.', `Whoever took it is at least ${v} cm tall.`], [{ f:'req', kind:'height', v }]);
+    const lines = [], facts = [];
+    shuf(S).forEach(s => {
+      const h = s.truth.means ? v + ri(17) : v - 4 - ri(17);
+      lines.push(`${nm(s)}: ${h} cm`); facts.push({ f:'height', who:s.id, v:h });
+      s.why.means = s.truth.means ? `is ${h} cm, tall enough (Heights)` : `is only ${h} cm (Heights)`;
+    });
+    D('list', 'Heights', 'from ID photos', lines, facts);
+  }
 
   // ── MOTIVE: one personal paper per suspect
   const yesT = shuf(['debt','pawn','diary','grudge','collector']);
@@ -1051,6 +1056,7 @@ function checkCase(c){
     if (f.who && d.owner !== f.who && !txt.includes('{@' + f.who)) return `${d.title} fact about ${f.who} not in its text`;
     for (const t of ['t', 'a', 'b']) if (typeof f[t] === 'number' && f.f !== 'shoe' && f.f !== 'height' && !txt.includes(fmt(f[t])) && !(f.f === 'away' && d.kind === 'minutes')) return `${d.title} time ${fmt(f[t])} not in text`;
     if (f.f === 'away') { const cover = f.a <= c.t0 && f.b >= c.t1; if (cover && (c.t0 - f.a < 5 || f.b - c.t1 < 5)) return 'alibi too tight'; if (!cover) { const free = Math.max(0, Math.min(c.t1, f.a) - c.t0) + Math.max(0, c.t1 - Math.max(c.t0, f.b)); if (free < 10) return `${d.title}: only ${free} free minutes`; } }
+    if (f.f === 'spare' && all.some(([, g]) => g.f === 'away' && g.who === f.who && ((f.a >= g.a && f.a <= g.b) || (f.b >= g.a && f.b <= g.b)))) return 'key signed out or back while away';
     if (f.f === 'seen') { const s = S.find(x => x.id === f.who); const inWin = f.t > c.t0 && f.t < c.t1; if (inWin !== s.truth.opportunity && s.truth.opportunity === false) return 'alibied suspect seen in the window';
       if (all.some(([, g]) => g.f === 'away' && g.who === f.who && f.t >= g.a && f.t <= g.b)) return 'seen during own alibi'; }
   }
