@@ -608,13 +608,19 @@ class DJDeck extends AudioWorkletProcessor {
           if (this.v < tg) this.v = Math.min(tg, this.v + sl); else if (this.v > tg) this.v = Math.max(tg, this.v - sl);
         }
         let p = this.pos + this.v * ratio;
-        if (this.lb > 0 && this.v > 0 && p >= this.lb) p -= (this.lb - this.la);
+        // loop: wrap only when the playhead runs into the loop end (a jump past it leaves the loop alone)
+        if (this.lb > 0 && this.v > 0 && this.pos < this.lb && p >= this.lb) p -= (this.lb - this.la);
         if (p >= n - 2) { p = n - 2; if (this.motor && this.seek < 0) { this.motor = false; this.port.postMessage({ t: 'end' }); } if (this.v > 0) this.v = 0; }
         if (p < 0) { p = 0; if (this.v < 0) this.v = 0; }
         this.pos = p;
         const i0 = p | 0, fr = p - i0;
         let l = 0, r = 0;
         if (i0 + 1 < this.avail) { l = L[i0] + (L[i0 + 1] - L[i0]) * fr; r = R[i0] + (R[i0 + 1] - R[i0]) * fr; }
+        // fade into the loop start over the last 128 samples before the end, so the wrap does not click
+        if (this.lb > 0 && this.v > 0 && p < this.lb && p > this.lb - 128) {
+          const q = p - (this.lb - this.la), j = q | 0, fq = q - j;
+          if (q >= 0 && j + 1 < this.avail) { const w = 1 - (this.lb - p) / 128; l += (L[j] + (L[j + 1] - L[j]) * fq - l) * w; r += (R[j] + (R[j + 1] - R[j]) * fq - r) * w; }
+        }
         const av = this.v < 0 ? -this.v : this.v;
         this.g += ((av > 0.12 ? 1 : av / 0.12) - this.g) * 0.004;
         const s = this.g * this.f * (1 / 32768);
@@ -817,7 +823,8 @@ async function loadTrack(d, ti) {
 }
 function play(d) {
   if (!d.loaded) { if (d.loading) { d.wantPlay = !d.wantPlay; refreshDeckUI(d); } return; }
-  if (d.motor) { d.motor = false; d.cueHeld = false; deckPost(d, { t: 'motor', on: false }); refreshDeckUI(d); return; }
+  if (d.cueHeld) { d.cueHeld = false; refreshDeckUI(d); return; }   // PLAY while holding CUE: keep playing
+  if (d.motor) { d.motor = false; deckPost(d, { t: 'motor', on: false }); refreshDeckUI(d); return; }
   if (d.ended || estPos(d) >= d.n - d.sr * 0.05) { seek(d, d.cue < d.n - d.sr ? d.cue : 0); d.ended = false; }
   d.motor = true; d.cueHeld = false;
   if (d.sync) { sendPitch(d, true); alignBar(d, true); deckPost(d, { t: 'motor', on: true, instant: true }); }
@@ -827,13 +834,19 @@ function play(d) {
 function alignBar(d, fromCue) {
   const now = nowT(), db = beatOf(d, fromCue ? d.pos : estPos(d, now)), cb = clockBeat(now);
   let e = (cb - db) % 4; if (e < -2) e += 4; if (e >= 2) e -= 4;
-  if (Math.abs(e) > 0.002) seek(d, posOfBeat(d, db + e));
+  let t = db + e; if (t < 0) t += 4;
+  if (Math.abs(e) > 0.002) seek(d, posOfBeat(d, t));
 }
 function cueDown(d) {
   if (!d.loaded) return;
-  if (d.motor && !d.cueHeld) { d.motor = false; deckPost(d, { t: 'motor', on: false, instant: true }); seek(d, d.cue); refreshDeckUI(d); return; }
+  if (d.motor && !d.cueHeld) {
+    d.motor = false; deckPost(d, { t: 'motor', on: false, instant: true }); seek(d, d.cue);
+    if (d.loop && (d.cue < d.loop.a || d.cue >= d.loop.b)) { d.loop = null; deckPost(d, { t: 'loop', a: -1, b: -1 }); }
+    refreshDeckUI(d); return;
+  }
   const p = estPos(d);
   if (Math.abs(p - d.cue) > d.sr * 0.02) { d.cue = clamp(posOfBeat(d, Math.round(beatOf(d, p))), 0, d.n - 2); seek(d, d.cue); }
+  if (d.loop && (d.cue < d.loop.a || d.cue >= d.loop.b)) { d.loop = null; deckPost(d, { t: 'loop', a: -1, b: -1 }); }
   d.ended = false; d.cueHeld = true; d.motor = true;
   deckPost(d, { t: 'motor', on: true, instant: true });
   refreshDeckUI(d);
@@ -868,15 +881,17 @@ function toggleLoop(d, beats) {
   const a = posOfBeat(d, b0), b = Math.min(d.n - 4, posOfBeat(d, b0 + beats));
   d.loop = { beats, a, b };
   deckPost(d, { t: 'loop', a, b });
+  const p = estPos(d); if (p >= b) seek(d, a + (p - a) % (b - a));
   refreshDeckUI(d);
 }
 function needleDrop(d, frac) {
   if (!d.loaded) return;
+  if (d.rec && !d.rec.complete) frac = Math.min(frac, Math.max(0, d.rec.done - d.sr * 2) / d.n);
   const p = posOfBeat(d, Math.round(beatOf(d, frac * d.n)));
   if (d.loop) { d.loop = null; deckPost(d, { t: 'loop', a: -1, b: -1 }); }
   d.ended = false; seek(d, p);
   if (!d.motor) d.cue = d.pos;
-  if (d.sync && d.motor) setTimeout(() => alignBar(d), 60);
+  if (d.sync && d.motor) setTimeout(() => { if (d.sync && d.motor && !d.hand && !d.cueHeld) alignBar(d); }, 60);
   refreshDeckUI(d);
 }
 function stepTrack(d, dir) {
@@ -896,7 +911,7 @@ function pickLeader(now, except) {
   return best;
 }
 // runs every 25 ms: tempo follow, beat sync, sequencer
-let seqNext = 0, lastTick = 0;
+let seqNext = 0, seqLastT = -1, seqLastB = 0, lastTick = 0;
 function engineTick() {
   if (!E) return;
   const now = E.ctx.currentTime;
@@ -906,10 +921,13 @@ function engineTick() {
   for (const d of Object.values(D)) {
     if (!d.loaded) continue;
     if (d.hand && now - d.lastMove > 0.045 && d.hv !== 0) { d.hv = 0; deckPost(d, { t: 'hv', v: 0 }); }
+    if (d.bend !== 1 && now - (d.bendT || 0) > 0.06) d.bend = 1;
+    // a synced deck's tempo fader follows the tempo it is really playing at
+    if (d.sync) { const pf = clamp((baseRate(d) - 1) / PITCH_RANGE, -1, 1); if (Math.abs(pf - d.pf) > 1e-3) { d.pf = pf; renderCtl('pitch.' + d.id); } }
     if (d.sync && d.motor && !d.hand && !d.cueHeld && d.ack === d.sid) {
       const db = beatOf(d, estPos(d, now)), cb = clockBeat(now);
       let e = cb - db; e -= Math.round(e);
-      if (Math.abs(e) > 0.12) { seek(d, posOfBeat(d, db + e)); d.corr = 1; }
+      if (Math.abs(e) > 0.12) { seek(d, posOfBeat(d, db + e < 0 ? db + e + 1 : db + e)); d.corr = 1; }
       else d.corr = 1 + clamp(e * spb(d) * 1.6, -0.04, 0.04);
     } else d.corr = 1;
     sendPitch(d);
@@ -919,18 +937,22 @@ function engineTick() {
 }
 function seqSchedule(now, ahead) {
   if (!S.seqOn || !E) return;
-  const bNow = clockBeat(now), bEnd = clockBeat(now + ahead);
+  const bNow = clockBeat(now), bEnd = clockBeat(now + ahead), stepT = 15 / clock.bpm;
   let k = Math.ceil(bNow * 4 - 1e-6);
-  if (seqNext > k + 8 || seqNext < k - 64) seqNext = k;
+  // the clock steps back when the leading deck loops: carry on from there, but never fire two steps at once
+  if (seqNext > k + 8 || seqNext < k - 64 || bNow < seqLastB - 0.05) seqNext = k;
+  seqLastB = bNow;
   k = Math.max(k, seqNext);
   for (; k / 4 < bEnd; k++) {
-    const t = now + (k / 4 - bNow) * 60 / clock.bpm, s = ((k % 16) + 16) % 16;
-    for (const row of SEQ_ROWS) if (row.pat[s]) playClip(E.ctx, sprite, E.sampler, row.s, { t: Math.max(now, t), i: row.i != null ? row.i : k & 1 ? 1 : 0, gain: row.g * (s % 4 ? 0.85 : 1) });
+    const t = Math.max(now, now + (k / 4 - bNow) * 60 / clock.bpm), s = ((k % 16) + 16) % 16;
     seqNext = k + 1;
+    if (t < seqLastT + stepT * 0.5) continue;
+    seqLastT = t;
+    for (const row of SEQ_ROWS) if (row.pat[s]) playClip(E.ctx, sprite, E.sampler, row.s, { t, i: row.i != null ? row.i : k & 1 ? 1 : 0, gain: row.g * (s % 4 ? 0.85 : 1) });
   }
 }
 function toggleSeq() {
-  withEngine(() => { S.seqOn = !S.seqOn; seqNext = Math.ceil(clockBeat(nowT()) * 4); if (S.seqOn) engineTick(); refreshSeqUI(); });
+  withEngine(() => { S.seqOn = !S.seqOn; seqNext = Math.ceil(clockBeat(nowT()) * 4); seqLastT = -1; seqLastB = clockBeat(nowT()); if (S.seqOn) engineTick(); refreshSeqUI(); });
 }
 function musicKey() {
   let best = null, bg = -1;
@@ -1082,6 +1104,7 @@ function bindControls() {
     });
     el.addEventListener('pointermove', (e) => {
       if (!el._drag) return;
+      if (Math.abs((el.classList.contains('hf') ? e.clientX : e.clientY) - sy) > 3) lastTap = 0;
       if (el.classList.contains('knob')) setCtl(key, sv + (sy - e.clientY) / (150 * appScale) * (d0.max - d0.min));
       else {
         const r = (el.querySelector('.slot') || el).getBoundingClientRect();
@@ -1161,7 +1184,9 @@ function bindJog(d) {
     if (dist > g.R) return;
     pid = e.pointerId; cv.setPointerCapture(pid);
     last = Math.atan2(g.y, g.x); lt = performance.now();
+    const me = e.pointerId;
     withEngine(() => {
+      if (pid !== me) return;
       if (dist < g.R * 0.86) { mode = 'scratch'; d.hand = true; d.hv = 0; d.lastMove = nowT(); deckPost(d, { t: 'hand', on: true }); stats.scratch = (stats.scratch || 0) + 1; }
       else mode = 'bend';
     });
@@ -1177,12 +1202,12 @@ function bindJog(d) {
       const v = clamp(da / dt / OMEGA, -6, 6);
       d.hv = d.hv * 0.35 + v * 0.65; d.lastMove = nowT();
       deckPost(d, { t: 'hv', v: d.hv });
-    } else if (d.motor) { d.bend = 1 + clamp(da / dt / OMEGA * 0.12, -0.12, 0.12); sendPitch(d); }
+    } else if (d.motor) { d.bend = 1 + clamp(da / dt / OMEGA * 0.12, -0.12, 0.12); d.bendT = nowT(); sendPitch(d); }
   });
   const end = (e) => {
     if (e.pointerId !== pid) return;
     pid = null; cv.style.cursor = '';
-    if (mode === 'scratch') { d.hand = false; deckPost(d, { t: 'hand', on: false }); if (d.sync && d.motor) setTimeout(() => d.motor && alignBar(d), 400); }
+    if (mode === 'scratch') { d.hand = false; deckPost(d, { t: 'hand', on: false }); if (d.sync && d.motor) setTimeout(() => { if (d.sync && d.motor && !d.hand && !d.cueHeld) alignBar(d); }, 400); }
     d.bend = 1; sendPitch(d); mode = null;
   };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
@@ -1689,11 +1714,23 @@ async function runSmoke() {
     E = G2; clock.bpm = 120; clock.t0 = 0; clock.b0 = 0; clock.leader = null; ta.motor = tb.motor = false;
     ok('sequencer is off at start', S.seqOn === false);
     SEQ_ROWS.forEach((r, i) => r.pat.fill(0)); SEQ_ROWS[0].pat[0] = SEQ_ROWS[0].pat[4] = SEQ_ROWS[0].pat[8] = SEQ_ROWS[0].pat[12] = 1;
-    S.seqOn = true; seqNext = 0; seqSchedule(0, 2.2); S.seqOn = false;
+    S.seqOn = true; seqNext = 0; seqLastT = -1; seqLastB = 0; seqSchedule(0, 2.2); S.seqOn = false;
     const b2 = await off2.startRendering(); const L2 = b2.getChannelData(0);
     const onset = (t) => { for (let i = Math.floor((t - 0.02) * SR); i < (t + 0.05) * SR; i++) if (Math.abs(L2[i]) > 0.05) return i / SR; return -1; };
     const ons = [0, 0.5, 1, 1.5, 2].map(onset);
     ok('sequencer kicks land on 120 BPM beats', ons.every((o, i) => o >= 0 && o < 0.02 + i * 0.5 && Math.abs(o - ons[0] - i * 0.5) < 0.003), ons.map((o) => o.toFixed(3)).join(' '));
+    // the leading deck in a 1-beat loop steps the clock back every beat: the sequencer keeps a kick on every beat
+    {
+      const o = new OfflineAudioContext(1, SR * 3.4, SR); E = { ctx: o, sampler: o.destination };
+      SEQ_ROWS.forEach((r) => r.pat.fill(0)); SEQ_ROWS[0].pat[0] = SEQ_ROWS[0].pat[4] = SEQ_ROWS[0].pat[8] = SEQ_ROWS[0].pat[12] = 1;
+      S.seqOn = true; clock.bpm = 120; seqNext = 0; seqLastT = -1; seqLastB = 4;
+      for (let now = 0; now < 3; now += 0.025) { clock.t0 = now; clock.b0 = 4 + (now * 2) % 1; seqSchedule(now, 0.12); }
+      S.seqOn = false;
+      const d = (await o.startRendering()).getChannelData(0); let hits = 0, lastHit = -1;
+      for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > 0.1 && i / SR - lastHit > 0.3) { hits++; lastHit = i / SR; }
+      ok('the sequencer keeps playing while the leading deck loops one beat', hits >= 5 && hits <= 7, hits + ' kicks in 3 s');
+      E = G2;
+    }
     // a record that runs out stops the deck, and PLAY starts it again from the cue (the worklet used to
     // re-stop it while it was still fading out of the old spot)
     const off3 = new OfflineAudioContext(2, SR * 4, SR);
@@ -1714,6 +1751,36 @@ async function runSmoke() {
     // a late position report from before a needle drop must not drag the playhead back
     ta.motor = true; seek(ta, SR * 30); onDeckMsg(ta, { t: 'pos', pos: SR * 2, v: 1, at: off3.currentTime, ack: ta.sid - 1 });
     ok('a stale position report does not undo a needle drop', Math.abs(estPos(ta, off3.currentTime) - SR * 30) < SR * 0.5);
+    // PLAY while holding CUE keeps the deck playing (the standard CDJ move)
+    ta.motor = false; ta.cueHeld = false; ta.loop = null; ta.cue = SR * 4; seek(ta, SR * 4);
+    cueDown(ta); play(ta); cueUp(ta);
+    ok('PLAY while holding CUE keeps playing after CUE is let go', ta.motor && !ta.cueHeld);
+    ta.motor = false;
+    // SYNC + PLAY from the very start of a record never lands before the record (it used to clamp to 0, off the bar)
+    clock.bpm = 124; clock.leader = null; clock.t0 = off3.currentTime; clock.b0 = 10.5;
+    ta.sync = true; seek(ta, 0); alignBar(ta, true);
+    const ph = beatOf(ta, ta.pos);
+    ok('SYNC lines a record up with the bar even from its first beat', ta.pos >= 0 && Math.abs(ph - 2.5) < 0.01, ph.toFixed(3) + ' beats');
+    ta.sync = false;
+    // loops: the wrap fades instead of stepping, and a jump past a loop is not pulled back into it
+    {
+      const o = new OfflineAudioContext(2, SR * 3, SR), G4 = await createEngine(o, sprite); E = G4;
+      S.ch.a = { hi: 0, mid: 0, low: 0, filt: 0, vol: 1 }; S.xf = 0.5; S.master = 0.8; applyAll();
+      const n = SR * 4, Lr = new Int16Array(n);
+      for (let i = 0; i < n; i++) Lr[i] = Math.round(6000 * i / n);   // a slow ramp: any jump in position is a step in the output
+      const nd = G4.deck.a.node, m4 = {};
+      nd.port.onmessage = (e) => { if (e.data.t === 'pos') m4.pos = e.data.pos; };
+      nd.port.postMessage({ t: 'load', n, sr: SR }); nd.port.postMessage({ t: 'fill', off: 0, L: Lr, R: Lr.slice() });
+      nd.port.postMessage({ t: 'pitch', v: 1 }); nd.port.postMessage({ t: 'loop', a: SR * 0.2, b: SR * 0.6 }); nd.port.postMessage({ t: 'motor', on: true, instant: true });
+      o.suspend(1.9).then(async () => { await pause(20); m4.inLoop = m4.pos; nd.port.postMessage({ t: 'seek', pos: SR * 2, id: 1 }); await pause(20); o.resume(); });
+      o.suspend(2.6).then(async () => { await pause(20); m4.after = m4.pos; await pause(20); o.resume(); });
+      const L4 = (await o.startRendering()).getChannelData(0);
+      const step = 6000 * 0.4 * SR / n / 32768 * xfGains(0.5)[0] * 0.8 * 1.1;   // the drop from loop end to loop start
+      let md = 0; for (let i = Math.floor(0.3 * SR); i < 1.8 * SR; i++) md = Math.max(md, Math.abs(L4[i] - L4[i - 1]));
+      ok('loop wraps fade instead of clicking', m4.inLoop >= SR * 0.2 && m4.inLoop < SR * 0.6 && md < step * 0.1, `largest jump ${(md / step * 100).toFixed(1)}% of the loop step`);
+      ok('jumping past an active loop does not snap back into it', m4.after > SR * 2.3, (m4.after / SR).toFixed(2) + 's');
+      E = G3;
+    }
     ta.motor = false;
     // PLAY pressed while a record is still being pressed starts it once the first part is ready
     E = G3;
