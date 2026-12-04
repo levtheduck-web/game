@@ -3,6 +3,7 @@
 // roster and its canvas art only ever live in one place.
 
 const GAMES=[
+  {name:'Last Train',         file:'last-train.html',             emoji:'🚂',color:['#06080e','#2a1a0c'],category:'strategy',   tags:['new','hot'],blurb:'Drive the last train out before the front catches you. Shovel coal, keep the carriages warm and choose who gets a seat.'},
   {name:'OVERSTRIDE',         file:'overstride.html',            emoji:'👟',color:['#c8432b','#c9ff3b'],category:'multiplayer',tags:['new','hot','mp'],blurb:'First-person foot race with Sonic Boots and Chrono Spine. Sprint smart, hurdle clean, race 2-8 friends.'},
   {name:'PING',               file:'ping.html',                  emoji:'🔊',color:['#000000','#7fd6c8'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Co-op horror in total darkness, in first person. You only see what your sounds bounce off, and the thing down there hears every one of them, even your real voice if you turn on your mic. Clap to light the room for your friends, or stay quiet and stay alive. 2-4 online or solo'},
   {name:'Night Market',       file:'night-market.html',          emoji:'🏮',color:['#17122b','#e2453c'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Cook by hand on a busy night street, toss the wok, steal the crowd, sneak into rival yards. 2-8 online.'},
@@ -779,6 +780,36 @@ const DRAW={
   _SC(c);
 },
 
+'last-train':(c)=>{
+  // the night line: lit carriages, the engine's lamp on the snow, the front burning on the horizon behind
+  _GV(c,0,0,320,200,'#05070f','#121a2c','#1c2436');
+  const fg=c.createRadialGradient(-10,140,4,-10,140,190);fg.addColorStop(0,'rgba(255,90,40,.55)');fg.addColorStop(1,'rgba(200,40,10,0)');c.fillStyle=fg;c.fillRect(0,0,320,200);
+  c.fillStyle='rgba(255,250,235,.7)';for(let i=0;i<30;i++)c.fillRect((i*97)%320,(i*53)%90,1,1);
+  _C(c,250,34,10,'#e9edf6');
+  c.fillStyle='#2a3448';c.beginPath();c.moveTo(150,140);c.lineTo(220,70);c.lineTo(300,140);c.fill();
+  c.fillStyle='#e8edf2';c.beginPath();c.moveTo(205,85);c.lineTo(220,70);c.lineTo(236,86);c.lineTo(222,82);c.fill();
+  _GV(c,0,140,320,60,'#1d2638','#0b111d');
+  // headlamp beam
+  c.save();c.globalCompositeOperation='lighter';const hb=c.createLinearGradient(262,0,330,0);hb.addColorStop(0,'rgba(255,220,150,.45)');hb.addColorStop(1,'rgba(255,220,150,0)');c.fillStyle=hb;c.beginPath();c.moveTo(262,118);c.lineTo(330,96);c.lineTo(330,160);c.lineTo(262,128);c.fill();c.restore();
+  _F(c,0,150,320,2,'#2a2f3a');
+  // engine
+  _F(c,218,106,42,26,'#1d2027');_F(c,230,106,2,26,'#c9a45c');_F(c,244,106,2,26,'#c9a45c');_F(c,250,92,7,16,'#111317');
+  _F(c,196,96,24,40,'#2b1a14');_F(c,200,102,10,9,'#f2a541');_C(c,260,122,2.5,'#ffe2a8');
+  [226,240,254].forEach(x=>{_C(c,x,143,7,'#0b0b0d');c.strokeStyle='#8b2a1e';c.lineWidth=1.5;c.beginPath();c.arc(x,143,5.5,0,6.28);c.stroke();});
+  // smoke
+  c.fillStyle='rgba(180,188,200,.35)';[[250,84,7],[238,74,10],[220,66,13],[196,60,16]].forEach(([x,y,r])=>{c.beginPath();c.arc(x,y,r,0,6.28);c.fill();});
+  // tender + carriages with warm windows, the last one frosting
+  _F(c,166,112,28,26,'#1a1d22');
+  for(let k=0;k<3;k++){const x=96-k*72;_F(c,x,104,66,34,'#21352b');_F(c,x,124,66,1,'#c9a45c');
+    for(let w=0;w<4;w++){_F(c,x+6+w*15,110,10,11,k===2?'#a9c4dc':'#f2a541');if(k<2){c.fillStyle='rgba(20,12,6,.8)';c.beginPath();c.arc(x+11+w*15,115,2.2,0,6.28);c.fill();}}
+    _C(c,x+12,143,5,'#0b0b0d');_C(c,x+54,143,5,'#0b0b0d');}
+  c.fillStyle='rgba(242,165,65,.10)';c.fillRect(0,150,200,18);
+  // snow
+  c.fillStyle='rgba(240,245,252,.8)';for(let i=0;i<60;i++)c.fillRect((i*71.3)%320,(i*43.7)%200,1.5,1.5);
+  c.font='700 22px Georgia, serif';c.textAlign='left';c.fillStyle='#ffd08a';c.fillText('LAST TRAIN',14,186);
+  _SC(c);
+},
+
 'seven-liars':(c)=>{
   _GV(c,0,0,320,200,'#06080b','#0b131b','#101a24');
   // the bulb over the table, and the cone of light everything else sits in
@@ -1242,7 +1273,7 @@ const THUMB_IMGS = {};
 // Which games actually have a painted thumbs/<gid>.png. Asking for every game's file
 // meant ~43 failed downloads (404s) on every hub and play-page visit. Add a gid here
 // when a new shot goes into thumbs/.
-const THUMB_FILES = new Set(['overstride','five-nights-at-monkes','moving-mountains','gridlock','haymaker','tank-war-3d','frontline','rocket-roadster','mog-academy','soap-rocket','nuclear','virus','mars-colony','last-transmission','cheese-heist-3d','pixel-war','war-combined','quoridor','neon-putt','blast-radius','be-the-dungeon','idle-universe','rhyme-bomb','heist-crew','shape-conquest','spaceship-solo','spaceship-mp','speed-stars','dj','fatespine','patch-notes','car-mechanic','bomb-squad','case-board','imposter','most-likely-to','midnight-post','low-tide','seven-liars','carry-the-couch','inheritance','night-market']);
+const THUMB_FILES = new Set(['last-train','overstride','five-nights-at-monkes','moving-mountains','gridlock','haymaker','tank-war-3d','frontline','rocket-roadster','mog-academy','soap-rocket','nuclear','virus','mars-colony','last-transmission','cheese-heist-3d','pixel-war','war-combined','quoridor','neon-putt','blast-radius','be-the-dungeon','idle-universe','rhyme-bomb','heist-crew','shape-conquest','spaceship-solo','spaceship-mp','speed-stars','dj','fatespine','patch-notes','car-mechanic','bomb-squad','case-board','imposter','most-likely-to','midnight-post','low-tide','seven-liars','carry-the-couch','inheritance','night-market']);
 function drawThumb(ctx, g){
   const gid = g.file.replace('.html','');
   (DRAW[gid] || DRAW.fallback)(ctx, g);
