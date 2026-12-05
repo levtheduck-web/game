@@ -107,7 +107,8 @@
     .gbs-toggle input { width:17px; height:17px; accent-color:var(--cyan,#ff5a36); }
     .gbs-own { padding:0 26px; }
     /* continue playing */
-    #recent-row .rr-wrap { padding:0 24px; margin-top:18px; }
+    #recent-row .rr-wrap { padding:0; margin-top:26px; }
+    #recent-row .rr { border-radius:10px; } #recent-row .rr .gi { width:52px; height:36px; }
     #recent-row .rr-list { display:flex; gap:10px; overflow-x:auto; padding-bottom:6px; }
     #recent-row .rr { flex-shrink:0; display:flex; align-items:center; gap:9px; padding:9px 14px; text-decoration:none;
       background:var(--bg3,#1f1c18); border:1px solid rgba(236,229,216,.2); color:var(--text,#ece5d8); font-weight:700; font-size:14px; }
@@ -181,7 +182,7 @@
     const list = J('glitchbox.recent', []).filter(x => { const g = x && gameOf(x.file);
       return g && !(typeof isLocked === 'function' && isLocked(g)) && !(typeof isOff === 'function' && isOff(g.file)); }).slice(0, 6);
     if (!list.length) { box.innerHTML = ''; return; }
-    box.innerHTML = '<div class="rr-wrap"><div class="section-header"><div class="section-title">CONTINUE PLAYING</div><div class="section-line"></div></div>' +
+    box.innerHTML = '<div class="rr-wrap"><div class="section-header"><div class="section-title">Continue playing</div><div class="section-line"></div></div>' +
       '<div class="rr-list">' + list.map(x => {
         const g = gameOf(x.file);
         return '<a class="rr" href="' + E(gameURL(g.file)) + '" onclick="if(typeof rewardPlay===\'function\')rewardPlay(\'' + E(g.file) + '\',\'' + E(g.name).replace(/'/g, '') + '\')">' +

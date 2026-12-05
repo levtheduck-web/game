@@ -333,6 +333,9 @@ body::before, .sidebar::after, .topbar::after, .auth-card::after, .auth-overlay:
 .v-text { font:30px var(--fd) !important; letter-spacing:-.3px; text-transform:none; }
 .info-strip h1 { font:30px var(--fd); letter-spacing:-.4px; text-transform:none; }
 .pref .box { border-radius:4px; } .pref { text-transform:none; letter-spacing:0; font:600 13px var(--fb); }
+.qm-note { margin:0 0 12px; padding:10px 14px; border-radius:10px; background:rgba(123,201,111,.12); border:1px solid rgba(123,201,111,.4); color:#b9e6b0; font:600 14px var(--fb); }
+.tool.qm { background:#7bc96f; border-color:#7bc96f; color:#0f1a0b; }
+.tool.qm:hover { background:#93d989; }
 </style>
 </head>
 <body>
@@ -388,6 +391,7 @@ body::before, .sidebar::after, .topbar::after, .auth-card::after, .auth-overlay:
 </div>
 
 <div class="wrap">
+  <div class="qm-note" id="qm-note" style="display:none"></div>
   <div class="stage" id="stage">
     <div class="frame-box" id="frame-box">
       <iframe id="game-frame" title="Game" allow="fullscreen; autoplay; microphone; camera; gamepad; clipboard-write; xr-spatial-tracking" allowfullscreen></iframe>
@@ -403,6 +407,7 @@ body::before, .sidebar::after, .topbar::after, .auth-card::after, .auth-overlay:
       <button class="tool" onclick="restart()"><span class="t-i"><svg class="ic"><use href="#i-restart"/></svg></span>Restart</button>
       <button class="tool star" id="fav-tool" onclick="toggleFav()"><span class="t-i" id="fav-icon"><svg class="ic"><use href="#i-star"/></svg></span><span id="fav-text">Favorite</span></button>
       <a class="tool" id="raw-link" href="#" target="_blank" rel="noopener" title="Open the game on its own page"><span class="t-i"><svg class="ic"><use href="#i-ext"/></svg></span>New tab</a>
+      <button class="tool qm" id="qm-tool" onclick="quickMatch(this)" style="display:none" title="Play with a random player online, no code needed"><span class="t-i"><svg class="ic"><use href="#i-users"/></svg></span>Quick match</button>
       <button class="tool dl" id="dl-tool" onclick="downloadGame()" title="Save this game to your computer and play it any time, even offline"><span class="t-i"><svg class="ic"><use href="#i-down"/></svg></span>Download</button>
       <label class="pref" id="pref-full" title="Skip this page and jump straight into the game next time">
         <span class="box" id="pref-box"></span>Always fullscreen
@@ -485,6 +490,38 @@ if(!game){ location.replace('index.html'); }
 else if(!tosAgreed()){ location.replace('index.html#terms:'+encodeURIComponent('play.html'+location.search+location.hash)); }
 else if(isLocked(game)){ location.replace('index.html#shop'); }
 else leaving = false;
+
+// ══════════════════ QUICK MATCH ══════════════════
+// Same as the hub's button: join someone already waiting in this game, or host a room
+// that the next Quick match press lands in. The game itself does the rest from #room=.
+if(game && (game.tags||[]).indexOf('mp') !== -1) document.getElementById('qm-tool').style.display = '';
+(function(){
+  const q = new URLSearchParams(location.search).get('qm'), n = document.getElementById('qm-note');
+  if(!q || !n) return;
+  n.textContent = q === 'host'
+    ? 'Quick match: you\'re hosting. Stay here - the next player who presses Quick match on this game joins your room.'
+    : 'Quick match: joining a random player\'s room.';
+  n.style.display = '';
+})();
+async function quickMatch(btn){
+  if(btn.disabled) return;
+  const was = btn.innerHTML; btn.disabled = true; btn.textContent = 'Finding a match…';
+  try {
+    let gid = localStorage.getItem('glitchbox.gid') || '';
+    if(!/^g[a-z0-9]{8,24}$/.test(gid)){ gid = 'g' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36); localStorage.setItem('glitchbox.gid', gid); }
+    const s = localStorage.getItem('glitchbox_session') || '';
+    const headers = { 'Content-Type':'application/json' }; if(s) headers.Authorization = 'Bearer ' + s;
+    const r = await fetch((window.GLITCHBOX_API||'https://glitchbox-api.levtheduck.workers.dev') + '/api/match',
+      { method:'POST', headers, body:JSON.stringify({ game:game.file, gid }) });
+    const d = await r.json().catch(() => ({}));
+    if(!r.ok) throw new Error(d.error || 'Couldn\'t reach the match server.');
+    location.href = 'play.html?g=' + encodeURIComponent(d.game || game.file) + (d.host ? '&qm=host' : '&qm=join') +
+      '#room=' + d.room + '&' + (d.host ? 'host=1' : 'join=1');
+  } catch(e){
+    btn.textContent = e.message || 'No match - try again';
+    setTimeout(() => { btn.disabled = false; btn.innerHTML = was; }, 3500);
+  }
+}
 
 // ══════════════════ THE GAME WINDOW ══════════════════
 const frame = document.getElementById('game-frame');

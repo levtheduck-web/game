@@ -11,7 +11,7 @@
 <!-- Game roster + thumbnail art, shared with play.html -->
 <script src="glitchbox-games.js?v=20261205a"></script>
 <!-- Owner console (Ctrl+Shift+A). Deferred so it loads after the hub's own script. -->
-<script src="glitchbox-social.js?v=20261205a" defer></script>
+<script src="glitchbox-social.js?v=20261205b" defer></script>
 <script src="glitchbox-admin.js?v=20261116b" defer></script>
 <script src="glitchbox-cmd.js?v=20261013a" defer></script>
 <script src="glitchbox-contests.js?v=20261205a" defer></script>
@@ -905,6 +905,18 @@ body::before, .sidebar::after, .topbar::after, .auth-card::after, .auth-overlay:
   .featured-art { width:100%; }
   .mp-head { flex-direction:column; gap:2px; }
 }
+.mp-card { padding:0; flex-direction:column; align-items:stretch; gap:0; overflow:hidden; }
+.mp-main { display:flex; gap:10px; align-items:center; padding:10px 12px; text-decoration:none; color:inherit; flex:1; }
+.mp-quick { margin:0 12px 12px; padding:8px 10px; border-radius:8px; border:none; cursor:pointer; background:#7bc96f; color:#0f1a0b; font:700 13px var(--fb); }
+.mp-quick:hover { background:#93d989; }
+.mp-quick:disabled, .mp-any:disabled { opacity:.6; cursor:wait; }
+.mp-head { align-items:center; flex-wrap:wrap; }
+.mp-any { margin-left:auto; display:inline-flex; align-items:center; gap:7px; padding:7px 14px; border-radius:999px; cursor:pointer;
+  border:1px solid rgba(123,201,111,.5); background:rgba(123,201,111,.12); color:#9bd98f; font:700 13px var(--fb); }
+.mp-any:hover { background:rgba(123,201,111,.22); }
+@media (max-width:600px) { .mp-any { margin-left:0; } }
+.mp-quick.locked { background:rgba(242,177,52,.16); color:#f2c05a; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+.mp-quick.locked:hover { background:rgba(242,177,52,.26); }
 </style>
 </head>
 <body>
@@ -1248,7 +1260,7 @@ body::before, .sidebar::after, .topbar::after, .auth-card::after, .auth-overlay:
         <p id="featured-blurb">War Thunder-style vehicle combat - pilot tanks, planes, ships and AA guns against the CPU. Armor pen, module damage, B-2 bombers.</p>
       </div>
     </a>
-    <!-- a friend's review: "online multiplayer to play with your friends should be front and center" - so it comes first -->
+    <!-- a friend's review: "online multiplayer to play with your friends should be front and center" - so it comes first (with Quick match) -->
     <div id="mp-row"></div>
     <div id="recent-row"></div>
     <div class="section">
@@ -1939,8 +1951,40 @@ const MP_BY_FILE = Object.fromEntries(MP_GAMES.map(g => [g.file, g]));
 setTimeout(()=>{try{renderMpRow()}catch(e){console.warn('mp row',e)}},0);
 // PLAY WITH FRIENDS: every online game in one row under the featured banner, with how many can play and what it is
 function renderMpRow(){const el=document.getElementById('mp-row');if(!el)return;
-  el.innerHTML='<div class="mp-wrap"><div class="mp-head"><b>Play with friends</b><span>make a room, send the link, they\'re in</span></div><div class="mp-list">'+
-    MP_GAMES.filter(g=>!isOff(g.file)).map(g=>{const [n,...d]=g.desc.split(' · ');return '<a class="mp-card" href="'+esc(gameURL(g.file))+'">'+gameIcon(GAMES.find(x=>x.file===g.file)||g)+'<span><b>'+esc(g.name)+'</b><small>'+esc(n.toUpperCase())+'</small><small>'+esc(d.join(' · '))+'</small></span></a>'}).join('')+'</div></div>'}
+  el.innerHTML='<div class="mp-wrap"><div class="mp-head"><b>Play online</b><span>Quick match puts you in a game with a random player, no code needed</span>'+
+    '<button class="mp-any" onclick="quickMatch(\'*\',this)">'+ic('users')+'Find any match</button></div><div class="mp-list">'+
+    MP_GAMES.filter(g=>!isOff(g.file)).map(g=>{const [n,...d]=g.desc.split(' · ');return '<div class="mp-card"><a class="mp-main" href="'+esc(gameURL(g.file))+'" title="Open the game (make a room for friends)">'+gameIcon(GAMES.find(x=>x.file===g.file)||g)+'<span><b>'+esc(g.name)+'</b><small>'+esc(n.toUpperCase())+'</small><small>'+esc(d.join(' · '))+'</small></span></a>'+
+      (lockedFile(g.file) ? '<button class="mp-quick locked" onclick="openShop(\''+esc(g.file)+'\')">'+ic('lock')+' Unlock to play</button></div>'
+        : '<button class="mp-quick" onclick="quickMatch(\''+esc(g.file)+'\',this)">Quick match</button></div>')}).join('')+'</div></div>'}
+// Quick match: the server either hands you a room someone is already waiting in, or opens
+// one for you to host until the next person presses Quick match on the same game.
+function lockedFile(f){ const g = GAMES.find(x => x.file === f); return !!(g && isLocked(g)); }
+async function quickMatch(file, btn){
+  if(btn && btn.disabled) return;
+  if(file !== '*' && lockedFile(file)){ openShop(file); return; }
+  const was = btn ? btn.innerHTML : '';
+  if(btn){ btn.disabled = true; btn.textContent = 'Finding a match…'; }
+  try {
+    const r = await api('/api/match', { method:'POST', body:{ game:file, gid:guestId() } });
+    if(r.none){
+      noticeToast('NOBODY WAITING', 'No one is waiting in any game right now. Press Quick match on a game and the next player joins you.', 7000);
+    } else {
+      const name = gameName(r.game || file);
+      noticeToast(r.host ? 'WAITING FOR A PLAYER' : 'MATCH FOUND',
+        r.host ? 'You\'re hosting '+name+'. The next person who presses Quick match on it joins your room.' : 'Joining a player in '+name+'…', 6000);
+      if(lockedFile(r.game || file)){ noticeToast('LOCKED GAME', 'Someone is waiting in '+name+', but you need to unlock it first.', 6000); openShop(r.game); }
+      else setTimeout(() => {
+        const u = gameURL(r.game || file, '#room=' + encodeURIComponent(r.room) + '&' + (r.host ? 'host=1' : 'join=1'));
+        location.href = u.indexOf('play.html') === 0 ? u.replace('#', '&qm=' + (r.host ? 'host' : 'join') + '#') : u;
+      }, 500);
+      if(lockedFile(r.game || file)){ if(btn){ btn.disabled = false; btn.innerHTML = was; } }
+      return;
+    }
+  } catch(e){
+    noticeToast('NO MATCH', e.message || 'Couldn\'t reach the match server. Try again.', 6000);
+  }
+  if(btn){ btn.disabled = false; btn.innerHTML = was; }
+}
 function gameName(file){ return (MP_BY_FILE[file] && MP_BY_FILE[file].name) || file.replace(/\.html$/,''); }
 function gameEmoji(file){ return ''; }
 
@@ -1959,7 +2003,21 @@ async function api(path, opts){
   const r = await fetch(API_BASE+path, { method:opts.method||'GET', headers, body });
   const data = await r.json().catch(()=>({}));
   if(!r.ok){ const e = new Error(data.error||('HTTP '+r.status)); e.status = r.status; throw e; }
+  // The server swaps a day-old sign-in for a fresh one, so regular players never run out.
+  if(data && data.sessionToken && path !== '/api/login'){ try { localStorage.setItem('glitchbox_session', data.sessionToken); } catch(e){} }
   return data;
+}
+// The server no longer knows you (sign-in ran out or never finished). Showing your name
+// anyway is what made the hub look signed in while games said "sign in", so go back to
+// a clean signed-out hub and let Google sign you straight back in if it can.
+function signinLost(quiet){
+  try { localStorage.removeItem('glitchbox_session'); localStorage.removeItem('glitchbox_user'); } catch(e){}
+  currentUser = null;
+  const su = document.getElementById('sidebar-user'); if(su) su.classList.remove('show');
+  const ga = document.getElementById('guest-auth'); if(ga) ga.style.display = 'flex';
+  renderAll();
+  if(!quiet) noticeToast('SIGN IN AGAIN', 'Your sign-in ran out. Sign in with Google again - your tokens, games and friends are all still here.', 12000);
+  if(window.google && google.accounts && google.accounts.id){ try { google.accounts.id.prompt(); } catch(e){} }
 }
 
 function handleCredential(response){
@@ -2312,13 +2370,7 @@ async function refreshState(){
     // remembered so the owner console can say what really went wrong
     window.__meErr = { status: e.status || 0, msg: String(e.message || e) };
     if(banReason(e) !== null) return showBan(banReason(e));
-    if(e.status === 401){
-      localStorage.removeItem('glitchbox_session');
-      if(window.google && google.accounts && google.accounts.id){ google.accounts.id.prompt(); }
-      // The name in the sidebar is only a saved copy; the server sign-in behind it is gone
-      // (expired after 30 days). Say so instead of failing quietly.
-      try { noticeToast('SIGN IN AGAIN', 'Your sign-in expired. Sign out with ⏻ next to your name, then sign back in with Google.', 12000); } catch(e2){}
-    }
+    if(e.status === 401) signinLost();
   }
 }
 
@@ -2331,6 +2383,7 @@ function relStatus(sub){
 }
 
 function renderAll(){
+  try{ renderMpRow(); }catch(e){}   // locks on Quick match change when you sign in or out
   const n = lastState.friends.length, inc = lastState.incoming.length;
   const inv = (lastState.invitesIn||[]).length;
   document.getElementById('friend-count').textContent = n;
@@ -2862,7 +2915,11 @@ function initGoogleAuth(){
 
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem('glitchbox_user')||'null'); } catch(e){}
-  if(saved && saved.email){ applyUser(saved); if(BACKEND_READY) refreshState(); }
+  if(saved && saved.email){
+    // A saved name with no server sign-in behind it is only half signed in: tidy it up.
+    if(BACKEND_READY && !getSession()) { saved = null; setTimeout(() => signinLost(), 0); }
+    else { applyUser(saved); if(BACKEND_READY) refreshState(); }
+  }
 
   // Guest gets optional Log In / Sign Up buttons. (Friends data only fills in once
   // BACKEND_READY, but signing in for your identity works regardless.)
@@ -2872,7 +2929,7 @@ function initGoogleAuth(){
   const configured = GOOGLE_CLIENT_ID && !GOOGLE_CLIENT_ID.startsWith('PASTE_YOUR_CLIENT_ID');
   if(!configured){ console.warn('GLITCHBOX: GOOGLE_CLIENT_ID is not set, so Google sign-in is off.'); return; }
   if(!(window.google && google.accounts && google.accounts.id)){ return setTimeout(initGoogleAuth, 300); }
-  google.accounts.id.initialize({ client_id:GOOGLE_CLIENT_ID, callback:handleCredential, auto_select:false });
+  google.accounts.id.initialize({ client_id:GOOGLE_CLIENT_ID, callback:handleCredential, auto_select:true });
   google.accounts.id.renderButton(document.getElementById('g-signin-btn'), {
     theme:'filled_black', size:'large', shape:'rectangular', text:'continue_with', width:300
   });

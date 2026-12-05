@@ -8,7 +8,8 @@ const ALLOWED_ORIGINS = [
   "http://localhost:8095",
   "http://127.0.0.1:8095",
 ];
-const SESSION_TTL = 30 * 24 * 60 * 60 * 1000; // 30 days
+const SESSION_TTL = 90 * 24 * 60 * 60 * 1000; // 90 days, and renewed every day you visit (state())
+const MATCH_WAIT = 30 * 1000;    // a quick-match host gets this long to load the game and open the room
 // Friend-code alphabet: no 0/O/1/I/L to avoid confusion. Same style as the room codes.
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const CODE_LEN = 6;
@@ -272,6 +273,11 @@ export class Hub extends DurableObject {
         id INTEGER PRIMARY KEY AUTOINCREMENT, from_sub TEXT, to_sub TEXT, tokens INTEGER, created INTEGER)`);
       this.sql.exec("CREATE INDEX IF NOT EXISTS idx_trades_from ON trades(from_sub, created)");
       this.sql.exec("CREATE INDEX IF NOT EXISTS idx_trades_to ON trades(to_sub, created)");
+      // Quick match: rooms open to strangers. Whether a room is really live (host connected,
+      // seats free) is asked of the relay itself; `held` stops two people grabbing the
+      // last seat of a 1v1 room in the same second.
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS matches (
+        room TEXT PRIMARY KEY, game TEXT, who TEXT, created INTEGER, held INTEGER DEFAULT 0)`);
       // A gift from another player (a trade) carries their nametag; owner gifts leave it empty.
       try { this.sql.exec("ALTER TABLE gifts ADD COLUMN from_name TEXT"); } catch (e) { /* already there */ }
       // Ensure a signing secret exists.
@@ -359,6 +365,60 @@ export class Hub extends DurableObject {
   async makeSession(sub) {
     const payload = b64urlEncodeStr(JSON.stringify({ sub, exp: Date.now() + SESSION_TTL }));
     return payload + "." + (await this.hmac(payload));
+  }
+
+  async renewSession(token, sub) {
+    try {
+      const data = JSON.parse(b64urlDecodeStr(String(token).split(".")[0]));
+      if (data.exp - Date.now() > SESSION_TTL - 24 * 60 * 60 * 1000) return null;
+    } catch { return null; }
+    return this.makeSession(sub);
+  }
+
+  // ── Quick match ── put a stranger in your room, or you in theirs, with no code to share.
+  // Returns { room, host }: host:true means open the game as the room's host and wait.
+  async match(token, game, gid, ip) {
+    const g = String(game || "");
+    const any = g === "*";          // "find any match": join whoever is waiting, in any game
+    if (!any && !MP_FILES.includes(g)) throw new HttpError(400, "That game has no online play.");
+    ip = await this.netOf(ip);
+    let who;
+    if (token) {
+      const me = await this.verifySession(token);
+      if (!this.isOwnerSub(me)) { const nb = this.ipBan(ip); if (nb) throw new HttpError(403, nb); }
+      who = "u:" + me;
+    } else {
+      if (this.switches().guestsLocked) throw new HttpError(403, "Guest play is switched off - sign in to play online.");
+      if (!GID_RE.test(String(gid || ""))) throw new HttpError(400, "missing device id");
+      const nb = this.ipBan(ip); if (nb) throw new HttpError(403, nb);
+      const db = this.deviceBan(gid); if (db) throw new HttpError(403, db);
+      who = "g:" + gid;
+    }
+    const now = Date.now();
+    const rows = any
+      ? this.sql.exec("SELECT room, game, created, held FROM matches WHERE who != ? ORDER BY created LIMIT 20", who).toArray()
+      : this.sql.exec("SELECT room, game, created, held FROM matches WHERE game = ? AND who != ? ORDER BY created LIMIT 12", g, who).toArray();
+    for (const r of rows) {
+      let st = null;
+      try { st = await (await this.env.ROOM.getByName("room:" + r.room).fetch("https://room/status")).json(); } catch (e) { st = null; }
+      if (!st || !st.host) {
+        if (now - r.created > MATCH_WAIT) this.sql.exec("DELETE FROM matches WHERE room = ?", r.room);
+        continue;                       // host still loading (or gone)
+      }
+      // seats left = room size - host - guests - a seat promised in the last few seconds
+      const free = st.max - 1 - st.guests - (r.held > now ? 1 : 0);
+      if (free < 1) continue;
+      this.sql.exec("UPDATE matches SET held = ? WHERE room = ?", now + 10000, r.room);
+      return { room: r.room, host: false, game: r.game };
+    }
+    if (any) return { none: true };
+    // Nobody waiting: you host. Your old waiting rooms go, so one player = one offer.
+    this.sql.exec("DELETE FROM matches WHERE who = ?", who);
+    if (Math.random() < 0.1) this.sql.exec("DELETE FROM matches WHERE created < ?", now - 6 * 60 * 60 * 1000);
+    let room;
+    do { room = makeCode(ROOM_LEN); } while (this.sql.exec("SELECT 1 FROM matches WHERE room = ?", room).toArray().length);
+    this.sql.exec("INSERT INTO matches (room, game, who, created, held) VALUES (?, ?, ?, ?, 0)", room, g, who, now);
+    return { room, host: true, game: g };
   }
 
   async verifySession(token, allowBanned) {
@@ -778,7 +838,7 @@ export class Hub extends DurableObject {
     const gifts = this.sql.exec(
       "SELECT id, tokens, games, icons, note, created, IFNULL(from_name, '') AS \"from\" FROM gifts WHERE sub = ? ORDER BY id", me).toArray()
       .map(g => ({ ...g, games: JSON.parse(g.games || "[]"), icons: JSON.parse(g.icons || "[]") }));
-    return { profile, friends, incoming, outgoing, blocked, invitesIn, invitesOut, gifts,
+    const out = { profile, friends, incoming, outgoing, blocked, invitesIn, invitesOut, gifts,
              ...this.switches(), ...this.takePending("u:" + me),
              // `ownerPinned` lets the console explain *why* a non-owner can't claim.
              // The address itself is never sent — knowing it isn't the client's business.
@@ -789,6 +849,11 @@ export class Hub extends DurableObject {
              // row and neither reveals the pinned address, but together they turn a
              // locked-out owner's "it just doesn't work" into one readable line.
              ownerCheck: this.ownerCheck(me) };
+    // A sign-in older than a day gets swapped for a fresh one, so anyone who visits
+    // at least once every 90 days is never signed out.
+    const fresh = await this.renewSession(token, me);
+    if (fresh) out.sessionToken = fresh;
+    return out;
   }
 
   // Cheap "am I still allowed in?" for game pages, which don't poll /api/me. A banned
@@ -1879,6 +1944,9 @@ export class Room extends DurableObject {
   fetch(request) {
     const url = new URL(request.url);
     const role = url.searchParams.get("role") === "host" ? "host" : "guest";
+    if (url.pathname === "/status") {
+      return this.roomMax().then((max) => Response.json({ host: this.hosts().length > 0, guests: this.guests().length, max }));
+    }
     if (request.headers.get("Upgrade") !== "websocket") {
       return new Response("expected websocket", { status: 426 });
     }
@@ -1994,6 +2062,10 @@ export default {
       if (path === "/api/me") return json(await stub.state(auth, ip), 200, origin);
       if (path === "/api/ping") return json(await stub.ping(auth, url.searchParams.get("game"),
         url.searchParams.get("gid"), ip, request.headers.get("User-Agent"), url.searchParams.get("tos"), url.searchParams.get("room")), 200, origin);
+      if (path === "/api/match" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        return json(await stub.match(auth, body.game, body.gid, ip), 200, origin);
+      }
       if (path === "/api/profile") return json(await stub.profile(auth, url.searchParams.get("sub")), 200, origin);
       if (path === "/api/contests") return json(await stub.contests(auth), 200, origin);
       if (path === "/api/leaderboard") return json(await stub.leaderboard(url.searchParams.get("game")), 200, origin);
