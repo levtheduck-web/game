@@ -142,45 +142,45 @@
       // Rests as a transparent ring like the menu dot so it never blanks out
       // a game's own corner HUD; expands to a labelled pill on hover/focus.
       '.btn{display:flex;align-items:center;gap:0;height:30px;width:auto;max-width:30px;padding:0;' +
-        'border:1px solid rgba(255,0,128,.45);border-radius:15px;background:transparent;' +
-        'color:#ff4fa3;font-size:13px;line-height:1;cursor:pointer;opacity:.55;' +
+        'border:1px solid rgba(255,90,54,.45);border-radius:15px;background:transparent;' +
+        'color:#ff7a57;font-size:13px;line-height:1;cursor:pointer;opacity:.55;' +
         'overflow:hidden;white-space:nowrap;' +
         'transition:max-width .18s ease,opacity .18s ease,background .18s ease,' +
         'box-shadow .18s ease,padding .18s ease;}' +
-      '.wrap:hover .btn{background:rgba(6,8,16,.94);border-color:rgba(255,0,128,.75);}' +
-      '.btn .ico{flex:0 0 28px;text-align:center;font-size:13px;text-shadow:0 0 4px #000,0 0 8px #000;}' +
+      '.wrap:hover .btn{background:rgba(19,17,16,.94);border-color:rgba(255,90,54,.75);}' +
+      '.btn .ico{flex:0 0 28px;text-align:center;font-size:13px;}' +
       '.btn .lbl{font-size:10px;letter-spacing:.14em;font-weight:600;opacity:0;transition:opacity .12s ease;}' +
       '.wrap:hover .btn,.btn:focus-visible{max-width:200px;opacity:1;padding-right:12px;' +
-        'box-shadow:0 0 14px rgba(255,0,128,.45);}' +
+        'box-shadow:none;}' +
       '.wrap:hover .btn .lbl,.btn:focus-visible .lbl{opacity:1}' +
       '.btn:active{transform:scale(.95)}' +
       '.btn.ok{border-color:rgba(0,255,140,.8);color:#3dffa2;opacity:1;max-width:200px;padding-right:12px}' +
       '.btn.ok .lbl{opacity:1}' +
-      '@media (hover:none){.btn{max-width:200px;opacity:.7;padding-right:12px;background:rgba(6,8,16,.8)}' +
+      '@media (hover:none){.btn{max-width:200px;opacity:.7;padding-right:12px;background:rgba(19,17,16,.8)}' +
         '.btn .lbl{opacity:1}}' +
       '.pop{position:absolute;' + popV + popH + 'display:none;padding:13px;min-width:206px;' +
-        'border:1px solid rgba(255,0,128,.45);border-radius:8px;background:rgba(6,8,16,.96);' +
-        'box-shadow:0 8px 30px rgba(0,0,0,.7),0 0 20px rgba(255,0,128,.16);backdrop-filter:blur(4px);}' +
+        'border:1px solid rgba(255,90,54,.45);border-radius:8px;background:rgba(19,17,16,.96);' +
+        'box-shadow:0 8px 30px rgba(0,0,0,.7);backdrop-filter:blur(4px);}' +
       '.pop.on{display:block}' +
-      '.pop h4{margin:0 0 3px;font-size:10px;letter-spacing:.14em;color:#ff4fa3;font-weight:700}' +
-      '.pop p{margin:0 0 11px;font-size:11px;line-height:1.5;color:#8b93b5;letter-spacing:.02em}' +
-      '.pop p b{color:#d0d8f0;font-weight:600}' +
+      '.pop h4{margin:0 0 3px;font-size:10px;letter-spacing:.14em;color:#ff7a57;font-weight:700}' +
+      '.pop p{margin:0 0 11px;font-size:11px;line-height:1.5;color:#a1998c;letter-spacing:.02em}' +
+      '.pop p b{color:#ece5d8;font-weight:600}' +
       '.pop .row{display:flex;gap:7px;flex-wrap:wrap}' +
       '.pop button,.pop a{font:inherit;font-size:10px;letter-spacing:.12em;padding:7px 12px;' +
-        'border-radius:5px;cursor:pointer;border:1px solid rgba(255,0,128,.35);' +
-        'background:transparent;color:#8b93b5;text-decoration:none;display:inline-block;line-height:1.3}' +
-      '.pop button:hover:not(:disabled),.pop a:hover{color:#fff;border-color:rgba(255,0,128,.7)}' +
+        'border-radius:5px;cursor:pointer;border:1px solid rgba(255,90,54,.35);' +
+        'background:transparent;color:#a1998c;text-decoration:none;display:inline-block;line-height:1.3}' +
+      '.pop button:hover:not(:disabled),.pop a:hover{color:#fff;border-color:rgba(255,90,54,.7)}' +
       '.pop button:disabled{opacity:.35;cursor:default}' +
-      '.pop .go{background:#ff2e88;border-color:#ff2e88;color:#12040b;font-weight:700}' +
-      '.pop .go:hover{box-shadow:0 0 14px rgba(255,0,128,.55);color:#12040b}' +
-      '.pop .wipe{border-color:rgba(255,255,255,.14);color:#5a6288;padding:7px 10px}' +
-      '.pop .note{margin:10px 0 0;font-size:10px;color:#5a6288;letter-spacing:.02em}';
+      '.pop .go{background:#ff5a36;border-color:#ff5a36;color:#1c1410;font-weight:700}' +
+      '.pop .go:hover{box-shadow:none;color:#1c1410}' +
+      '.pop .wipe{border-color:rgba(255,255,255,.14);color:#857d71;padding:7px 10px}' +
+      '.pop .note{margin:10px 0 0;font-size:10px;color:#857d71;letter-spacing:.02em}';
 
     var wrap = document.createElement('div');
     wrap.className = 'wrap';
     wrap.innerHTML =
       '<button class="btn" type="button" title="Save your progress" aria-label="Save progress">' +
-        '<span class="ico">💾</span><span class="lbl">SAVE</span>' +
+        '<span class="ico"><svg viewBox="0 0 24 24" width="14" height="14" style="display:block"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></g></svg></span><span class="lbl">SAVE</span>' +
       '</button>' +
       '<div class="pop" role="dialog" aria-label="Save progress"><div class="body"></div></div>';
 

@@ -12,7 +12,7 @@
    the winners' gift inbox, so tokens / an unlocked game land on their hub.
    Guests can watch but only signed-in players can place.
 
-   Adds: a 🏆 Contests nav item, a live-contest strip above the hub, and the
+   Adds: a Contests nav item, a live-contest strip above the hub, and the
    contests window (with create / end controls for the owner).
    Self-test: index.html#contestsmoke (fake server, result in document.title).
    ========================================================================== */
@@ -23,10 +23,10 @@
   const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const games = () => (typeof GAMES !== 'undefined' ? GAMES : []);
   const gameOf = f => games().find(g => g.file === f);
-  const gname = f => f === '*' ? '🏟️ the whole arcade' : (gameOf(f) ? (gameOf(f).emoji ? gameOf(f).emoji + ' ' : '') + gameOf(f).name : String(f || '').replace(/\.html$/, ''));
+  const gname = f => f === '*' ? 'the whole arcade' : (gameOf(f) ? gameOf(f).name : String(f || '').replace(/\.html$/, ''));
   const signedIn = () => typeof currentUser !== 'undefined' && !!currentUser;
   const isOwner = () => typeof lastState !== 'undefined' && lastState && !!lastState.isOwner;
-  const PLACES = ['🥇', '🥈', '🥉', '4th', '5th'];
+  const PLACES = ['1st', '2nd', '3rd', '4th', '5th'];
   // Games that report a score with GLITCHBOX.score(); `low` = lower is better.
   const SCORE_GAMES = [{ file: 'overstride.html', unit: 'dollars earned racing (all time)' }, { file: 'night-market.html', unit: 'dollars profit in one night' }, { file: 'low-tide.html', unit: 'tides held (best on each beach added up)' }, { file: 'carry-the-couch.html', unit: 'dollars earned (best of every job added up)' }, { file: 'five-nights-at-monkes.html', unit: 'best night survived' }, { file: 'neon-putt.html', low: true, unit: 'strokes' }, { file: 'haymaker.html', unit: 'survival wins in a row' }, { file: 'frontline.html', unit: "days of today's orders in a row" }, { file: 'rocket-roadster.html', low: true, unit: 'seconds to the summit' }, { file: 'mog-academy.html', low: true, unit: 'periods to ascend' }, { file: 'soap-rocket.html', low: true, unit: 'seconds for a Shower Stall lap' }];
   const scoreInfo = f => SCORE_GAMES.find(g => g.file === f) || {};
@@ -52,8 +52,8 @@
       : (c.low ? 'Lowest score' : 'Best score') + ' in ' + gname(c.game);
   }
   function prizeLine(c) {
-    return (c.prizes || []).map((p, i) => '<span class="gbc-prize">' + PLACES[i] + ' ' + (p ? '🪙 ' + p : '') +
-      (i === 0 && c.prizeGame ? (p ? ' + ' : '') + '🔓 ' + E(gname(c.prizeGame)) : '') + '</span>').join('');
+    return (c.prizes || []).map((p, i) => '<span class="gbc-prize">' + PLACES[i] + ' ' + (p ? '<i class="coin"></i> ' + p : '') +
+      (i === 0 && c.prizeGame ? (p ? ' + ' : '') + '' + E(gname(c.prizeGame)) : '') + '</span>').join('');
   }
 
   function styles() {
@@ -61,40 +61,40 @@
     const st = document.createElement('style');
     st.id = 'gbc-style';
     st.textContent = `
-#gbc-strip{display:none;margin:0 0 18px;padding:12px 16px;border:1px solid rgba(255,230,0,.35);background:linear-gradient(90deg,rgba(255,230,0,.08),rgba(255,0,128,.06));
+#gbc-strip{display:none;margin:0 0 18px;padding:12px 16px;border:1px solid rgba(242,177,52,.35);background:linear-gradient(90deg,rgba(242,177,52,.08),rgba(255,90,54,.06));
   cursor:pointer;align-items:center;gap:14px;flex-wrap:wrap;position:relative;z-index:1}
 #gbc-strip.on{display:flex}
-#gbc-strip:hover{border-color:rgba(255,230,0,.7)}
-#gbc-strip .big{font-size:26px;filter:drop-shadow(0 0 8px rgba(255,230,0,.5))}
-#gbc-strip .t{font-family:'Press Start 2P',monospace;font-size:9px;color:#ffe600;letter-spacing:1px}
+#gbc-strip:hover{border-color:rgba(242,177,52,.7)}
+#gbc-strip .big{font-size:26px;display:flex;color:#f2b134;} #gbc-strip .big svg{width:28px;height:28px;}
+#gbc-strip .t{font-family:var(--fd);font-size:13px;color:#f2b134;letter-spacing:1px}
 #gbc-strip .grow{flex:1;min-width:180px}
-#gbc-strip .d{color:#d0d8f0;font-size:15px;margin-top:4px}
-#gbc-strip .clock{font-family:'Press Start 2P',monospace;font-size:10px;color:#00f5ff}
-#gbc-ov{position:fixed;inset:0;z-index:9000;background:rgba(2,4,10,.82);display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:40px 16px}
+#gbc-strip .d{color:#ece5d8;font-size:15px;margin-top:4px}
+#gbc-strip .clock{font-family:var(--fd);font-size:15px;color:#ff5a36}
+#gbc-ov{position:fixed;inset:0;z-index:9000;background:rgba(12,11,10,.82);display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:40px 16px}
 #gbc-ov.on{display:flex}
-#gbc-box{width:100%;max-width:620px;background:#080b14;border:1px solid rgba(255,230,0,.3);box-shadow:0 0 40px rgba(255,230,0,.08);padding:22px;color:#d0d8f0;font-family:Rajdhani,sans-serif;font-size:15px;position:relative}
-#gbc-box .x{position:absolute;top:10px;right:12px;background:none;border:0;color:#4a5580;font-size:22px;cursor:pointer}
-.gbc-title{font-family:'Press Start 2P',monospace;font-size:13px;color:#ffe600;margin-bottom:6px;letter-spacing:1px}
-.gbc-h{font-family:'Press Start 2P',monospace;font-size:8px;color:#4a5580;margin:20px 0 8px;letter-spacing:1px}
-.gbc-dim{color:#4a5580}
-.gbc-card{border:1px solid rgba(0,245,255,.12);background:rgba(0,245,255,.02);padding:14px;margin-bottom:12px}
+#gbc-box{width:100%;max-width:620px;background:#171513;border:1px solid rgba(242,177,52,.3);box-shadow:none;padding:22px;color:#ece5d8;font-family:Rajdhani,sans-serif;font-size:15px;position:relative}
+#gbc-box .x{position:absolute;top:10px;right:12px;background:none;border:0;color:#857d71;font-size:22px;cursor:pointer}
+.gbc-title{font-family:var(--fd);font-size:19px;color:#f2b134;margin-bottom:6px;letter-spacing:1px}
+.gbc-h{font-family:var(--fd);font-size:12px;color:#857d71;margin:20px 0 8px;letter-spacing:1px}
+.gbc-dim{color:#857d71}
+.gbc-card{border:1px solid rgba(236,229,216,.12);background:rgba(236,229,216,.02);padding:14px;margin-bottom:12px}
 .gbc-card.done{border-color:rgba(255,255,255,.07)}
 .gbc-name{font-size:18px;font-weight:700;color:#fff}
 .gbc-row{display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04)}
-.gbc-row.me{color:#00ff88}
+.gbc-row.me{color:#7bc96f}
 .gbc-row .r{width:34px;text-align:center}
 .gbc-row .g{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gbc-av{width:24px;height:24px;border-radius:50%;object-fit:cover;background:#0f1425;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
-.gbc-prize{display:inline-block;margin:6px 10px 0 0;padding:3px 8px;border:1px solid rgba(255,230,0,.25);color:#ffe600;font-size:13px}
-.gbc-btn{background:transparent;border:1px solid rgba(0,245,255,.4);color:#00f5ff;padding:7px 12px;font-family:Rajdhani,sans-serif;font-weight:700;font-size:14px;cursor:pointer;text-decoration:none;display:inline-block}
-.gbc-btn:hover{background:rgba(0,245,255,.08)}
-.gbc-btn.y{border-color:rgba(255,230,0,.5);color:#ffe600}
-.gbc-btn.r{border-color:rgba(255,0,128,.5);color:#ff0080}
+.gbc-av{width:24px;height:24px;border-radius:50%;object-fit:cover;background:#26231f;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+.gbc-prize{display:inline-block;margin:6px 10px 0 0;padding:3px 8px;border:1px solid rgba(242,177,52,.25);color:#f2b134;font-size:13px}
+.gbc-btn{background:transparent;border:1px solid rgba(255,90,54,.4);color:#ff5a36;padding:7px 12px;font-family:Rajdhani,sans-serif;font-weight:700;font-size:14px;cursor:pointer;text-decoration:none;display:inline-block}
+.gbc-btn:hover{background:rgba(236,229,216,.08)}
+.gbc-btn.y{border-color:rgba(242,177,52,.5);color:#f2b134}
+.gbc-btn.r{border-color:rgba(255,90,54,.5);color:#ff5a36}
 .gbc-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.gbc-in{background:#0a0d18;border:1px solid rgba(0,245,255,.2);color:#d0d8f0;padding:7px 9px;font-family:Rajdhani,sans-serif;font-size:15px;width:100%;box-sizing:border-box}
+.gbc-in{background:#1c1a17;border:1px solid rgba(236,229,216,.2);color:#ece5d8;padding:7px 9px;font-family:Rajdhani,sans-serif;font-size:15px;width:100%;box-sizing:border-box}
 .gbc-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.gbc-grid label,.gbc-lab{display:block;font-size:12px;color:#4a5580;margin-bottom:3px;letter-spacing:1px}
-.gbc-err{color:#ff0080;margin-top:8px;min-height:18px}
+.gbc-grid label,.gbc-lab{display:block;font-size:12px;color:#857d71;margin-bottom:3px;letter-spacing:1px}
+.gbc-err{color:#ff5a36;margin-top:8px;min-height:18px}
 @media (max-width:560px){.gbc-grid{grid-template-columns:1fr}}`;
     document.head.appendChild(st);
   }
@@ -107,7 +107,7 @@
       if (boards) {
         const a = document.createElement('a');
         a.className = 'nav-item special'; a.id = 'nav-contests'; a.href = '#';
-        a.innerHTML = '<span class="nav-icon">🏅</span><span class="nav-text">Contests</span><span class="nav-count" id="cnt-contests"></span>';
+        a.innerHTML = '<span class="nav-icon">' + (typeof ic==='function'?ic:function(){return ''})('medal') + '</span><span class="nav-text">Contests</span><span class="nav-count" id="cnt-contests"></span>';
         a.onclick = e => { e.preventDefault(); openContests(); };
         boards.parentNode.insertBefore(a, boards);
       }
@@ -131,7 +131,7 @@
     const c = data.live[0];
     if (!c) { el.classList.remove('on'); el.innerHTML = ''; return; }
     el.classList.add('on');
-    el.innerHTML = '<div class="big">🏆</div><div class="grow"><div class="t">// LIVE CONTEST' + (data.live.length > 1 ? 'S · ' + data.live.length : '') + '</div>' +
+    el.innerHTML = '<div class="big">' + (typeof ic==='function'?ic:function(){return ''})('trophy') + '</div><div class="grow"><div class="t">LIVE CONTEST' + (data.live.length > 1 ? 'S · ' + data.live.length : '') + '</div>' +
       '<div class="d"><b>' + E(c.title) + '</b> - ' + E(what(c)) + '</div><div>' + prizeLine(c) + '</div></div>' +
       '<div style="text-align:right"><div class="clock" data-ends="' + c.ends + '">' + left(c.ends) + '</div>' +
       '<div class="gbc-dim" style="font-size:13px;margin-top:6px">' + (c.mine ? 'you\'re #' + c.mine.rank : c.entrants + ' in it') + ' · tap to see</div></div>';
@@ -149,7 +149,7 @@
   // ── the contests window ──
   function openContests() { mount(); open = true; form = false; $('gbc-ov').classList.add('on'); render(); refresh(); }
   function closeContests() { open = false; form = false; const ov = $('gbc-ov'); if (ov) ov.classList.remove('on'); }
-  function av(x) { return x.picture ? '<img class="gbc-av" src="' + E(x.picture) + '" alt="" referrerpolicy="no-referrer">' : '<span class="gbc-av">👤</span>'; }
+  function av(x) { return x.picture ? '<img class="gbc-av" src="' + E(x.picture) + '" alt="" referrerpolicy="no-referrer">' : '<span class="gbc-av"></span>'; }
   function liveCard(c) {
     const me = signedIn() ? currentUser.sub : '';
     const rows = (c.standings || []).map((x, i) => '<div class="gbc-row' + (x.sub === me ? ' me' : '') + '"><span class="r">' + (i < 3 ? PLACES[i] : i + 1) + '</span>' + av(x) +
@@ -158,15 +158,15 @@
       ? 'Play ' + (c.game === '*' ? 'anything in the arcade' : gname(c.game)) + ' - every minute until the clock runs out counts.'
       : 'Play ' + gname(c.game) + ' - your ' + (c.low ? 'lowest' : 'best') + ' score from the start of the contest counts.';
     return '<div class="gbc-card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div class="gbc-name">' + E(c.title) + '</div>' +
-      '<div class="clock" data-ends="' + c.ends + '" style="font-family:\'Press Start 2P\',monospace;font-size:10px;color:#00f5ff">' + left(c.ends) + '</div></div>' +
+      '<div class="clock" data-ends="' + c.ends + '" style="font-family:\'Press Start 2P\',monospace;font-size:10px;color:#ff5a36">' + left(c.ends) + '</div></div>' +
       '<div>' + E(what(c)) + '</div>' + (c.note ? '<div class="gbc-dim" style="margin-top:4px">' + E(c.note) + '</div>' : '') +
       '<div>' + prizeLine(c) + '</div>' +
-      '<div class="gbc-h">// STANDINGS · ' + (c.entrants || 0) + ' IN IT</div>' +
+      '<div class="gbc-h">STANDINGS · ' + (c.entrants || 0) + ' IN IT</div>' +
       (rows || '<div class="gbc-dim">Nobody yet - first one in is winning.</div>') +
       (c.mine && c.mine.rank > 10 ? '<div class="gbc-row me"><span class="r">' + c.mine.rank + '</span><span class="g">you</span><span>' + val(c, c.mine.score) + '</span></div>' : '') +
-      '<div class="gbc-dim" style="margin-top:10px;font-size:13px">' + E(how) + (signedIn() ? '' : ' <b style="color:#ffe600">Sign in to enter - guests can\'t win prizes.</b>') + '</div>' +
+      '<div class="gbc-dim" style="margin-top:10px;font-size:13px">' + E(how) + (signedIn() ? '' : ' <b style="color:#f2b134">Sign in to enter - guests can\'t win prizes.</b>') + '</div>' +
       '<div class="gbc-acts">' + (c.game !== '*' && typeof gameURL === 'function' ? '<a class="gbc-btn y" href="' + E(gameURL(c.game)) + '">▶ Play ' + E(gname(c.game)) + '</a>' : '') +
-      (isOwner() ? '<button class="gbc-btn" data-gbc="end" data-id="' + c.id + '">🏁 End now &amp; pay out</button>' +
+      (isOwner() ? '<button class="gbc-btn" data-gbc="end" data-id="' + c.id + '">End now &amp; pay out</button>' +
         '<button class="gbc-btn r" data-gbc="cancel" data-id="' + c.id + '">✕ Cancel</button>' : '') + '</div></div>';
   }
   function pastCard(c) {
@@ -174,7 +174,7 @@
     return '<div class="gbc-card done"><div class="gbc-name" style="font-size:16px">' + E(c.title) + '</div>' +
       '<div class="gbc-dim">' + E(what(c)) + ' · ended ' + new Date(c.ends).toLocaleDateString([], { month: 'short', day: 'numeric' }) + '</div>' +
       (w.length ? w.map(x => '<div class="gbc-row"><span class="r">' + PLACES[x.place - 1] + '</span>' + av(x) + '<span class="g">' + E(x.name) + '</span><span>' + val(c, x.score) +
-        '</span><span style="color:#ffe600;margin-left:8px">' + (x.tokens ? '🪙 ' + x.tokens : '') + (x.game ? ' 🔓' : '') + '</span></div>').join('')
+        '</span><span style="color:#f2b134;margin-left:8px">' + (x.tokens ? '<i class="coin"></i> ' + x.tokens : '') + (x.game ? ' ' : '') + '</span></div>').join('')
         : '<div class="gbc-dim" style="margin-top:6px">Nobody entered.</div>') + '</div>';
   }
   function render() {
@@ -182,10 +182,10 @@
     if (!box) return;
     if (form) { box.innerHTML = formHTML(); return; }
     box.innerHTML = '<button class="x" data-gbc="close" aria-label="Close">×</button>' +
-      '<div class="gbc-title">🏆 CONTESTS</div><div class="gbc-dim">Win the contest, win the prize - it lands in your hub automatically when the clock runs out.</div>' +
+      '<div class="gbc-title">CONTESTS</div><div class="gbc-dim">Win the contest, win the prize - it lands in your hub automatically when the clock runs out.</div>' +
       (isOwner() ? '<div class="gbc-acts"><button class="gbc-btn y" data-gbc="new">＋ New contest</button></div>' : '') +
-      '<div class="gbc-h">// LIVE NOW</div>' + (data.live.length ? data.live.map(liveCard).join('') : '<div class="gbc-dim">No contest running right now - check back soon.</div>') +
-      (data.past.length ? '<div class="gbc-h">// RECENT WINNERS</div>' + data.past.map(pastCard).join('') : '');
+      '<div class="gbc-h">LIVE NOW</div>' + (data.live.length ? data.live.map(liveCard).join('') : '<div class="gbc-dim">No contest running right now - check back soon.</div>') +
+      (data.past.length ? '<div class="gbc-h">RECENT WINNERS</div>' + data.past.map(pastCard).join('') : '');
   }
 
   // ── owner: create ──
@@ -206,14 +206,14 @@
         '<input class="gbc-in" id="gbc-p2" type="number" min="0" value="250"><input class="gbc-in" id="gbc-p3" type="number" min="0" value="100"></div>' +
       '<div class="gbc-lab" style="margin-top:10px">NOTE (OPTIONAL)</div><input class="gbc-in" id="gbc-note" maxlength="200" placeholder="e.g. Ties go to whoever got there first">' +
       '<div class="gbc-err" id="gbc-err"></div>' +
-      '<div class="gbc-acts"><button class="gbc-btn y" data-gbc="create">🏆 Start contest</button><button class="gbc-btn r" data-gbc="back">Cancel</button></div>';
+      '<div class="gbc-acts"><button class="gbc-btn y" data-gbc="create">Start contest</button><button class="gbc-btn r" data-gbc="back">Cancel</button></div>';
   }
   function fillGames() {
     const sel = $('gbc-game'), kind = $('gbc-kind');
     if (!sel || !kind) return;
     const list = kind.value === 'score'
       ? SCORE_GAMES.filter(g => gameOf(g.file)).map(g => [g.file, gname(g.file) + (g.low ? ' (lowest wins)' : '')])
-      : [['*', '🏟️ Anywhere in the arcade']].concat(games().slice().sort((a, b) => a.name.localeCompare(b.name)).map(g => [g.file, gname(g.file)]));
+      : [['*', 'Anywhere in the arcade']].concat(games().slice().sort((a, b) => a.name.localeCompare(b.name)).map(g => [g.file, gname(g.file)]));
     sel.innerHTML = list.map(o => '<option value="' + E(o[0]) + '">' + E(o[1]) + '</option>').join('');
   }
   async function create() {
@@ -228,7 +228,7 @@
     try {
       const d = await call('/api/admin/contest', { method: 'POST', body });
       data = d; form = false; render(); renderStrip();
-      if (typeof noticeToast === 'function') noticeToast('🏆 CONTEST LIVE', body.title + ' is running - everyone sees it on the hub.', 5000);
+      if (typeof noticeToast === 'function') noticeToast('CONTEST LIVE', body.title + ' is running - everyone sees it on the hub.', 5000);
     } catch (e) { err.textContent = e.message; }
   }
 
@@ -245,7 +245,7 @@
       if (!c || !confirmIt(a === 'end' ? 'End "' + c.title + '" now and pay the prizes to whoever is winning?' : 'Cancel "' + c.title + '"? Nobody gets a prize.')) return;
       busy = true;
       try { data = await call('/api/admin/contest-end', { method: 'POST', body: { id: c.id, cancel: a === 'cancel' } }); render(); renderStrip(); }
-      catch (err) { if (typeof noticeToast === 'function') noticeToast('⚠️', err.message, 5000); }
+      catch (err) { if (typeof noticeToast === 'function') noticeToast('', err.message, 5000); }
       finally { busy = false; }
     }
   });
@@ -297,7 +297,7 @@
       const box = () => $('gbc-box').textContent;
       t('window opens', $('gbc-ov').classList.contains('on') && /CONTESTS/.test(box()));
       t('shows what wins', /Lowest score in/.test(box()));
-      t('shows prizes incl. the unlock', /🪙 500/.test(box()) && /🔓/.test(box()) && /Gridlock/.test(box()));
+      t('shows prizes incl. the unlock', /500/.test(box()) && /Gridlock/.test(box()));
       t('standings list with you highlighted', !!$('gbc-box').querySelector('.gbc-row.me') && /Dave S\./.test(box()));
       t('score unit shown', /strokes/.test(box()));
       t('past winners listed', /RECENT WINNERS/.test(box()) && /Grind Week/.test(box()) && /2h 5m/.test(box()));

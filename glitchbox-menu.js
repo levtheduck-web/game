@@ -78,9 +78,9 @@
   function popup(text) {
     var d = document.createElement('div');
     d.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483647;max-width:min(440px,90vw);' +
-      'background:#0a0d18;border:1px solid #ff0080;box-shadow:0 0 24px rgba(255,0,128,.4);color:#e8eefc;padding:12px 16px;' +
+      'background:#1c1a17;border:1px solid #ff5a36;box-shadow:none;color:#ece5d8;padding:12px 16px;' +
       'font:600 14px/1.4 system-ui,sans-serif;cursor:pointer';
-    d.innerHTML = '<div style="color:#ff0080;font-size:11px;letter-spacing:2px;margin-bottom:4px">📨 MESSAGE FROM THE OWNER</div>';
+    d.innerHTML = '<div style="color:#ff5a36;font-size:11px;letter-spacing:2px;margin-bottom:4px">MESSAGE FROM THE OWNER</div>';
     d.appendChild(document.createTextNode(text));
     d.title = 'Click to dismiss';
     d.onclick = function () { d.remove(); };
@@ -220,43 +220,43 @@
       // width:auto + max-width so the pill sizes to its own label instead of a
       // hard-coded px value that clips under a different font.
       '.btn{display:flex;align-items:center;gap:0;height:30px;width:auto;max-width:30px;padding:0;' +
-        'border:1px solid rgba(0,245,255,.45);border-radius:15px;background:transparent;' +
-        'color:#00f5ff;font-size:13px;line-height:1;cursor:pointer;opacity:.55;' +
+        'border:1px solid rgba(255,90,54,.45);border-radius:15px;background:transparent;' +
+        'color:#ff5a36;font-size:13px;line-height:1;cursor:pointer;opacity:.55;' +
         'overflow:hidden;white-space:nowrap;' +
         'transition:max-width .18s ease,opacity .18s ease,background .18s ease,' +
         'box-shadow .18s ease,padding .18s ease;}' +
-      '.wrap:hover .btn{background:rgba(6,8,16,.94);border-color:rgba(0,245,255,.75);}' +
+      '.wrap:hover .btn{background:rgba(19,17,16,.94);border-color:rgba(255,90,54,.75);}' +
       '.btn .ico{flex:0 0 28px;text-align:center;font-size:13px;' +
-        'text-shadow:0 0 4px #000,0 0 8px #000;}' +
+        '}' +
       '.btn .lbl{font-size:10px;letter-spacing:.14em;font-weight:600;opacity:0;' +
         'transition:opacity .12s ease;}' +
       '.wrap:hover .btn,.btn:focus-visible{max-width:200px;opacity:1;padding-right:12px;' +
-        'box-shadow:0 0 14px rgba(0,245,255,.45);}' +
+        'box-shadow:none;}' +
       '.wrap:hover .btn .lbl,.btn:focus-visible .lbl{opacity:1}' +
       '.btn:active{transform:scale(.95)}' +
       // touch devices get no hover, so keep it legible and tappable there
-      '@media (hover:none){.btn{max-width:200px;opacity:.7;padding-right:12px;background:rgba(6,8,16,.8)}' +
+      '@media (hover:none){.btn{max-width:200px;opacity:.7;padding-right:12px;background:rgba(19,17,16,.8)}' +
         '.btn .lbl{opacity:1}}' +
       '.pop{position:absolute;' + popV + popH + 'display:none;padding:12px 13px;' +
-        'border:1px solid rgba(0,245,255,.45);border-radius:8px;background:rgba(6,8,16,.96);' +
-        'box-shadow:0 8px 30px rgba(0,0,0,.7),0 0 20px rgba(0,245,255,.16);backdrop-filter:blur(4px);}' +
+        'border:1px solid rgba(255,90,54,.45);border-radius:8px;background:rgba(19,17,16,.96);' +
+        'box-shadow:0 8px 30px rgba(0,0,0,.7);backdrop-filter:blur(4px);}' +
       '.pop.on{display:block}' +
-      '.pop p{margin:0 0 10px;font-size:11px;letter-spacing:.1em;color:#d0d8f0;white-space:nowrap}' +
+      '.pop p{margin:0 0 10px;font-size:11px;letter-spacing:.1em;color:#ece5d8;white-space:nowrap}' +
       '.pop .row{display:flex;gap:7px}' +
       '.pop button,.pop a{font:inherit;font-size:10px;letter-spacing:.12em;padding:7px 12px;' +
-        'border-radius:5px;cursor:pointer;border:1px solid rgba(0,245,255,.35);' +
-        'background:transparent;color:#4a5580;text-decoration:none;display:inline-block;line-height:1.3}' +
-      '.pop button:hover,.pop a:hover{color:#d0d8f0;border-color:rgba(0,245,255,.6)}' +
-      '.pop .go{background:#00f5ff;border-color:#00f5ff;color:#04121b;font-weight:700}' +
-      '.pop .go:hover{box-shadow:0 0 14px rgba(0,245,255,.55);color:#04121b}' +
+        'border-radius:5px;cursor:pointer;border:1px solid rgba(255,90,54,.35);' +
+        'background:transparent;color:#857d71;text-decoration:none;display:inline-block;line-height:1.3}' +
+      '.pop button:hover,.pop a:hover{color:#ece5d8;border-color:rgba(255,90,54,.6)}' +
+      '.pop .go{background:#ff5a36;border-color:#ff5a36;color:#04121b;font-weight:700}' +
+      '.pop .go:hover{box-shadow:none;color:#04121b}' +
       // .pop .fav outranks the generic .pop button rule above (two classes beats
       // one class + an element), so these colours actually stick
       '.pop .fav{display:flex;align-items:center;gap:7px;width:100%;margin:0 0 10px;' +
-        'padding:7px 10px;border:1px solid rgba(255,230,0,.3);color:#8a7f4a;' +
+        'padding:7px 10px;border:1px solid rgba(242,177,52,.3);color:#8a7f4a;' +
         'background:transparent;text-align:left}' +
-      '.pop .fav:hover{color:#ffe600;border-color:rgba(255,230,0,.6)}' +
-      '.pop .fav.on{color:#ffe600;border-color:rgba(255,230,0,.6);' +
-        'box-shadow:0 0 10px rgba(255,230,0,.2)}' +
+      '.pop .fav:hover{color:#f2b134;border-color:rgba(242,177,52,.6)}' +
+      '.pop .fav.on{color:#f2b134;border-color:rgba(242,177,52,.6);' +
+        'box-shadow:none}' +
       '.pop .fav .st{font-size:13px;line-height:1}' +
       '.pop .dl{display:flex;align-items:center;gap:7px;width:100%;margin:0 0 10px;padding:7px 10px;text-align:left}' +
       '.pop .dl .st{font-size:13px;line-height:1}' +
@@ -430,13 +430,13 @@
       var showKb = function () {
         var d = document.createElement('div');
         d.style.cssText = 'position:fixed;inset:0;z-index:2147483645;display:flex;align-items:center;justify-content:center;padding:20px;' +
-          'background:rgba(5,7,14,.94);color:#d0d8f0;font:500 15px/1.5 system-ui,sans-serif;text-align:center';
+          'background:rgba(5,7,14,.94);color:#ece5d8;font:500 15px/1.5 system-ui,sans-serif;text-align:center';
         d.innerHTML = '<div style="max-width:420px"><div style="font-size:46px">⌨️</div>' +
-          '<div style="font:800 20px system-ui,sans-serif;color:#00f5ff;margin:8px 0 10px">THIS GAME NEEDS A KEYBOARD</div>' +
+          '<div style="font:800 20px system-ui,sans-serif;color:#ff5a36;margin:8px 0 10px">THIS GAME NEEDS A KEYBOARD</div>' +
           '<div>It\'s played with the keys, so it won\'t work on a phone or tablet on its own. Try it on a computer - or connect a keyboard.</div>' +
           '<div style="margin-top:18px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">' +
-          '<a href="index.html" style="padding:11px 20px;background:#00f5ff;color:#001014;font-weight:800;text-decoration:none">◀ BACK TO THE ARCADE</a>' +
-          '<button style="padding:11px 16px;background:transparent;border:1px solid #3a4a6a;color:#8b95a8;font:700 14px system-ui">Try anyway</button></div></div>';
+          '<a href="index.html" style="padding:11px 20px;background:#ff5a36;color:#1c0b05;font-weight:800;text-decoration:none">◀ BACK TO THE ARCADE</a>' +
+          '<button style="padding:11px 16px;background:transparent;border:1px solid #3a4a6a;color:#a1998c;font:700 14px system-ui">Try anyway</button></div></div>';
         d.querySelector('button').onclick = function () { d.remove(); };
         document.body.appendChild(d);
       };
@@ -453,13 +453,13 @@
     webglShown = true;
     var d = document.createElement('div');
     d.style.cssText = 'position:fixed;inset:0;z-index:2147483645;display:flex;align-items:center;justify-content:center;padding:20px;' +
-      'background:radial-gradient(ellipse at 50% 30%,rgba(0,245,255,.12),transparent 60%),#05070e;color:#d0d8f0;font:500 15px/1.5 system-ui,sans-serif;text-align:center';
-    d.innerHTML = '<div style="max-width:440px"><div style="font-size:46px">🧊</div>' +
-      '<div style="font:800 20px system-ui,sans-serif;color:#00f5ff;margin:8px 0 10px;letter-spacing:.5px">THIS GAME NEEDS 3D GRAPHICS</div>' +
+      'background:radial-gradient(ellipse at 50% 30%,rgba(236,229,216,.12),transparent 60%),#05070e;color:#ece5d8;font:500 15px/1.5 system-ui,sans-serif;text-align:center';
+    d.innerHTML = '<div style="max-width:440px">' +
+      '<div style="font:800 20px system-ui,sans-serif;color:#ff5a36;margin:8px 0 10px;letter-spacing:.5px">THIS GAME NEEDS 3D GRAPHICS</div>' +
       '<div>Your browser has 3D graphics (WebGL) turned off, so this game can\'t start here.</div>' +
-      '<div style="margin-top:10px;color:#8b95a8;font-size:13px">On Chrome: Settings → System → turn on <b>Use graphics acceleration when available</b>, then restart Chrome. ' +
+      '<div style="margin-top:10px;color:#a1998c;font-size:13px">On Chrome: Settings → System → turn on <b>Use graphics acceleration when available</b>, then restart Chrome. ' +
       'Or try another device.</div>' +
-      '<a href="index.html" style="display:inline-block;margin-top:18px;padding:11px 22px;background:#00f5ff;color:#001014;font-weight:800;text-decoration:none;letter-spacing:1px">◀ BACK TO THE ARCADE</a></div>';
+      '<a href="index.html" style="display:inline-block;margin-top:18px;padding:11px 22px;background:#ff5a36;color:#1c0b05;font-weight:800;text-decoration:none;letter-spacing:1px">◀ BACK TO THE ARCADE</a></div>';
     (document.body || document.documentElement).appendChild(d);
   }
   addEventListener('error', function (e) {

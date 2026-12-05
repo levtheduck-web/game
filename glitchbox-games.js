@@ -1261,8 +1261,8 @@ const DRAW={
 },
 fallback:(c,g)=>{
   _GV(c,0,0,320,200,g.color[0],g.color[1]);
-  c.fillStyle='rgba(255,255,255,0.08)';c.font='56px sans-serif';c.textAlign='center';c.textBaseline='middle';
-  c.fillText(g.emoji,160,100);_SC(c);
+  c.fillStyle='rgba(255,255,255,0.14)';c.font='900 88px Archivo Black, sans-serif';c.textAlign='center';c.textBaseline='middle';
+  c.fillText(String(g.name||'?').charAt(0),160,104);_SC(c);
 },
 };
 

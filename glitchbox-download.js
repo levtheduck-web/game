@@ -34,9 +34,9 @@
   var MM = 'https://github.com/glitchbox-games/glitchbox-games.github.io/releases/download/moving-mountains-1/';
   var APPS = {
     'moving-mountains.html': [
-      { os: 'Windows', icon: '🪟', url: MM + 'MovingMountains-Windows.zip', size: '84 MB',
+      { os: 'Windows', icon: '', url: MM + 'MovingMountains-Windows.zip', size: '84 MB',
         how: 'Unzip it and run MovingMountains.exe. If Windows says it protected your PC, click More info, then Run anyway.' },
-      { os: 'Mac', icon: '🍎', url: MM + 'MovingMountains-Mac.zip', size: '85 MB',
+      { os: 'Mac', icon: '', url: MM + 'MovingMountains-Mac.zip', size: '85 MB',
         how: 'Unzip it and open MovingMountains. The first time, macOS blocks it: go to System Settings, Privacy & Security, scroll down and click Open Anyway.' }
     ]
   };
@@ -314,23 +314,23 @@
       '<style>' +
       ':host,*{box-sizing:border-box}' +
       '.bg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;' +
-        'background:rgba(3,4,10,.78);backdrop-filter:blur(3px);font:500 14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#d0d8f0}' +
-      '.card{width:min(440px,100%);max-height:calc(100vh - 32px);overflow:auto;background:#0a0d18;border:1px solid rgba(0,245,255,.45);' +
-        'box-shadow:0 10px 40px rgba(0,0,0,.7),0 0 26px rgba(0,245,255,.14);padding:20px 20px 18px;' +
-        'clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px))}' +
-      '.k{font:700 11px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.2em;color:#00f5ff;text-shadow:0 0 8px rgba(0,245,255,.6)}' +
+        'background:rgba(3,4,10,.78);backdrop-filter:blur(3px);font:500 14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#ece5d8}' +
+      '.card{width:min(440px,100%);max-height:calc(100vh - 32px);overflow:auto;background:#1c1a17;border:1px solid rgba(255,90,54,.45);' +
+        'box-shadow:0 10px 40px rgba(0,0,0,.7);padding:20px 20px 18px;' +
+        '}' +
+      '.k{font:700 11px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.2em;color:#ff5a36;}' +
       'h3{margin:8px 0 6px;font-size:20px;font-weight:800;color:#fff;letter-spacing:.3px}' +
-      'p{margin:6px 0;color:#9aa6c4}' +
+      'p{margin:6px 0;color:#b3ab9e}' +
       '.bar{height:8px;margin:14px 0 6px;background:#141a2e;overflow:hidden}' +
-      '.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#00f5ff,#ff0080);transition:width .2s}' +
-      '.small{font-size:12px;color:#5d6890}' +
+      '.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff5a36,#ff5a36);transition:width .2s}' +
+      '.small{font-size:12px;color:#857d71}' +
       '.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}' +
-      'a.b,button.b{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border:1px solid rgba(0,245,255,.35);' +
-        'background:transparent;color:#d0d8f0;font:700 13px system-ui,sans-serif;letter-spacing:.6px;text-decoration:none;cursor:pointer}' +
-      'a.b:hover,button.b:hover{border-color:#00f5ff;color:#00f5ff}' +
-      '.go{background:#00f5ff!important;color:#001014!important;border-color:#00f5ff!important}' +
-      '.go:hover{box-shadow:0 0 16px rgba(0,245,255,.5)}' +
-      '.app{margin-top:12px;padding:12px;border:1px solid rgba(0,245,255,.14);background:#080b14}' +
+      'a.b,button.b{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border:1px solid rgba(255,90,54,.35);' +
+        'background:transparent;color:#ece5d8;font:700 13px system-ui,sans-serif;letter-spacing:.6px;text-decoration:none;cursor:pointer}' +
+      'a.b:hover,button.b:hover{border-color:#ff5a36;color:#ff5a36}' +
+      '.go{background:#ff5a36!important;color:#1c0b05!important;border-color:#ff5a36!important}' +
+      '.go:hover{box-shadow:none}' +
+      '.app{margin-top:12px;padding:12px;border:1px solid rgba(236,229,216,.14);background:#171513}' +
       '.app a.b{width:100%;justify-content:center}' +
       '.app p{font-size:12.5px;margin:8px 0 0}' +
       '</style><div class="bg"><div class="card" role="dialog" aria-modal="true"></div></div>';
@@ -366,7 +366,7 @@
     name = name || nameOf(file);
     var d = dialog();
     if (APPS[file]) {
-      d.show('<div class="k">⬇ DOWNLOAD</div><h3>' + esc(name) + '</h3>' +
+      d.show('<div class="k">DOWNLOAD</div><h3>' + esc(name) + '</h3>' +
         '<p>Get the full game for your computer. You can still play it right here in the browser too.</p>' +
         APPS[file].map(function (a) {
           return '<div class="app"><a class="b go" href="' + esc(a.url) + '" rel="noopener">' + a.icon + ' ' + esc(a.os) +
@@ -377,7 +377,7 @@
     }
     if (busy) return Promise.resolve(null);
     busy = true;
-    var card = d.show('<div class="k">⬇ DOWNLOAD</div><h3>' + esc(name) + '</h3>' +
+    var card = d.show('<div class="k">DOWNLOAD</div><h3>' + esc(name) + '</h3>' +
       '<p class="st">Packing the game, its sounds and its graphics into one file...</p>' +
       '<div class="bar"><i></i></div><div class="small cnt">&nbsp;</div>');
     var bar = card.querySelector('.bar i'), cnt = card.querySelector('.cnt');
@@ -395,7 +395,7 @@
       var online = res.missed.length
         ? '<p class="small">Still needs the internet for: ' + esc(res.missed.map(function (u) {
             return /^https?:/.test(u) ? new URL(u).hostname : u; }).join(', ')) + '.</p>' : '';
-      d.show('<div class="k">⬇ DOWNLOADED</div><h3>' + esc(name) + '</h3>' +
+      d.show('<div class="k">DOWNLOADED</div><h3>' + esc(name) + '</h3>' +
         '<p>Saved <b style="color:#fff">' + esc(file) + '</b> (' + mb(blob.size) + ') to your Downloads.</p>' +
         '<p>Double-click it to play, even with no internet.' + (res.online ? ' Playing online with friends still needs a connection.' : '') + '</p>' + online +
         '<div class="row"><button class="b go" data-close>OK</button></div>');
@@ -403,7 +403,7 @@
     }, function (err) {
       busy = false;
       console.warn('GBDownload', err);
-      var c = d.show('<div class="k">⬇ DOWNLOAD</div><h3>' + esc(name) + '</h3>' +
+      var c = d.show('<div class="k">DOWNLOAD</div><h3>' + esc(name) + '</h3>' +
         '<p>Couldn\'t pack this game. Check your connection and try again.</p>' +
         '<div class="row"><button class="b go" data-retry>Try again</button><button class="b" data-close>Close</button></div>');
       c.querySelector('[data-retry]').addEventListener('click', function () { start(file, name); });
