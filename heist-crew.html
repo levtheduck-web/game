@@ -152,6 +152,27 @@ button{font-family:inherit;color:inherit;cursor:pointer;border:0;background:none
 @media (max-height:460px) and (hover:none){.title{padding-top:54px}.kick{display:none}}
 @media (hover:none){.ov:not(#titleOv){padding-top:52px;align-items:flex-start}.box{max-height:calc(100vh - 62px)}}
 @media (max-height:460px) and (min-width:700px){.how .rls{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px}.how{font-size:14px;line-height:1.25}.how .rl canvas{width:40px;height:40px}.keys{grid-template-columns:auto 1fr auto 1fr;margin-top:6px}}
+/* ── the dry run: a paper note from the crew boss ── */
+#coach{position:fixed;left:14px;bottom:14px;width:min(360px,calc(100vw - 28px));z-index:5;display:none;pointer-events:none;color:var(--ink);font-family:var(--ui);
+  background:linear-gradient(175deg,#f1e8d3,#e4d6b7);border-radius:3px;padding:9px 13px 11px;box-shadow:0 14px 40px rgba(0,0,0,.5),inset 0 0 0 1px rgba(0,0,0,.08);animation:cin .25s ease-out}
+#coach::before{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(90,70,30,.035) 0 1px,transparent 1px 22px)}
+@keyframes cin{from{opacity:0}}
+#coach.on{display:block}
+#coach .ck{display:flex;align-items:center;gap:9px;font:600 11px var(--mono);letter-spacing:2px;color:var(--ink2);text-transform:uppercase}
+#coach .pp{display:flex;gap:3px}#coach .pp i{width:11px;height:4px;background:rgba(30,26,21,.16)}#coach .pp i.d{background:var(--ink)}#coach .pp i.c{background:var(--amberD)}
+#coach .x{margin-left:auto;pointer-events:auto;font:700 11px var(--mono);letter-spacing:1.5px;text-transform:uppercase;color:var(--ink);border:1.5px solid var(--ink);padding:5px 9px;border-radius:2px;background:rgba(255,255,255,.35)}
+#coach .ct{font:700 19px/1.17 var(--ui);margin:6px 0 5px;letter-spacing:.2px}
+#coach .ct.ok{color:#1d6b2a}
+#coach .ch{font:600 13px/1.6 var(--mono);color:var(--ink2)}
+#coach kbd{display:inline-block;font:700 12px/1.35 var(--mono);border:1.5px solid var(--ink);padding:0 5px;margin:0 1px;border-radius:2px;background:#fbf6ea;color:var(--ink)}
+#coach .cw{font:700 15px/1.22 var(--ui);color:#a32116;margin-top:6px;border-top:1px dashed rgba(163,33,22,.45);padding-top:5px}
+#coach .cw.tip{color:#8a5a00;border-color:rgba(138,90,0,.45)}
+@media (max-width:1150px){#coach:not(.touch){bottom:78px}}
+#coach.touch{left:50%;transform:translateX(-50%);bottom:84px;width:min(440px,calc(100vw - 340px))}
+@media (max-height:460px){#coach.touch{bottom:6px;padding:6px 11px 8px}#coach.touch .ct{font-size:16px;margin:3px 0 2px}#coach.touch .ch{font-size:12px}#coach.touch .cw{font-size:13px;margin-top:3px;padding-top:3px}#coach.touch .x{padding:4px 9px}}
+.box.ask{max-width:430px}
+.trow{display:flex;flex-direction:column;gap:9px}
+@media (max-height:460px){.trow{flex-direction:row;gap:8px}.trow #tutBtn{flex:1}.trow .ghost{width:auto;flex:none;padding-left:10px;padding-right:10px}}
 </style>
 </head>
 <body>
@@ -169,11 +190,14 @@ button{font-family:inherit;color:inherit;cursor:pointer;border:0;background:none
   <div class="tag">Get in. Get the money. Get out.</div>
   <button class="btn pri" id="playOnline">Plan a job with friends<small>online</small></button>
   <button class="btn" id="playSolo">Go solo<small>every job is yours</small></button>
-  <button class="btn ghost" id="howBtn">The crew</button>
+  <div class="trow"><button class="btn" id="tutBtn">Dry run<small>learn to play</small></button><button class="btn ghost" id="howBtn">The crew</button></div>
   <div class="tfoot"><button class="snd" id="sndBtn">SOUND ON</button></div>
 </div></div>
 <div class="ov" id="mpOv"><div class="box" id="mpCard"></div></div>
 <div class="ov" id="sheetOv"><div class="box" id="sheet"></div></div>
+<div id="coach"></div>
+<div class="ov" id="tutOv"><div class="box ask"><div class="k">First time on a job?</div><h2>Do a dry run</h2><p>A short practice job in a small bank. One guard, one camera, no police.</p>
+  <div class="row2"><button class="big am" id="tutAskGo">Learn to play</button><button class="big alt" id="tutAskSkip">Skip</button></div></div></div>
 
 <script>
 'use strict';
@@ -323,8 +347,8 @@ function genHeist(seed,type,diff){
 // G is the live heist. The host (or a solo player) simulates it; guests mirror it from snapshots.
 let G=null,M=null,ME=null,mode='title',NETROLE='solo',quiet=false;
 const PRAD=.3;
-function newWorld(seed,type,diff,crew){
-  M=genHeist(seed,type,diff);
+function newWorld(seed,type,diff,crew,map){
+  M=map||genHeist(seed,type,diff);
   G={seed,type,diff,t:0,doors:M.doors.map(d=>({open:0,lock:d.lock,openT:0})),loot:M.loot.map(()=>({taken:false})),
     guards:M.guards.map(g=>({id:g.id,x:g.x,y:g.y,d:0,st:'patrol',ri:g.ri,wait:0,tx:0,ty:0,path:null,lost:0,seen:null})),
     civs:M.civs.map(c=>({id:c.id,x:c.x,y:c.y,d:Math.random()*6.28,st:'idle',t:0,tx:c.x,ty:c.y})),
@@ -353,7 +377,7 @@ const GUARD_HALF=.72,GUARD_RANGE=6.5,CAM_HALF=.55,CAM_RANGE=7,CIV_HALF=1.2,CIV_R
 const TUNE={gNear:1.2,gFar:.25,cam:.7,decay:.4,chaseHalf:1.4,chaseRange:8,grab:.45,civ:2.5,call:4};// per-difficulty: DIFFS det (detection speed) + chase (alert guard speed)
 
 // ── actions (host / solo) ──
-function startAlarm(why,wx,wy){if(G.alarm>=0||G.phase!=='play')return;G.alarm=M.police;G.alarmWhy=why;G.everAlarm=true;for(const g of G.guards)if(g.st!=='ko'){g.st='alert';g.path=null;g.repath=0;g.onRoute=false;g.seen=wx!=null?{x:wx,y:wy}:null}hmsg('🚨 ALARM! '+why[0].toUpperCase()+why.slice(1)+'. Police in '+M.police+'s.','bad');ev('alarm',wx,wy);lastAlarmBeep=TIME}
+function startAlarm(why,wx,wy){if(G.tut){tutCaught();return}if(G.alarm>=0||G.phase!=='play')return;G.alarm=M.police;G.alarmWhy=why;G.everAlarm=true;for(const g of G.guards)if(g.st!=='ko'){g.st='alert';g.path=null;g.repath=0;g.onRoute=false;g.seen=wx!=null?{x:wx,y:wy}:null}hmsg('🚨 ALARM! '+why[0].toUpperCase()+why.slice(1)+'. Police in '+M.police+'s.','bad');ev('alarm',wx,wy);lastAlarmBeep=TIME}
 function noise(x,y,r){for(const g of G.guards){if(g.st==='ko'||g.st==='alert')continue;if(dist(g.x,g.y,x,y)<=r){if(g.st==='patrol'&&G.t-(g.heyT||-9)>6){g.heyT=G.t;ev('hey',g.x,g.y)}g.st='investigate';g.tx=x;g.ty=y;g.path=null;g.lost=4}}}
 // what a player can do, and how long it takes (seconds held)
 function interactions(p,slack){
@@ -417,7 +441,7 @@ function simStep(dt){
   // guards
   for(const g of G.guards){
     if(g.st==='ko')continue;
-    const fast=g.st==='alert'?M.chase:g.st==='investigate'?2.2:1.6;
+    const fast=g.st==='alert'?M.chase:g.st==='investigate'?2.2:(M.gs||1.6);
     let tx,ty;
     if(g.st==='alert'){
       let tgt=null,bd=99;for(const p of pls){if(p.down||p.esc)continue;const d=dist(g.x,g.y,p.x,p.y);if(d<bd&&(sees(g.x,g.y,g.d,TUNE.chaseHalf,TUNE.chaseRange,p.x,p.y)||d<2)){bd=d;tgt=p}}
@@ -599,8 +623,8 @@ function ell(x,y,rx,ry,f,rot){X.beginPath();X.ellipse(x,y,Math.max(0,rx),Math.ma
 function T(t,x,y,size,col,wt,al){X.fillStyle=col;X.font=(wt||600)+' '+size+'px "Barlow Condensed",system-ui,sans-serif';X.textAlign=al||'center';X.textBaseline='alphabetic';X.fillText(t,x,y)}
 function poly(pts){X.beginPath();pts.forEach((p,i)=>i?X.lineTo(p[0],p[1]):X.moveTo(p[0],p[1]))}
 // ── the static map, baked once per zoom level ──
-const FLOOR={lobby:['#c9c2b4','#b7ae9d'],office:['#3d4a63','#34405a'],security:['#4a4f58','#42464e'],vault:['#6c737c','#5d646d'],gallery:['#8a5a36','#7a4e2e'],display:['#d8d2c8','#c4bdb0'],storage:['#5a5650','#4e4a44']};
-const WALLPAPER={lobby:'#8f7a5c',office:'#5d6f8a',security:'#4f5560',vault:'#596068',gallery:'#6e3b3b',display:'#7a6a8a',storage:'#6a645a'};
+const FLOOR={lobby:['#c9c2b4','#b7ae9d'],office:['#3d4a63','#34405a'],security:['#4a4f58','#42464e'],vault:['#6c737c','#5d646d'],gallery:['#8a5a36','#7a4e2e'],display:['#d8d2c8','#c4bdb0'],storage:['#5a5650','#4e4a44'],hall:['#3d4a63','#34405a']};
+const WALLPAPER={lobby:'#8f7a5c',office:'#5d6f8a',security:'#4f5560',vault:'#596068',gallery:'#6e3b3b',display:'#7a6a8a',storage:'#6a645a',hall:'#5d6f8a'};
 let MAPC=null;
 function mapCanvas(){
   const k=Math.round(TS*DPR);const key=M.seed+':'+M.type+':'+M.diff+':'+k;
@@ -736,7 +760,7 @@ function drawFurn(f,r){
 }
 // ── blueprint: the plan the crew studied, drawn line by line (title screen, planning cards, the job's opening) ──
 const BP={bg:'#0d2d55',line:'rgba(226,238,255,.92)',dim:'rgba(169,203,242,.55)',faint:'rgba(169,203,242,.16)',red:'#ff5a46'};
-const RLBL={lobby:'LOBBY',office:'OFFICE',security:'SECURITY',vault:'VAULT',gallery:'GALLERY',display:'SHOWROOM',storage:'STORAGE'};
+const RLBL={lobby:'LOBBY',office:'OFFICE',security:'SECURITY',vault:'VAULT',gallery:'GALLERY',display:'SHOWROOM',storage:'STORAGE',hall:'HALL'};
 function bpEdges(Mx){
   if(Mx.bpE)return Mx.bpE;const at=Mx.at,wall=(x,y)=>x>=0&&y>=0&&x<MW&&y<MH&&Mx.T[at(x,y)]===2,E=[];
   for(let y=0;y<=MH;y++){let run=-1;for(let x=0;x<=MW;x++){const e=x<MW&&wall(x,y-1)!==wall(x,y);if(e&&run<0)run=x;if(!e&&run>=0){E.push([run,y,x,y]);run=-1}}}
@@ -1023,10 +1047,11 @@ function render(){
   ctx.setTransform(1,0,0,1,0,0);
   if(!VIG||VIG.width!==cv.width||VIG.height!==cv.height){VIG=document.createElement('canvas');VIG.width=cv.width;VIG.height=cv.height;const vgc=VIG.getContext('2d'),g=vgc.createRadialGradient(cv.width/2,cv.height/2,Math.min(cv.width,cv.height)*.38,cv.width/2,cv.height/2,Math.max(cv.width,cv.height)*.78);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.5)');vgc.fillStyle=g;vgc.fillRect(0,0,cv.width,cv.height)}
   ctx.drawImage(VIG,0,0);
+  if(G.tut)tutDraw(s,ox,oy);
   // job title card during the opening
   if(iT<2.6){ctx.setTransform(DPR,0,0,DPR,0,0);const a=iT<.2?iT/.2:iT>2.1?(2.6-iT)/.5:1;ctx.globalAlpha=Math.max(0,a);ctx.textAlign='left';ctx.textBaseline='alphabetic';
-    const px=Math.max(18,W*.04),py=H-Math.max(26,H*.08);ctx.fillStyle='rgba(169,203,242,.85)';ctx.font='600 13px "IBM Plex Mono",monospace';ctx.fillText('TARGET  ·  '+DIFFS[G.diff].n.replace(/^\S+\s/,'').toUpperCase(),px,py-Math.min(54,H*.12));
-    ctx.fillStyle='#f3f7fc';ctx.font='900 '+Math.round(Math.min(64,H*.13))+'px "Big Shoulders Stencil Display",Impact,sans-serif';ctx.fillText(HEISTS[G.type].n.replace(/^\S+\s/,'').toUpperCase(),px,py);ctx.globalAlpha=1}
+    const px=Math.max(18,W*.04),py=H-Math.max(26,H*.08);ctx.fillStyle='rgba(169,203,242,.85)';ctx.font='600 13px "IBM Plex Mono",monospace';ctx.fillText(G.tut?'PRACTICE  ·  NO POLICE':'TARGET  ·  '+DIFFS[G.diff].n.replace(/^\S+\s/,'').toUpperCase(),px,py-Math.min(54,H*.12));
+    ctx.fillStyle='#f3f7fc';ctx.font='900 '+Math.round(Math.min(64,H*.13))+'px "Big Shoulders Stencil Display",Impact,sans-serif';ctx.fillText(G.tut?'DRY RUN':HEISTS[G.type].n.replace(/^\S+\s/,'').toUpperCase(),px,py);ctx.globalAlpha=1}
   // the getaway countdown
   if(G.driveT>0&&G.phase==='play'){ctx.setTransform(DPR,0,0,DPR,0,0);const w=230;ctx.fillStyle='rgba(7,12,22,.9)';ctx.fillRect(W/2-w/2,H*.62,w,42);ctx.strokeStyle='rgba(143,224,138,.6)';ctx.lineWidth=1;ctx.strokeRect(W/2-w/2+.5,H*.62+.5,w-1,41);ctx.fillStyle='#8fe08a';ctx.font='800 20px "Barlow Condensed",sans-serif';ctx.textAlign='center';ctx.fillText('DRIVING OFF IN '+Math.ceil(3-G.driveT),W/2,H*.62+28)}
 }
@@ -1067,6 +1092,7 @@ let hudKey='',hudShown=null;
 const money=v=>'$'+Math.round(v).toLocaleString('en-US');
 const clock=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 function renderHud(){
+  tutHud();
   const show=!!(G&&mode==='play'&&INTRO>1.6);
   if(show!==hudShown){hudShown=show;$('hud').style.display=show?'':'none';$('crew').style.display=show?'':'none';$('touch').classList.toggle('on',TOUCH&&show);if(!show){$('prompt').style.display='none';$('crew').innerHTML='';hudKey=''}}
   if(!show)return;
@@ -1083,8 +1109,8 @@ function renderHud(){
   if(key!==hudKey){hudKey=key;$('crew').innerHTML=pl.length<2?'':pl.map(p=>`<div class="cr${p.left?' left':p.down?' down':''}" style="--c:${ROLES[p.role]?ROLES[p.role].col:'#ffb627'}">${esc(p.name)} <em>${p.left?'gone':p.down?'cuffed':ROLES[p.role]?ROLES[p.role].n:''}</em>${p.carry.length?'<span class="bg">'+'$'.repeat(p.carry.length)+'</span>':''}</div>`).join('')}
   if(TOUCH){$('tQ').classList.toggle('hide',!(me&&has(me,'lookout')));$('tE').classList.toggle('act',!!(currentOpts().some(o=>o.a!=='none')&&playingNow()))}
   const pr=$('prompt');const opts=currentOpts();
-  if(HOLDING){pr.style.display='';pr.innerHTML=esc(HOLDING.txt.replace(/ \(loud\)$/,''))+(HOLDING.loud?'<span class="loud">LOUD</span>':'')+'<div class="bar"><div style="width:'+(HOLDING.t/HOLDING.need*100)+'%"></div></div>'}
-  else if(opts.length&&playingNow()){const o=opts[0];pr.style.display='';pr.innerHTML=o.a==='none'?'<span class="no">'+esc(o.txt)+'</span>':'<kbd>'+(TOUCH?'E':'E')+'</kbd>'+esc(o.txt.replace(/ \(loud\)$/,''))+(o.loud?'<span class="loud">LOUD</span>':'')}
+  if(HOLDING){pr.style.display='block';pr.innerHTML=esc(HOLDING.txt.replace(/ \(loud\)$/,''))+(HOLDING.loud?'<span class="loud">LOUD</span>':'')+'<div class="bar"><div style="width:'+(HOLDING.t/HOLDING.need*100)+'%"></div></div>'}
+  else if(opts.length&&playingNow()){const o=opts[0];pr.style.display='block';pr.innerHTML=o.a==='none'?'<span class="no">'+esc(o.txt)+'</span>':'<kbd>'+(TOUCH?'E':'E')+'</kbd>'+esc(o.txt.replace(/ \(loud\)$/,''))+(o.loud?'<span class="loud">LOUD</span>':'')}
   else pr.style.display='none';
 }
 
@@ -1096,7 +1122,7 @@ function startSolo(type,diff,seed){
 }
 let endShown=false;
 function checkEnd(){
-  if(!G||G.phase!=='end'||endShown)return;endShown=true;
+  if(!G||G.phase!=='end'||endShown||G.tut)return;endShown=true;
   setTimeout(()=>{if(!G||!G.res)return;const r=G.res;
     if(r.late){showSheet(`<div class="k">Too late for this one</div><h2>The van just left</h2><div class="sub">You're in on the next job</div><button class="big alt" id="mpLeave">Leave</button>`);return}
     const head={escaped:r.stealth?'Clean getaway':'Got away hot',caught:'The police arrived',downed:'Crew in cuffs'}[r.why]||'Job over';
@@ -1117,7 +1143,7 @@ function checkEnd(){
 }
 function showSheet(h){$('sheet').innerHTML=h;$('sheetOv').classList.add('on');paintCards($('sheet'))}
 function hideSheet(){$('sheetOv').classList.remove('on')}
-function goTitle(){netClose();NET.mode='off';NETROLE='solo';HS=null;mode='title';G=null;endShown=false;hideSheet();$('mpOv').classList.remove('on');$('titleOv').classList.add('on');renderHud()}
+function goTitle(){TUT=null;netClose();NET.mode='off';NETROLE='solo';HS=null;mode='title';G=null;endShown=false;hideSheet();$('mpOv').classList.remove('on');$('titleOv').classList.add('on');renderHud()}
 // role portraits + blueprint thumbnails inside a card
 function portrait(cv,role){const dpr=Math.min(2,devicePixelRatio||1),w=cv.clientWidth||54,h=cv.clientHeight||54;cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);const g=cv.getContext('2d'),pX=X;X=g;
   try{g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#d9ccad';g.fillRect(0,0,w,h);g.strokeStyle='rgba(90,70,30,.15)';for(let i=0;i<w;i+=6){g.beginPath();g.moveTo(i,0);g.lineTo(i,h);g.stroke()}
@@ -1131,6 +1157,170 @@ const PICK={h:'bank',d:'easy'};
 function showHow(){showSheet(`<div class="k">Personnel file</div><h2>The crew</h2><div class="how"><div class="rls">${ROLE_IDS.map(k=>`<div class="rl"><canvas data-por="${k}"></canvas><div><b>${ROLES[k].n}</b><br>${esc(ROLES[k].d)}</div></div>`).join('')}</div>
   <div class="keys">${TOUCH?'<kbd>stick</kbd><span>move</span><kbd>E</kbd><span>hold to work</span><kbd>SNEAK</kbd><span>quiet, slow steps</span><kbd>DROP</kbd><span>put a bag down</span>':'<kbd>WASD</kbd><span>move</span><kbd>Shift</kbd><span>sneak: quiet, slow, harder to spot</span><kbd>E</kbd><span>hold to work</span><kbd>G</kbd><span>drop a bag</span><kbd>Q</kbd><span>smoke (Lookout)</span><kbd>M</kbd><span>sound on/off</span>'}</div></div>
   <button class="big am" data-close>Got it</button>`)}
+
+// ═══════════════════════ dry run: learn to play ═══════════════════════
+// A small fixed bank (lobby, an office with one slow guard, a back hall with one camera, the security room, the vault).
+// You're the Hacker. Being seen never raises the alarm here: it puts you back at the start of that step with one line saying why.
+// Nothing is scored or saved; the only thing written is 'heist.tutorial' once it's finished or skipped.
+const TUT_KEY='heist.tutorial';
+let TUT=null,TUT_ASKED=false,tutKey='';
+function tutSeen(set){try{if(set)localStorage.setItem(TUT_KEY,'1');return localStorage.getItem(TUT_KEY)==='1'}catch(e){return !!set||TUT_ASKED}}
+function tutOffer(){if(TUT_ASKED||tutSeen()||mode!=='title'||!$('titleOv').classList.contains('on')||$('sheetOv').classList.contains('on')||$('mpOv').classList.contains('on'))return false;TUT_ASKED=true;$('tutOv').classList.add('on');return true}
+function genTraining(){
+  const T=new Uint8Array(MW*MH),RM=new Int16Array(MW*MH).fill(-1),SOLID=new Uint8Array(MW*MH),TALL=new Uint8Array(MW*MH),at=(x,y)=>y*MW+x;
+  for(let y=7;y<=BY1;y++)for(let x=15;x<=32;x++)T[at(x,y)]=2;
+  const rooms=[[16,23,16,4,'lobby'],[16,17,16,5,'office'],[16,13,16,3,'hall'],[16,8,5,4,'security'],[22,8,10,4,'vault']].map(([x,y,w,h,kind],id)=>{
+    for(let yy=y;yy<y+h;yy++)for(let xx=x;xx<x+w;xx++){T[at(xx,yy)]=1;RM[at(xx,yy)]=id}return{id,x,y,w,h,kind,cx:x+w/2,cy:y+h/2,depth:id,deg:1}});
+  const doors=[[23,BY1,0,-1,'none'],[23,22,0,1,'none'],[23,16,1,2,'none'],[18,12,2,3,'card'],[27,12,2,4,'vault']].map(([x,y,a,b,lock],id)=>{T[at(x,y)]=3;return{id,x,y,vert:false,a,b,lock,ext:b<0}});
+  const furn=[],loot=[],put=(t,x,y,w,h,solid,tall,ex)=>{for(let yy=y;yy<y+h;yy++)for(let xx=x;xx<x+w;xx++){if(solid)SOLID[at(xx,yy)]=1;if(tall)TALL[at(xx,yy)]=1}const f=Object.assign({t,x,y,w,h},ex||{});furn.push(f);return f};
+  put('rug',21,24,5,2,false);for(let x=27;x<=30;x++)put('counter',x,23,1,1,true,false);
+  [[16,23],[31,23],[16,26],[31,26],[16,21],[31,21],[16,15]].forEach(([x,y])=>put('plant',x,y,1,1,true,true));
+  [[18,26],[29,26]].forEach(([x,y])=>put('bench',x,y,1,1,true,false));
+  [[17,17,1],[27,17,1],[18,21,-1],[27,21,-1]].forEach(([x,y,c])=>put('desk',x,y,2,1,true,false,{chair:c}));
+  put('cabinet',16,17,1,1,true,true);put('cabinet',31,17,1,1,true,true);
+  const con=put('console',18,8,1,1,true,false);[[16,8],[16,9],[20,8]].forEach(([x,y])=>put('locker',x,y,1,1,true,true));
+  for(let x=22;x<=31;x++)put('deposit',x,8,1,1,true,true);
+  for(const[x,y]of[[25,10],[29,10]]){const f=put('cart',x,y,1,1,false,false);loot.push({id:loot.length,kind:'cash',x:x+.5,y:y+.5,cont:'cart',v:4000,f})}
+  const walk=(x,y)=>x>=0&&y>=0&&x<MW&&y<MH&&(T[at(x,y)]===1||T[at(x,y)]===3)&&!SOLID[at(x,y)];
+  const bfs=ok=>(sx,sy,tx,ty)=>{const prev=new Int32Array(MW*MH).fill(-1),s=at(sx,sy),t=at(tx,ty);if(s<0||t<0||s>=MW*MH||t>=MW*MH)return null;prev[s]=s;const q=[s];let qi=0;while(qi<q.length){const c=q[qi++];if(c===t)break;const cx=c%MW,cy=(c-cx)/MW;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=cx+dx,ny=cy+dy;if(!ok(nx,ny))continue;const n=at(nx,ny);if(prev[n]<0){prev[n]=c;q.push(n)}}}
+    if(prev[t]<0)return null;const out=[];for(let c=t;c!==s;c=prev[c])out.push([c%MW+.5,Math.floor(c/MW)+.5]);return out.reverse()};
+  const pathTo=bfs(walk),pathAny=bfs((x,y)=>x>=0&&y>=0&&x<MW&&y<MH&&T[at(x,y)]!==2&&!SOLID[at(x,y)]);
+  return{seed:-7,type:'bank',diff:'easy',T,RM,SOLID,TALL,rooms,doors,furn,loot,terms:[{id:0,x:18.5,y:8.5,main:true,f:con}],
+    cams:[{id:0,x:31.75,y:13.25,base:Math.atan2(14.5-13.25,24-31.75),sweep:.6,period:7,phase:0}],
+    guards:[{id:0,route:[{x:28.5,y:19.5,wait:2},{x:18.5,y:19.5,wait:2}],ri:0,x:18.5,y:19.5}],civs:[],
+    van:{x:23-2.2,y:BY1+3.2,w:4.4,h:2.6},spawn:[23.5,BY1+1.8],front:doors[0],at,walk,pathTo,pathAny,police:120,det:.7,chase:2.4,gs:1.25};
+}
+// the steps: t = what to do (one line), k / tk = keys / touch, ok = the few words once it's done, ck = where a reset puts you
+const TFAIL={guard:'The guard saw you. On a real job, that\'s the alarm. Wait till his back is turned.',
+  cam:'The camera saw you. On a real job, that\'s the alarm. Loop it at the security console.',
+  camAgain:'The camera saw you, the loop ran out. Hold E on the console to loop it again.',
+  det:'The ring over your head fills while you\'re seen. Get out of the light.'};
+const TSTEPS=[
+  {id:'move',t:'Walk up to the bank and in through the front door.',k:'<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to move',tk:'Drag the stick to move',ok:'You\'re in.',ck:[23.5,25.5],
+    mark:()=>[[23.5,27.5]],done:p=>p.y<26.3},
+  {id:'sneak',t:'Sneaking is slow and quiet, and much harder to spot. Sneak up to the next door.',k:'Hold <kbd>Shift</kbd> while you walk',tk:'Tap <kbd>SNEAK</kbd>, then walk',ok:'Nice and quiet.',ck:[23.5,25.5],
+    mark:()=>[[23.5,22.5]],done:p=>TUT.sneakD>=2&&dist(p.x,p.y,23.5,22.5)<1.15,
+    warn:(p,touch)=>TUT.sneakD<2&&dist(p.x,p.y,23.5,22.5)<2.6?(touch?'Turn SNEAK on and walk a few steps first.':'Hold Shift and walk a few steps first.'):''},
+  {id:'guard',t:'That light is what the guard sees. Wait till his back is turned, then sneak to the far door.',k:'Keep <kbd>Shift</kbd> held',tk:'Keep <kbd>SNEAK</kbd> on',ok:'He never saw you.',ck:[23.5,24.6],
+    mark:()=>[[23.5,16.5],[G.guards[0].x,G.guards[0].y,.7,1]],done:p=>p.y<15.9},
+  {id:'card',t:'You\'re the Hacker: hold E to hack the keycard door. Anyone else forces it, slow and loud.',k:'Hold <kbd>E</kbd>',tk:'Hold the <kbd>E</kbd> button',ok:'Door\'s open.',ck:[23.5,14.5],
+    mark:()=>[[18.5,12.5]],done:()=>G.doors[3].lock==='none'},
+  {id:'console',t:'Cameras spot you just like guards. Hold E on the security console to loop them and unlock the vault.',k:'Hold <kbd>E</kbd>',tk:'Hold the <kbd>E</kbd> button',ok:'Cameras looped, vault unlocked.',ck:[18.5,10.5],
+    mark:()=>[[18.5,8.5]],done:()=>G.timeLock},
+  {id:'vault',t:'The camera blinks green while it\'s looped, for 45 seconds. Hold E to spin the vault door open.',k:'Hold <kbd>E</kbd>',tk:'Hold the <kbd>E</kbd> button',ok:'Vault\'s open.',ck:[18.5,10.5],
+    mark:()=>[[27.5,12.5],[31.75,13.25,.55,1]],done:()=>G.doors[4].lock==='none'},
+  {id:'loot',t:'Hold E on the cash to bag it. You carry one bag, the Muscle carries two.',k:'Hold <kbd>E</kbd>',tk:'Hold the <kbd>E</kbd> button',ok:'Bagged.',ck:[27.5,10.5],
+    mark:()=>{const l=M.loot.find(l=>!G.loot[l.id].taken);return l?[[l.x,l.y]]:null},done:p=>p.carry.length>0},
+  {id:'van',t:'Get the bag to the van. The guard is still out there, so sneak past him again.',k:'A bag only counts once it\'s in the van',tk:'A bag only counts once it\'s in the van',ok:'Secured. Stay in the van and it drives off.',ck:[23.5,14.5],
+    mark:()=>[[M.van.x+M.van.w/2,M.van.y+M.van.h/2,1.9]],done:()=>G.secured>0},
+];
+function startTutorial(){
+  $('tutOv').classList.remove('on');netClose();NET.mode='off';NETROLE='solo';HS=null;ME='solo';mode='play';endShown=false;hideSheet();$('mpOv').classList.remove('on');$('titleOv').classList.remove('on');
+  newWorld(-7,'bank','easy',[{cid:'solo',name:'You',hue:45,role:'hacker'}],genTraining());G.tut=true;
+  TUT={i:0,okT:0,why:'',whyT:0,fails:0,sneakD:0,grace:0,endT:0,shown:false,fin:false,log:['move']};
+  CAMX=G.players.solo.x;CAMY=G.players.solo.y;SNEAK=false;$('tSn').classList.remove('on');tutKey='';
+}
+function tutGo(i){TUT.i=i;TUT.okT=0;TUT.why='';TUT.whyT=0;TUT.sneakD=0;TUT.log.push(TSTEPS[i].id)}
+// seen: back to the start of this step, the guard back on his beat, one line saying why
+function tutCaught(){
+  if(!TUT||G.phase!=='play')return;const p=G.players[ME];if(!p)return;
+  const byGuard=G.guards.some(g=>g.st!=='ko'&&sees(g.x,g.y,g.d,GUARD_HALF,GUARD_RANGE,p.x,p.y));
+  TUT.why=byGuard?TFAIL.guard:G.timeLock&&G.loopT<=0?TFAIL.camAgain:TFAIL.cam;TUT.whyT=7;TUT.fails++;TUT.okT=0;
+  const ck=TSTEPS[TUT.i].ck;p.x=ck[0];p.y=ck[1];p.det=0;p.mv=0;HOLDING=null;
+  for(const g of G.guards)if(g.st!=='patrol'&&g.st!=='ko'){const r=M.guards[g.id].route,w=r[(g.ri+r.length-1)%r.length];g.x=w.x;g.y=w.y;g.st='patrol';g.path=null;g.wait=1}
+  TUT.grace=1.5;CAMX=p.x;CAMY=p.y;SHAKE=Math.max(SHAKE,.35);sfx('cuffs',.55);
+}
+function tutTick(dt){
+  if(!TUT||!G||!G.tut)return;const p=G.players[ME];if(!p)return;
+  if(G.phase==='end'){TUT.endT+=dt;if(TUT.endT>1.4&&!TUT.shown){TUT.shown=true;tutEnd()}return}
+  if(!TUT.fin)G.driveT=0;   // the van only leaves once the bag is in it
+  if(TUT.grace>0){TUT.grace-=dt;p.det=0}
+  if(TUT.whyT>0){TUT.whyT-=dt;if(TUT.whyT<=0)TUT.why=''}
+  if(INTRO<1.6||TUT.fin)return;
+  if(TUT.okT>0){TUT.okT-=dt;if(TUT.okT<=0)tutGo(TUT.i+1);return}
+  const S=TSTEPS[TUT.i];
+  if(S.id==='sneak'&&p.sn&&p.mv>.3)TUT.sneakD+=p.mv*dt;
+  if(S.done(p)){TUT.why='';TUT.whyT=0;sfx('click',.9);if(TUT.i===TSTEPS.length-1)TUT.fin=true;else TUT.okT=1.3}
+}
+function tutEnd(){
+  tutSeen(true);const k=TOUCH?['stick','SNEAK','E button']:['WASD','Shift','hold E'];
+  showSheet(`<div class="stamp ok">Ready</div><div class="k">Dry run · done</div><h2>You're ready</h2>
+    <div class="ledger"><div><span>Move</span><i></i><b>${k[0]}</b></div><div><span>Sneak near guards</span><i></i><b>${k[1]}</b></div><div><span>Stay out of the light</span><i></i><b>guards + cameras</b></div><div><span>Doors, consoles, loot</span><i></i><b>${k[2]}</b></div><div><span>Bags only count</span><i></i><b>in the van</b></div></div>
+    <p>Online, each friend takes one job: Hacker, Locksmith, Muscle or Lookout. Solo, you do all four.</p>
+    <button class="big am" id="tutOnline">Plan a job with friends</button><div class="row2"><button class="big" id="tutSolo">Go solo</button><button class="big alt" id="toTitle">Title</button></div>`);
+  sfx('paper');
+}
+function coachHTML(i,okTxt,warn,touch){
+  const S=TSTEPS[i],pips=TSTEPS.map((_,j)=>`<i class="${j<i||(j===i&&okTxt)?'d':j===i?'c':''}"></i>`).join('');
+  return`<div class="ck"><span>Dry run · ${i+1}/${TSTEPS.length}</span><span class="pp">${pips}</span><button class="x" id="tutExit">Exit</button></div>`+
+    (okTxt?`<div class="ct ok">${esc(okTxt)}</div>`:`<div class="ct">${esc(S.t)}</div><div class="ch">${touch?S.tk:S.k}</div>`)+
+    (warn?`<div class="cw${warn===TFAIL.det||!Object.values(TFAIL).includes(warn)?' tip':''}">${esc(warn)}</div>`:'');
+}
+function tutHud(){
+  const el=$('coach'),on=!!(TUT&&G&&G.tut&&mode==='play'&&INTRO>1.6&&G.phase==='play');
+  if(!on){if(el.classList.contains('on')){el.classList.remove('on');el.innerHTML=''}tutKey='';return}
+  const S=TSTEPS[TUT.i],p=G.players[ME],okTxt=TUT.fin||TUT.okT>0?S.ok:'';
+  const warn=TUT.why||(okTxt||!p?'':p.det>.05?TFAIL.det:(S.warn&&S.warn(p,TOUCH))||'');
+  const key=[TUT.i,okTxt,warn,TOUCH].join('|');if(key===tutKey)return;tutKey=key;
+  el.classList.add('on');el.classList.toggle('touch',TOUCH);el.innerHTML=coachHTML(TUT.i,okTxt,warn,TOUCH);
+}
+// a ring on the thing this step is about (dashed red on the guard or camera), and an arrow at the screen edge when it's off-screen
+function tutDraw(s,ox,oy){
+  if(!TUT||INTRO<1.6||G.phase!=='play'||TUT.okT>0||TUT.fin)return;
+  const mk=TSTEPS[TUT.i].mark();if(!mk)return;const pu=.5+.5*Math.sin(TIME*5);
+  ctx.setTransform(s,0,0,s,ox,oy);X=ctx;
+  for(const[x,y,r0,sec]of mk){const r=(r0||.78)+pu*.1;
+    if(sec){if(!canSee(x,y))continue;X.save();X.setLineDash([.16,.11]);X.lineDashOffset=-TIME*.6;X.lineWidth=.07;X.strokeStyle='rgba(255,106,85,.95)';X.beginPath();X.arc(x,y,r,0,Math.PI*2);X.stroke();X.restore();continue}
+    X.lineWidth=.16;X.strokeStyle='rgba(8,10,16,.55)';X.beginPath();X.arc(x,y,r,0,Math.PI*2);X.stroke();
+    X.lineWidth=.08;X.strokeStyle='#ffb627';X.stroke();
+    const cy=y-r-.32-pu*.14;poly([[x-.26,cy-.2],[x+.26,cy-.2],[x,cy+.1]]);X.closePath();X.fillStyle='#ffb627';X.fill();X.lineWidth=.04;X.strokeStyle='rgba(8,10,16,.7)';X.stroke()}
+  const[x,y]=mk[0],sx=(x*s+ox)/DPR,sy=(y*s+oy)/DPR,m=30;
+  if(sx<16||sy<58||sx>W-16||sy>H-16){const cx=W/2,cy=H/2,a=Math.atan2(sy-cy,sx-cx),k=Math.min((W/2-m)/Math.abs(Math.cos(a)||1e-6),(H/2-m-20)/Math.abs(Math.sin(a)||1e-6)),ex=cx+Math.cos(a)*k;let ey=cy+Math.sin(a)*k+10;
+    const cr=$('coach').getBoundingClientRect();if(cr.width&&ex>cr.left-24&&ex<cr.right+24&&ey>cr.top-24)ey=cr.top-26;   // never under the note
+    ctx.setTransform(DPR,0,0,DPR,0,0);ctx.save();ctx.translate(ex,ey);ctx.rotate(a);ctx.beginPath();ctx.moveTo(15,0);ctx.lineTo(-9,-12);ctx.lineTo(-4,0);ctx.lineTo(-9,12);ctx.closePath();
+    ctx.fillStyle='#ffb627';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='rgba(8,10,16,.75)';ctx.stroke();ctx.restore()}
+}
+// a scripted player for #smoke and screenshots: real key events (or the touch stick and buttons) through the real game step
+function tutBot(o){
+  o=o||{};const touch=!!o.touch,dt=1/30,until=o.until||(()=>!TUT||TUT.shown),max=o.max||600;
+  const b={held:{},e:false,s:0,fails:TUT?TUT.fails:0,stick:false};
+  const key=(c,d)=>{if(!!b.held[c]===d)return;b.held[c]=d;dispatchEvent(new KeyboardEvent(d?'keydown':'keyup',{code:c}))};
+  const pe=(el,type,x,y)=>el.dispatchEvent(new PointerEvent(type,{pointerId:7,clientX:x||0,clientY:y||0,bubbles:true}));
+  const move=(dx,dy)=>{if(touch){const st=$('stick'),r=st.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,l=Math.hypot(dx,dy);
+      if(!l){if(b.stick){pe(st,'pointerup');b.stick=false}return}const px=cx+dx/l*48,py=cy+dy/l*48;if(!b.stick){pe(st,'pointerdown',px,py);b.stick=true}else pe(st,'pointermove',px,py)}
+    else{key('KeyD',dx>0);key('KeyA',dx<0);key('KeyS',dy>0);key('KeyW',dy<0)}};
+  const sneak=on=>{if(touch){if(SNEAK!==on)pe($('tSn'),'pointerdown')}else key('ShiftLeft',on)};
+  const holdE=on=>{if(touch){if(on&&!TOUCH_E){if(b.e)pe($('tE'),'pointerup');pe($('tE'),'pointerdown');b.e=true}else if(!on&&b.e){pe($('tE'),'pointerup');b.e=false}}
+    else if(on&&!KEYS.KeyE){key('KeyE',false);key('KeyE',true)}else if(!on)key('KeyE',false)};
+  const go=(tx,ty,sn)=>{const p=G.players[ME];sneak(!!sn);if(dist(p.x,p.y,tx,ty)<.22){move(0,0);return true}
+    const k=Math.floor(p.x)+','+Math.floor(p.y)+'>'+tx+','+ty;if(b.pk!==k){b.pk=k;b.path=M.pathAny(Math.floor(p.x),Math.floor(p.y),Math.floor(tx),Math.floor(ty))||[];if(b.path.length)b.path[b.path.length-1]=[tx,ty]}
+    while(b.path.length>1&&dist(p.x,p.y,b.path[0][0],b.path[0][1])<.2)b.path.shift();
+    const w=b.path[0]||[tx,ty],dx=w[0]-p.x,dy=w[1]-p.y;move(Math.abs(dx)>.08?dx:0,Math.abs(dy)>.08?dy:0);return false};
+  const g=()=>G.guards[0],behind=()=>{const q=g();return q.st==='patrol'&&q.wait<=0&&Math.cos(q.d)>.8&&q.x>24.1&&q.x<25.8};
+  const office=p=>p.y>15.5&&p.y<22.9;
+  const tick=()=>{
+    if(!G||!G.tut||!TUT)return;const p=G.players[ME];
+    if(TUT.fails!==b.fails){b.fails=TUT.fails;b.s=0;b.pk=null;o.careless=false}
+    if(G.phase!=='play'||TUT.okT>0||INTRO<1.6){move(0,0);holdE(false);return}
+    const id=TSTEPS[TUT.i].id;let e=false;
+    if(o.walkTo){if(go(o.walkTo[0],o.walkTo[1]))move(0,0);return}
+    if(o.careless&&id==='guard'){go(Math.floor(g().x)+.5,Math.floor(g().y)+.5,false);return}
+    switch(id){
+      case'move':go(23.5,25.6);break;
+      case'sneak':if(!b.s){if(go(20.5,25.5))b.s=1}else go(23.5,23.4,true);break;
+      case'guard':if(!b.s){if(go(23.5,23.4,true)&&behind())b.s=1}else go(23.5,14.6,office(p));break;
+      case'card':e=go(18.5,13.5);break;
+      case'console':e=go(18.5,9.6);break;
+      case'vault':e=go(27.5,13.6);break;
+      case'loot':e=go(26.5,10.5);break;
+      case'van':if(TUT.fin||b.s===3){go(23,31.4);break}if(!b.s){if(go(23.5,15.4))b.s=1}else if(b.s===1){move(0,0);if(behind())b.s=2}else if(go(23.5,23.6,office(p)))b.s=3;break;
+    }
+    holdE(e);
+  };
+  let t=0;for(;t<max&&!until();t+=dt){tick();step(dt)}
+  move(0,0);holdE(false);sneak(false);for(const c in b.held)key(c,false);
+  return{t,fails:TUT?TUT.fails:0,i:TUT?TUT.i:-1};
+}
 
 // ═══════════════════════ multiplayer ═══════════════════════
 // The host simulates the heist; everyone moves their own character.
@@ -1251,6 +1441,11 @@ function mpLost(t){netClose();NET.mode='off';NETROLE='solo';NET.st=null;HS=null;
 document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;ac();sfx('click',.55);
   if(t.id==='playSolo'){soloPicker();return}
+  if(t.id==='tutBtn'||t.id==='tutAskGo'){startTutorial();return}
+  if(t.id==='tutAskSkip'){tutSeen(true);$('tutOv').classList.remove('on');return}
+  if(t.id==='tutExit'){tutSeen(true);goTitle();return}
+  if(t.id==='tutOnline'){goTitle();mpHome('');return}
+  if(t.id==='tutSolo'){goTitle();soloPicker();return}
   if(t.dataset.sh){PICK.h=t.dataset.sh;soloPicker();return}
   if(t.dataset.sd){PICK.d=t.dataset.sd;soloPicker();return}
   if(t.id==='goSolo'||t.id==='againSolo'){endShown=false;startSolo(PICK.h,PICK.d);return}
@@ -1324,6 +1519,7 @@ function step(dt){
     if(NET.mode==='host'&&now-NET.lastW>100){NET.lastW=now;netSend(snap())}}
   if(mode==='play')worldSounds(dt);
   checkEnd();
+  tutTick(dt);
 }
 
 // ═══════════════════════ boot ═══════════════════════
@@ -1331,8 +1527,10 @@ layout();
 {const b=$('sndBtn');b.textContent=SOUND?'SOUND ON':'SOUND OFF';b.classList.toggle('off',!SOUND)}
 {const h=new URLSearchParams(HASH.replace(/^#/,''));const room=(h.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
  if(room.length>=3&&room.length<=8){$('titleOv').classList.remove('on');mpHome('');$('mpErr').textContent=h.get('host')?'Making the crew…':'Joining…';netConnect(room,h.get('host')?'host':'guest')}}
+// first visit: offer the dry run once (never forced)
+if(!/^#(demo|smoke)/.test(HASH))setTimeout(tutOffer,700);
 if(/debug/.test(location.hash))window.__HC={get G(){return G},get M(){return M},get ME(){return ME},get mode(){return mode},get HS(){return HS},get NET(){return NET},get HOLDING(){return HOLDING},startSolo,hostStart,doAction,interactions,simStep,step,render,renderHud,KEYS,sees,los,camAngle,inVan,isSolidAt,isSolidAtMove,goTitle,
-  setJoy(x,y){JOY.x=x;JOY.y=y},
+  setJoy(x,y){JOY.x=x;JOY.y=y},get TUT(){return TUT},startTutorial,tutBot,tutOffer,TSTEPS,
   // silent audio check: render sounds into an OfflineAudioContext (nothing reaches the speakers)
   async audioCheck(names,secs){const oc=new OfflineAudioContext(1,Math.round(44100*(secs||4)),44100);const keep=[AC,MASTER,SOUND,quiet,DEMO,SPR,SPRT];AC=oc;MASTER=oc.createGain();MASTER.connect(oc.destination);SOUND=true;quiet=false;DEMO=false;
     try{if(names.length){const b=await(await fetch('sfx/heist-crew-sfx.m4a')).arrayBuffer();SPR=await new Promise((ok,no)=>oc.decodeAudioData(b,ok,no));SPRT=1}
@@ -1479,6 +1677,43 @@ if(HASH==='#smoke')addEventListener('DOMContentLoaded',()=>{
     G.res={why:'escaped',take:1300,secured:1000,stealth:true,caught:0,stars:2,total:9000,haul:{cash:[1,1000]},crew:1};G.phase='end';endShown=false;checkEnd();
     const txt=[...document.querySelectorAll('button,h1,h2,.tag,.kick,.k,.sub,.btn small')].map(e=>e.textContent).join(' ')+Object.values(ROLES).map(r=>r.d+r.s).join(' ');ok(!/[—]/.test(txt)&&!/\bAI\b/.test(txt),'no em dashes or "AI" in what players read');
     ok(document.querySelectorAll('#tbtns button').length===4&&getComputedStyle($('stick')).touchAction==='none','touch controls: stick + four buttons, no browser panning');
+    // 10. the dry run (learn to play): menu button, first-visit offer, Exit, a scripted player through every step, no side effects
+    {goTitle();const keepKey=localStorage.getItem(TUT_KEY);localStorage.removeItem(TUT_KEY);
+      const lsNow=()=>JSON.stringify(Object.keys(localStorage).filter(k=>k!==TUT_KEY).sort().map(k=>[k,localStorage.getItem(k)])),ls0=lsNow();
+      const GB=window.GLITCHBOX=window.GLITCHBOX||{},keepScore=GB.score;let scored=0;GB.score=()=>{scored++};
+      try{
+        ok([...document.querySelectorAll('#titleOv .btn')].map(b=>b.id).join()==='playOnline,playSolo,tutBtn,howBtn','menu: friends online first, then solo, then the dry run');
+        TUT_ASKED=false;ok(tutOffer()&&$('tutOv').classList.contains('on'),'first visit offers the dry run');
+        $('tutAskSkip').click();TUT_ASKED=false;ok(!$('tutOv').classList.contains('on')&&tutSeen()&&!tutOffer(),'Skip closes the offer and it isn\'t offered again');
+        localStorage.removeItem(TUT_KEY);
+        $('tutBtn').click();ok(G&&G.tut&&TUT&&TUT.i===0&&mode==='play'&&!$('titleOv').classList.contains('on'),'the Dry run button starts it');
+        ok(G.players[ME].role==='hacker'&&M.guards.length===1&&M.cams.length===1&&!M.civs.length&&M.gs<1.6,'training job: one slow guard, one camera, no civilians, you\'re the Hacker');
+        tutBot({until:()=>TUT.i>=3});renderHud();ok(TUT.i===3&&$('coach').classList.contains('on')&&/keycard/.test($('coach').textContent)&&!!$('tutExit'),'the coach note shows the step and an Exit');
+        tutBot({until:()=>HOLDING&&HOLDING.t>.5});renderHud();ok(getComputedStyle($('prompt')).display==='block'&&/Hack the keycard reader/.test($('prompt').textContent)&&!!$('prompt').querySelector('.bar'),'the E prompt is on screen: what you\'re doing, with a hold bar');
+        $('tutExit').click();ok(mode==='title'&&!G&&!TUT&&$('titleOv').classList.contains('on')&&!$('coach').classList.contains('on')&&tutSeen(),'Exit mid-way goes back to the menu and counts as seen');
+        // being seen resets the step, with a line saying why (guard, then camera)
+        localStorage.removeItem(TUT_KEY);$('tutBtn').click();tutBot({until:()=>TUT.i>=2});
+        const rc=tutBot({careless:true,until:()=>TUT.fails>0,max:40}),P0=G.players[ME];renderHud();
+        ok(rc.fails===1&&TUT.i===2&&dist(P0.x,P0.y,23.5,24.6)<.5&&G.alarm<0&&!G.everAlarm,'walking into the guard puts you back at the start of the step, no alarm');
+        ok(/guard saw you/.test($('coach').textContent),'and the note says why');
+        tutBot({until:()=>TUT.i>=3});const f0=TUT.fails;tutBot({walkTo:[27.5,13.6],until:()=>TUT.fails>f0,max:30});renderHud();
+        ok(TUT.fails===f0+1&&TUT.i===3&&TUT.why===TFAIL.cam&&/camera saw you/.test($('coach').textContent),'walking into the camera before it\'s looped resets too');
+        // the whole job with the keyboard
+        localStorage.removeItem(TUT_KEY);goTitle();$('tutBtn').click();const r1=tutBot();
+        ok(TUT&&TUT.shown&&TUT.log.join()===TSTEPS.map(s=>s.id).join(),'keyboard player does every step in order ('+(TUT&&TUT.log.length)+'/'+TSTEPS.length+', '+Math.round(r1.t)+'s)');
+        ok($('sheetOv').classList.contains('on')&&/You're ready/.test($('sheet').textContent)&&$('tutOnline')&&$('tutSolo')&&$('toTitle'),'end card: you\'re ready, play with friends / solo / title');
+        ok(G.res&&G.res.why==='escaped'&&!G.everAlarm&&G.secured>0,'the bag made the van and it drove off');
+        ok(scored===0&&!/Payout/.test($('sheet').textContent)&&!endShown&&lsNow()===ls0,'no score, no payout, nothing saved but the tutorial flag');
+        TUT_ASKED=false;ok(tutSeen()&&!tutOffer(),'finishing it means it isn\'t offered again');
+        $('tutSolo').click();ok(!G&&!TUT&&$('sheetOv').classList.contains('on')&&$('goSolo'),'Go solo from the end card opens the solo picker');goTitle();
+        // the whole job by touch: the stick, the SNEAK toggle and the E button
+        localStorage.removeItem(TUT_KEY);$('tutBtn').click();const r2=tutBot({touch:true});
+        ok(TUT&&TUT.shown&&TUT.log.length===TSTEPS.length&&!KEYS.KeyW&&!KEYS.KeyE,'touch player does every step ('+Math.round(r2.t)+'s)');
+        ok(/stick/.test(coachHTML(0,'','',true))&&/SNEAK/.test(coachHTML(1,'','',true))&&/E<\/kbd> button/.test(coachHTML(3,'','',true)),'touch hints for every input');
+        const words=[...TSTEPS.flatMap(s=>[s.t,s.k,s.tk,s.ok]),...Object.values(TFAIL),$('tutOv').textContent,$('sheet').textContent].join(' ');
+        ok(!/[—–]/.test(words)&&!/\bAI\b/.test(words)&&TSTEPS.every(s=>s.t.split(/\s+/).length<=20),'coach lines: short, no dashes, no "AI"');
+        goTitle();ok(!G&&!$('coach').classList.contains('on'),'(back to the menu)');
+      }finally{GB.score=keepScore;if(keepKey==null)localStorage.removeItem(TUT_KEY);else localStorage.setItem(TUT_KEY,keepKey);TUT_ASKED=false}}
   }catch(e){fail++;out.push('EXCEPTION '+e.message+'\n'+e.stack)}
   quiet=false;
   const pre=document.createElement('pre');pre.id='smokeout';pre.textContent=(fail?'SMOKE FAIL':'SMOKE PASS')+' '+pass+'/'+(pass+fail)+'\n'+out.join('\n');
