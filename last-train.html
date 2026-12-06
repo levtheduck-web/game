@@ -189,7 +189,8 @@ body.titling #routeCv{visibility:hidden}
 /* ── practice run: the old driver's note card, and lamp rings round what it means ── */
 #tut{position:fixed;left:12px;top:66px;width:340px;z-index:30;background:var(--paper);color:var(--ink);border-radius:3px;padding:9px 14px 11px;
   box-shadow:0 10px 34px rgba(0,0,0,.65),inset 0 0 0 1px #b9a57d;background-image:repeating-linear-gradient(transparent 0 23px,rgba(120,95,55,.1) 23px 24px)}
-#tut .tk{display:flex;justify-content:space-between;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;color:var(--ink2)}
+#tut .tk{display:flex;justify-content:space-between;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;color:var(--ink2);white-space:nowrap}
+#tut .tks{display:none}
 #tut .tskip{flex:none;font-family:var(--mono);font-size:11px;letter-spacing:.04em;color:var(--ink2);border:1px solid #b9a57d;border-radius:2px;padding:2px 7px;background:#f8f0dc}
 #tut .tskip:hover{background:#fff7e3;border-color:#8a6d3b;color:var(--ink)}
 #tut .tt{font-size:17px;line-height:1.28;margin:6px 0}
@@ -202,7 +203,7 @@ body.titling #routeCv{visibility:hidden}
 body.tutOn #hint{display:none}
 @media (max-width:1259px){body.tutOn #modal{padding-left:366px}}
 @media (max-width:860px){#tut{width:270px}body.tutOn #modal{padding-left:294px}}
-@media (max-height:500px){#tut{top:58px;left:8px;width:262px;padding:5px 10px 7px}#tut .tk{font-size:10px;letter-spacing:.06em}#tut .tskip{font-size:10px;padding:1px 5px}
+@media (max-height:500px){#tut{top:58px;left:8px;width:262px;padding:5px 10px 7px}#tut .tkw{display:none}#tut .tks{display:inline}#tut .tk{font-size:10px;letter-spacing:.06em}#tut .tskip{font-size:10px;padding:1px 5px}
   #tut .tt{font-size:14px;margin:3px 0}#tut .th{font-size:11px;line-height:1.5}#tut kbd{font-size:10px}#tut .tok{font-size:14px}#tut .tw{font-size:12.5px;margin-top:3px}body.tutOn #modal{padding-left:282px}}
 #smokeout{position:fixed;inset:0;margin:0;background:#000;color:#9f9;padding:12px;overflow:auto;z-index:99;font:12px ui-monospace,monospace;white-space:pre-wrap}
 </style>
@@ -1493,7 +1494,7 @@ const TSTEPS=[
     ok:()=>'Warm enough. Heat drinks pressure too, so do not overdo it.'},
   {id:'run',
     text:()=>'Bring her into Ostry Halt. Feed the fire when it drops and keep the needle out of the red.',
-    keys:()=>`${kb('Space')} shovel · ${kb('W')} ${kb('S')} regulator · ${kb('A')} ${kb('D')} heat`,touch:()=>'Shovel, Regulator and Heat, same as before',
+    keys:()=>`Same as before: ${kb('Space')} ${kb('W')} ${kb('S')} ${kb('A')} ${kb('D')}`,touch:()=>'Shovel, Regulator and Heat, same as before',
     target:()=>[roEl(1)],
     nudge:()=>G.phase==='leg'&&G.speed<15&&G.fire<35?'The fire is low and she is slowing. Shovel.':'',
     done:()=>G.phase==='station'&&G.stIdx===1,
@@ -1578,7 +1579,7 @@ function renderTut(){
   const note=TUT.warn||(!TUT.ok&&s.nudge?s.nudge():'');
   const sig=[TUT.i,TUT.ok,note,hint].join('|');if(sig===tutSig)return;tutSig=sig;
   el.classList.remove('hidden');
-  el.innerHTML=`<div class="tk"><span>PRACTICE RUN · ${TUT.i+1} OF ${TSTEPS.length}</span><button class="tskip" data-tskip>Skip practice</button></div>
+  el.innerHTML=`<div class="tk"><span><span class="tkw">PRACTICE RUN · </span><span class="tks">STEP </span>${TUT.i+1} OF ${TSTEPS.length}</span><button class="tskip" data-tskip>Skip practice</button></div>
     <div class="tt">${s.text()}</div>${TUT.ok?`<div class="tok">${TUT.ok}</div>`:`<div class="th">${hint}</div>`}${note?`<div class="tw">${note}</div>`:''}`;
 }
 function placeRings(){
@@ -1587,13 +1588,19 @@ function placeRings(){
     const open=modalOpen();
     for(const t of TSTEPS[TUT.i].target()||[]){
       if(!t)continue;let r;
-      if(t.nodeType){if(open&&!$('#modalCard').contains(t))continue;r=t.getBoundingClientRect();}else{if(open)continue;r=t;}
+      if(t.nodeType){if(open&&!$('#modalCard').contains(t))continue;r=shownRect(t);}else{if(open)continue;r=t;}
       if(r.width>0&&r.height>0)rects.push(r);
     }
   }
   while(box.children.length<rects.length){const d=document.createElement('div');d.className='ring';box.appendChild(d);}
   [...box.children].forEach((d,i)=>{const r=rects[i];if(!r){d.style.display='none';return;}
     d.style.display='block';d.style.left=(r.left-4)+'px';d.style.top=(r.top-4)+'px';d.style.width=(r.width+8)+'px';d.style.height=(r.height+8)+'px';});
+}
+function shownRect(el){   // the part of an element you can actually see, clipped by scrolling parents
+  const b=el.getBoundingClientRect();let l=b.left,t=b.top,r=b.right,bt=b.bottom;
+  for(let p=el.parentElement;p&&p!==document.body;p=p.parentElement){const cs=getComputedStyle(p);
+    if(cs.overflowX!=='visible'||cs.overflowY!=='visible'){const q=p.getBoundingClientRect();l=Math.max(l,q.left);t=Math.max(t,q.top);r=Math.min(r,q.right);bt=Math.min(bt,q.bottom);}}
+  return {left:l,top:t,width:Math.max(0,r-l),height:Math.max(0,bt-t)};
 }
 function tutClose(){TUT=null;tutSig='';renderTut();placeRings();}
 function tutQuit(){if(!tutSeen())tutMark('skipped');tutClose();hideModal();showTitle();}
