@@ -787,6 +787,35 @@ f5:{ name:'TERMINAL', era:'ZERO', kind:'fracture', power:P_LASTWORD, pips:0,
   '',
   '',
   ] },
+
+// ───────────────────────── THE PRACTICE SCREEN ─────────────────────────────
+// LEARN TO PLAY runs here, on the real engine. Not on the Spine: it has no
+// node, writes no outcome and is never saved (see section 25b).
+tut:{ name:'PRACTICE', era:'WIRE', practice:true, exitNeedsDoor:true, plateHold:1,
+  premise:'Two plates, one door, and only one of you. For now.',
+  rows:[
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '................................#######',
+  '................................##',
+  '................................##',
+  '................................##',
+  '................................DD',
+  '............A...................DD',
+  '.........######.................DD',
+  '...P.....######...........B.....DD..X',
+  ] },
 };
 
 // ══════════════════════════ 7. THE SPINE (fate graph) ══════════════════════
@@ -1115,14 +1144,14 @@ function loadRoom(id, opts){
   if(room.laser) add.prop(PR_LASER, 1, 9, 0, 18, 64);
   if(room.gauntlet) add.enemy(E_KESH, 20, 18);       // TERMINAL opens on Kesh, then the Auditor, then the Warden
 
-  const F = SAVE.facts;
+  const F = room.practice ? 0 : SAVE.facts;           // the practice screen is the same for everybody
   if(PATCHES[id] && !room.kind) PATCHES[id](F, add);
 
   BODY = computeBody(F);
   const isFrac = room.kind === 'fracture';
   // THE LOANER RULE: a chamber hands you the power at the door, because a
   // trial is allowed to demand mastery of the very thing it grants.
-  const powers = SAVE.powers | (isFrac ? room.power : 0);
+  const powers = room.practice ? P_FORK : (SAVE.powers | (isFrac ? room.power : 0));
 
   RUN = {
     id, isFrac, powers, node:NODES[id],
@@ -2169,6 +2198,7 @@ let rewindE = -1, pipsLeft = 0, scrubFlash = 0, rewAcc = 0;
 
 function canRewind(){
   if(!(RUN.powers & P_FORK)) return false;
+  if(TUT && room.practice && !tutMayRewind()) return false;
   if(WI[I_TICK] <= ringMin) return false;
   if(RUN.isFrac) return rewindE >= 0 ? true : pipsLeft > 0;
   return WF[F_CHRONO] > 0;
@@ -2224,9 +2254,10 @@ function endRewind(slipHeld){
   if(rewindE < 0) return;
   const T = WI[I_TICK], E = rewindE;
   rewindE = -1;
-  if(!RUN.forksLocked) makeEcho(T, E);
+  const made = !RUN.forksLocked && makeEcho(T, E);
   if(slipHeld && (RUN.powers & P_SLIP) && WF[PL+A_SLIPCD] <= 0) doSlip();
   ringRec();
+  if(TUT && room.practice) tutReleased(made);
 }
 
 // LAST WORD — punch out of a live fight onto the Spine, mid-frame.
@@ -3352,7 +3383,7 @@ function drawHud(){
     g.font = fnt(34, 800, FD); g.fillText(t.toFixed(2), SCRW-24, 46);
     g.font = fnt(12, 700); g.fillStyle = C.mute;
     g.fillText('LIMIT '+RUN.limit.toFixed(1)+'  SEAL '+RUN.seal.toFixed(1), SCRW-24, 63);
-  } else {
+  } else if(!room.practice){                // practice has no clock to beat: the coach card sits there instead
     const w = 170, x0 = SCRW-24-w;
     plate(g, x0-12, 10, w+24, 76);
     g.fillStyle = '#1a1512'; g.fillRect(x0, 18, w, 6);
@@ -3534,6 +3565,10 @@ function drawSpine(underCascade){
     if(!(SAVE.facts & (1<<i))) continue;
     if(fy > SCRH-80){ g.fillStyle = C.mute; g.fillText('...', 36, fy); break; }
     g.fillStyle = C.paper2; g.fillText('- '+FACT_NAMES[i][1], 36, fy); fy += 19; nf++;
+  }
+  if(MODE === 'tutspine' && TUT){             // LEARN TO PLAY: shown here, written nowhere
+    TUT.ledgerY = Math.min(fy, SCRH-80);
+    g.fillStyle = C.gold; g.fillText('- '+TUT_FACT, 36, TUT.ledgerY); nf++;
   }
   if(!nf){ g.fillStyle = C.dim; g.font = fnt(13, 400, FM, true); g.fillText('nothing written yet', 36, fy); }
   let gold = 0; for(const id of NODE_ORDER) if(SAVE.medals[id]===3) gold++;
@@ -3899,7 +3934,7 @@ function downstreamOf(id){
 
 // ══════════════════════════ 25. TITLE / PAUSE / ENDING ═════════════════════
 let titleSel = 0, pauseSel = 0, paused = false;
-const TITLE_ITEMS = ['CONTINUE','NEW SPINE','HOW IT WORKS','QUIT TO ARCADE'];
+const TITLE_ITEMS = ['CONTINUE','NEW SPINE','LEARN TO PLAY','HOW IT WORKS','QUIT TO ARCADE'];
 let showHelp = false;
 
 // a big clock face behind everything, running backwards
@@ -3956,6 +3991,7 @@ function drawTitle(){
   g.fillText('Then go back and unmake the life that made you strong.', SCRW/2, 318);
 
   if(showHelp){ drawHelp(g); filmFinish(0.06); return; }
+  if(tutOffer){ tutDrawOffer(g); filmFinish(0.06); return; }
   for(let i=0;i<TITLE_ITEMS.length;i++){
     const on = i===titleSel, yy = 398 + i*50;
     let lbl = TITLE_ITEMS[i];
@@ -4097,6 +4133,423 @@ function drawEnding(dtms){
   g.fillStyle = C.paper; g.font = fnt(15, 700);
   if(t>1500) g.fillText('ENTER  BACK TO THE SPINE', SCRW/2, SCRH-18);
   filmFinish(0.06);
+}
+
+// ══════════════════════════ 25b. LEARN TO PLAY ═════════════════════════════
+// The practice screen runs on the real engine: the same loadRoom, step(),
+// rewind and makeEcho as every night, so an echo here is exactly an echo
+// there. It never writes SAVE: no outcome, fact, medal, best time or seen
+// flag. The one thing it remembers is that you finished or skipped it.
+const TUT_KEY  = 'fatespine.tutorial';
+const TUT_FACT = 'you held the door for yourself';
+const TUT_N    = 7;
+const TUT_STAR = {x:515, y:352};                 // the practice night, pinned under THE FIRE
+const TUT_LEDGE_Y = 20*TW;                        // top of the ledge on the practice screen
+let TUT = null, tutOffer = false, tutOfferSel = 0, tutMem = null;
+function tutGet(){ if(SMOKE) return tutMem; try{ return localStorage.getItem(TUT_KEY); }catch(e){ return null; } }
+function tutSet(v){ if(SMOKE){ tutMem = v; return; } try{ localStorage.setItem(TUT_KEY, v); }catch(e){} }
+function tutOfferCheck(){ tutOffer = !tutGet(); tutOfferSel = 0; }
+
+function tutStart(){
+  tutOffer = false; showHelp = false; paused = false;
+  edgeSwap = edgeSlip = false; latch = 0; menuHit = [];
+  loadRoom('tut');
+  runDeaths = 0; rewindE = -1; nextBuf = 0;
+  deathFx = null; tabHeld = 0; hitstopN = 0; acc = 0; rewAcc = 0; pipsLeft = 0;
+  RUN.powers = 0;                                 // R lights up on step 3, not before
+  TUT = {step:1, t:0, sub:0, done:0, doneT:0, wait:900, ok:'', why:'', hint:'', skip:null, ledgerY:0, end:null};
+  MODE = 'play'; wipeT = 0.6;
+  sfx('ui');
+}
+function tutGo(n, why){
+  const T = TUT;
+  T.step = n; T.t = 0; T.sub = 0; T.done = 0; T.doneT = 0; T.ok = ''; T.why = why || ''; T.hint = '';
+  if(n >= 3 && n <= 6 && !(RUN.powers & P_FORK)){ RUN.powers |= P_FORK; sfx('unlock'); }
+  if(why) sfx('censor');
+}
+function tutPass(ok, wait){                       // confirm in a few words, and leave time to read them
+  const T = TUT; if(T.done) return;
+  T.done = 1; T.doneT = 0; T.wait = wait || 900; T.ok = ok; T.why = ''; T.hint = '';
+  sfx('ui');
+}
+function tutLeave(dest){
+  TUT = null; paused = false; rewindE = -1; deathFx = null; loopsOff();
+  latch = 0; edgeSwap = edgeSlip = false; menuHit = [];
+  if(dest === 'play'){ MODE = 'spine'; spineSel = firstOpenNode(); musicEra('SPINE'); }
+  else { MODE = 'title'; titleSel = 0; confirmNew = false; }
+  sfx('ui');
+}
+function tutSkip(){ if(!tutGet()) tutSet('skipped'); tutLeave('title'); }
+function tutToEnd(){
+  if(!TUT || MODE !== 'tutspine' || TUT.t < 600) return;
+  tutSet('done');
+  TUT.end = {t:0, sel:0};
+  MODE = 'tutend';
+}
+
+// what the practice screen can see: its two plates, and who is standing on them
+function tutPlate(v){
+  for(let i=0;i<MAXP;i++) if(WI[PRI+i*PI_N+PI_TYPE]===PR_PLATE && WF[PR+i*PR_N+P_VAL]===v) return i;
+  return -1;
+}
+function tutOn(i, ax, ay){
+  if(i < 0) return false;
+  const b = PR+i*PR_N;
+  return overlapsActorRect(WF[b+P_X], WF[b+P_Y], WF[b+P_W], WF[b+P_H], ax, ay);
+}
+function tutYouOn(i){ return tutOn(i, WF[PL+A_X], WF[PL+A_Y]); }
+function tutEchoOn(i){                            // one of your echoes on it, still replaying or spent
+  for(let g=0; g<4; g++){
+    const q = GSI+g*GS_N;
+    if(!WI[q+G_ALIVE] || WI[q+G_HOSTILE]) continue;
+    if(tutOn(i, WF[GH0+g*AC_N+A_X], WF[GH0+g*AC_N+A_Y])) return g;
+  }
+  return -1;
+}
+function tutLiveEcho(){                           // the newest echo still replaying
+  let best = -1;
+  for(let g=0; g<4; g++){
+    const q = GSI+g*GS_N;
+    if(WI[q+G_ALIVE] === 1 && !WI[q+G_HOSTILE] && (best < 0 || WI[q+G_BIRTH] > WI[GSI+best*GS_N+G_BIRTH])) best = g;
+  }
+  return best;
+}
+// R does nothing until it is taught, and the first rewind has to start on plate A
+function tutMayRewind(){
+  if(!TUT || TUT.step > 3) return true;
+  if(TUT.step < 3) return false;
+  return !TUT.done && tutYouOn(tutPlate(0));
+}
+function tutReleased(made){
+  const T = TUT;
+  if(T.step !== 3 || T.done) return;
+  if(made) tutPass('There are two of you now.', 600);
+  else T.why = 'Hold R a bit longer this time.';
+}
+function tutAtExit(){
+  if(MODE !== 'play') return;
+  rewindE = -1; loopsOff();
+  tutGo(7); MODE = 'tutspine'; wipeT = 0.8; spineSel = 0;
+  sfx('clap');
+}
+// Every frame: has the player really done it? A step can also slide back,
+// with one line saying why, when a rewind undoes what it was waiting on.
+function tutUpdate(dtms){
+  const T = TUT;
+  T.t += dtms;
+  if(T.done){ T.doneT += dtms; if(T.doneT >= T.wait) tutGo(T.step+1); return; }
+  const A = tutPlate(0), onA = tutYouOn(A), echoA = tutEchoOn(A) >= 0;
+  const live = tutLiveEcho() >= 0, scrub = rewindE >= 0;
+  T.hint = '';
+  switch(T.step){
+  case 1:
+    if(WI[PLI+AI_GROUND] !== 0 && WF[PL+A_Y] <= TUT_LEDGE_Y + 1) tutPass('Good.', 800);
+    break;
+  case 2:
+    if(onA) tutPass('That is A. B is too far away for one of you.', 1700);
+    break;
+  case 3:
+    if(scrub){
+      const back = rewindE - WI[I_TICK], stuck = WI[I_TICK] <= ringMin || WF[F_CHRONO] <= 0;
+      if(T.sub === 0 && ((!onA && back >= 12) || stuck || back >= 150)) T.sub = 1;
+    } else if(!onA) T.hint = 'Get back on plate A first.';
+    break;
+  case 4: {                                       // let it play out: the replay is the lesson
+    const g = tutEchoOn(A);
+    if(g >= 0 && (WI[GSI+g*GS_N+G_ALIVE] === 2 || T.t >= 2600)) tutPass('It is holding A for you.', 1500);
+    else if(g < 0 && !live && !scrub) tutGo(2, 'Your echo stopped off the plate. Stand on A and rewind again.');
+    break; }
+  case 5:
+    if(WI[I_DOOR] === 1) tutPass('The door is open.', 1000);
+    else if(!echoA && !live && !scrub) tutGo(2, 'Plate A is empty again. Stand on A and rewind.');
+    break;
+  case 6:
+    if(WI[I_DOOR] !== 1 && !scrub){
+      if(echoA || live) tutGo(5, 'You rewound past the door. Stand on B again.');
+      else tutGo(2, 'Plate A is empty again. Stand on A and rewind.');
+    }
+    break;
+  }
+}
+
+// ── the words. One thing per step, and every one of them waits for you ─────
+function tutCoach(){
+  const T = TUT, o = {count:Math.min(T.step, TUT_N)+' / '+TUT_N, say:'', caps:null, sub:'', note:'', col:''};
+  switch(T.step){
+  case 1: o.say = 'Walk with A and D. Jump with SPACE. Get up onto the ledge.';
+          o.caps = ['[A]','[D]','or','[←]','[→]','walk','[SPACE]','jump']; break;
+  case 2: o.say = 'The door opens only while plates A and B are both held. Stand on plate A.'; break;
+  case 3: if(T.sub){ o.say = 'Now let go of R.'; o.caps = ['[R]','let go']; }
+          else { o.say = 'Hold R. Time runs backwards. Keep holding until you are off the plate.'; o.caps = ['[R]','hold'];
+                 o.sub = 'The CHRONO strip up top is how much time you can take back.'; }
+          break;
+  case 4: o.say = 'That is your ECHO. It replays exactly what you did, so it walks back onto A.'; break;
+  case 5: o.say = 'Now stand on plate B. Both plates held at once opens the door.'; break;
+  case 6: o.say = 'Go through the door to the exit.'; break;
+  case 7: o.say = 'This is the Spine. What you just did became a fact in your ledger, and it drew a line.';
+          o.sub = 'Lines open new nights and powers. Dotted ones need a fact.';
+          o.caps = ['[ENTER]','next']; break;
+  }
+  if(T.ok){ o.note = T.ok; o.col = C.green; }
+  else if(T.hint){ o.note = T.hint; o.col = C.amber; }
+  else if(T.why){ o.note = T.why; o.col = '#ff8a7a'; }
+  return o;
+}
+function tutWrap(g, text, w){
+  const out = []; let line = '';
+  for(const wd of String(text).split(' ')){
+    const t = line ? line+' '+wd : wd;
+    if(line && g.measureText(t).width > w){ out.push(line); line = wd; } else line = t;
+  }
+  if(line) out.push(line);
+  return out;
+}
+function tutTick(g, x, y, col){                   // a drawn check mark, not a font glyph
+  g.strokeStyle = col; g.lineWidth = 2.5; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(x, y-5); g.lineTo(x+4, y); g.lineTo(x+12, y-11); g.stroke(); g.lineCap = 'butt';
+}
+function tutCaps(g, toks, x, base){
+  let cx = x;
+  for(const t of toks){
+    if(t.length > 2 && t[0] === '[' && t[t.length-1] === ']'){
+      const s = t.slice(1, -1);
+      g.font = fnt(13, 700);
+      const bw = Math.max(16, g.measureText(s).width) + 14;
+      g.fillStyle = 'rgba(239,228,204,.09)'; g.fillRect(cx, base-17, bw, 24);
+      g.strokeStyle = rgba(C.paper,.5); g.lineWidth = 1; g.strokeRect(cx+.5, base-16.5, bw-1, 23);
+      g.fillStyle = rgba(C.paper,.22); g.fillRect(cx+1, base+4, bw-2, 2);
+      g.fillStyle = C.paper; g.textAlign = 'center'; g.fillText(s, cx+bw/2, base);
+      g.textAlign = 'left';
+      cx += bw + 5;
+    } else {
+      g.font = fnt(14, 400, FM, true); g.fillStyle = C.mute;
+      cx += 4; g.fillText(t, cx, base); cx += g.measureText(t).width + 14;
+    }
+  }
+}
+// The coach card: a slip of the same paper as the HUD, with its own SKIP.
+function tutCard(x, y, w, o){
+  const g = ctx, pad = 18, iw = w - pad*2, items = [];
+  let ly = y + 62, bottom = y + 40;
+  const put = (kind, v, base, desc)=>{ items.push([kind, v, base]); bottom = Math.max(bottom, base + desc); };
+  g.font = fnt(17, 400);
+  for(const l of tutWrap(g, o.say, iw)){ put('say', l, ly, 5); ly += 23; }
+  if(o.caps){ put('caps', o.caps, ly+6, 8); ly += 36; } else ly += 4;
+  if(o.sub){ g.font = fnt(14, 400, FM, true); for(const l of tutWrap(g, o.sub, iw)){ put('sub', l, ly, 5); ly += 19; } ly += 4; }
+  if(o.note){ g.font = fnt(15, 700); const tick = o.col === C.green ? 20 : 0;
+    for(const l of tutWrap(g, o.note, iw - tick)){ put('note', l, ly, 5); ly += 20; } }
+  const h = bottom + pad - 4 - y;
+  g.fillStyle = 'rgba(14,11,9,.94)'; g.fillRect(x, y, w, h);
+  g.strokeStyle = 'rgba(239,228,204,.10)'; g.lineWidth = 1; g.strokeRect(x+.5, y+.5, w-1, h-1);
+  g.fillStyle = C.amber; g.fillRect(x, y, w, 3);
+  g.textAlign = 'left';
+  g.font = fnt(13, 800, FD); g.letterSpacing = '3px';
+  g.fillStyle = C.amber; g.fillText('LEARN TO PLAY', x+pad, y+32);
+  const hw = g.measureText('LEARN TO PLAY').width;
+  g.fillStyle = C.mute; g.fillText(o.count, x+pad+hw+10, y+32);
+  const sk = {w:74, h:26}; sk.x = x+w-pad-sk.w+6; sk.y = y+13;
+  g.fillStyle = 'rgba(239,228,204,.06)'; g.fillRect(sk.x, sk.y, sk.w, sk.h);
+  g.strokeStyle = rgba(C.paper,.4); g.strokeRect(sk.x+.5, sk.y+.5, sk.w-1, sk.h-1);
+  g.fillStyle = C.paper2; g.textAlign = 'center'; g.fillText('SKIP', sk.x+sk.w/2+1, sk.y+18);
+  g.letterSpacing = '0px'; g.textAlign = 'left';
+  let first = true;
+  for(const [kind, v, base] of items){
+    if(kind === 'say'){ g.font = fnt(17, 400); g.fillStyle = C.paper; g.fillText(v, x+pad, base); }
+    else if(kind === 'caps') tutCaps(g, v, x+pad, base);
+    else if(kind === 'sub'){ g.font = fnt(14, 400, FM, true); g.fillStyle = C.paper2; g.fillText(v, x+pad, base); }
+    else {
+      g.font = fnt(15, 700); g.fillStyle = o.col;
+      const tick = o.col === C.green;
+      if(tick && first) tutTick(g, x+pad, base-2, o.col);
+      g.fillText(v, x+pad+(tick?20:0), base); first = false;
+    }
+  }
+  return {h, skip:sk};
+}
+// pointers: a ring round the thing, or a chevron over it
+function tutRing(x, y, r, col){
+  const g = ctx, now = performance.now(), p = 0.5 + 0.5*Math.sin(now/180);
+  g.save();
+  g.strokeStyle = rgba(col, .5 + .4*p); g.lineWidth = 2; g.setLineDash([7,6]); g.lineDashOffset = -now/40;
+  g.beginPath(); g.arc(x, y, r + p*4, 0, 6.283); g.stroke();
+  g.restore();
+}
+function tutArrow(x, y, col){
+  const g = ctx, b = Math.sin(performance.now()/160)*5;
+  g.save(); g.fillStyle = col; g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(x-13, y-24+b); g.lineTo(x+13, y-24+b); g.lineTo(x, y-8+b); g.closePath(); g.stroke(); g.fill();
+  g.restore();
+}
+function tutDrawPlay(){
+  const g = ctx, T = TUT;
+  if(!T.done){
+    const A = tutPlate(0), B = tutPlate(1), px = i=>WF[PR+i*PR_N+P_X], py = i=>WF[PR+i*PR_N+P_Y];
+    switch(T.step){
+    case 1: tutArrow(10*TW+16, TUT_LEDGE_Y-10, C.amber); break;
+    case 2: if(A >= 0) tutRing(px(A), py(A)-14, 30, C.amber); break;
+    case 3: {
+      if(rewindE < 0){                            // the CHRONO strip; while you scrub, it speaks for itself
+        const now = performance.now(), p = 0.5 + 0.5*Math.sin(now/180);
+        g.save(); g.strokeStyle = rgba(C.amber, .45 + .45*p); g.lineWidth = 2; g.setLineDash([7,6]); g.lineDashOffset = -now/40;
+        g.strokeRect(SCRW/2-162, 3, 324, 72); g.restore();
+      }
+      if(T.hint && A >= 0) tutRing(px(A), py(A)-14, 30, C.amber);
+      break; }
+    case 4: {
+      let e = tutLiveEcho(); if(e < 0) e = tutEchoOn(A);
+      if(e >= 0){
+        const ex = WF[GH0+e*AC_N+A_X], ey = WF[GH0+e*AC_N+A_Y];
+        tutRing(ex, ey-18, 34, C.echo);
+        g.fillStyle = C.echo; g.font = fnt(14, 800, FD); g.textAlign = 'center'; g.letterSpacing = '3px';
+        g.fillText('ECHO', ex, ey-60); g.letterSpacing = '0px';
+      }
+      break; }
+    case 5: if(B >= 0) tutRing(px(B), py(B)-14, 30, C.amber); break;
+    case 6: for(let i=0;i<MAXP;i++) if(WI[PRI+i*PI_N+PI_TYPE]===PR_EXIT) tutArrow(WF[PR+i*PR_N+P_X], WF[PR+i*PR_N+P_Y]-70, C.amber); break;
+    }
+  }
+  const r = tutCard(SCRW-36-440, 14, 440, tutCoach());
+  T.skip = r.skip;
+}
+function tutClick(p){
+  const s = TUT && TUT.skip;
+  if(s && p.x >= s.x && p.x <= s.x+s.w && p.y >= s.y && p.y <= s.y+s.h){ tutSkip(); return true; }
+  return false;
+}
+
+// ── step 7: the Spine, with the practice pinned on it ──────────────────────
+function tutDrawSpine(dtms){
+  const T = TUT, g = ctx, now = performance.now()/1000;
+  T.t += dtms;
+  spineSel = 0;
+  drawSpine(true);
+  menuHit = menuHit.map(h => ({x:h.x, y:h.y, w:h.w, h:h.h, act:tutToEnd}));   // its ENTER moves the lesson on
+  const S = TUT_STAR, c = edgeCurve(S, NODES.n1), k = Math.min(1, T.t/900);
+  g.beginPath(); g.moveTo(c[0],c[1]); g.bezierCurveTo(c[2],c[3],c[4],c[5],c[6],c[7]);
+  if(k >= 1){
+    g.strokeStyle = 'rgba(242,169,59,.22)'; g.lineWidth = 6; g.stroke();
+    g.strokeStyle = 'rgba(255,214,150,.75)'; g.lineWidth = 1.6; g.stroke();
+    if(!lowFx){ const p = bez(c, (now*0.35) % 1); glow(g, p[0], p[1], 10, '#ffd59a', .9); }
+  } else {                                         // drawn like a plotter pen, the way a new fact draws one
+    g.strokeStyle = C.gold; g.lineWidth = 3; g.setLineDash([400,400]); g.lineDashOffset = 400 - 400*k;
+    g.stroke(); g.setLineDash([]); g.lineDashOffset = 0;
+  }
+  glow(g, S.x, S.y, 34, C.paper, .55);
+  g.save(); g.translate(S.x, S.y);
+  g.fillStyle = '#2a2018'; g.beginPath(); g.arc(0,0,13,0,6.283); g.fill();
+  g.strokeStyle = C.paper; g.lineWidth = 2; g.stroke();
+  g.fillStyle = C.paper; g.beginPath();
+  for(let q=0;q<8;q++){ const a = q/8*6.283 + now*0.2, r = q%2 ? 2.5 : 6.5; g.lineTo(Math.cos(a)*r, Math.sin(a)*r); }
+  g.closePath(); g.fill(); g.restore();
+  g.fillStyle = C.paper; g.font = fnt(14, 800, FD); g.textAlign = 'center'; g.letterSpacing = '1px';
+  g.fillText('PRACTICE', S.x, S.y+34); g.letterSpacing = '0px';
+  // point at what changed: the new star, and the new line in the ledger
+  tutRing(S.x, S.y, 26, C.amber);
+  g.save(); g.strokeStyle = rgba(C.amber, .5 + .4*Math.sin(now*5)); g.lineWidth = 1.5; g.setLineDash([5,4]);
+  g.strokeRect(28.5, T.ledgerY - 15.5, 318, 22); g.restore();
+  const r = tutCard(690, 548, 550, tutCoach());
+  T.skip = r.skip;
+  menuHit.push(Object.assign({}, r.skip, {act:tutSkip}));
+}
+// ── the end: a slate, like every night gets ───────────────────────────────
+function tutDrawEnd(dtms){
+  const e = TUT.end, g = ctx;
+  e.t += dtms;
+  spineSel = 0; drawSpine(true);
+  menuHit = [];
+  if(!e.s1){ e.s1 = 1; sfx('clap'); }
+  g.fillStyle = 'rgba(6,5,4,.86)'; g.fillRect(0,0,SCRW,SCRH);
+  const w = 620, h = 480, x = SCRW/2 - w/2, y = 104;
+  const drop = Math.max(0, 1 - e.t/260);
+  g.save(); g.translate(0, -drop*drop*260);
+  drawSlate(g, x, y, w, h, e.t);
+  g.textAlign = 'left';
+  g.fillStyle = C.mute; g.font = fnt(14, 700, FD); g.letterSpacing = '3px';
+  g.fillText('LEARN TO PLAY', x+28, y+96); g.letterSpacing = '0px';
+  g.fillStyle = C.paper; g.font = fnt(40, 900, FD); g.letterSpacing = '2px';
+  g.fillText("YOU'RE READY", x+28, y+134); g.letterSpacing = '0px';
+  const rows = [
+    {t:300, k:'HOLD R',    v:'time runs backwards'},
+    {t:480, k:'LET GO',    v:'an echo replays what you did'},
+    {t:660, k:'THE SPINE', v:'what you do opens new doors'},
+  ];
+  let ry = y+186;
+  for(const r of rows){
+    if(e.t < r.t) break;
+    tutTick(g, x+30, ry-3, C.green);
+    g.fillStyle = C.mute; g.font = fnt(14, 700); g.fillText(r.k, x+58, ry);
+    g.fillStyle = C.paper; g.font = fnt(18, 400); g.fillText(r.v, x+168, ry);
+    ry += 32;
+  }
+  if(e.t > 900){
+    g.textAlign = 'center'; g.font = fnt(15, 400, FM, true); g.fillStyle = '#f0d4a0';
+    g.fillText('Echoes also shoot, take hits for you, and hold you up.', SCRW/2, y+306);
+    g.fillText('Every key is under HOW IT WORKS on the title screen.', SCRW/2, y+330);
+  }
+  const labels = ['PLAY', 'TITLE SCREEN'], bw = 232, bh = 44, gap = 24, by = y+h-96;
+  for(let i=0;i<2;i++){
+    const bx = SCRW/2 - bw - gap/2 + i*(bw+gap), on = e.sel === i;
+    g.fillStyle = on ? 'rgba(242,169,59,.16)' : 'rgba(239,228,204,.05)'; g.fillRect(bx, by, bw, bh);
+    if(on){ g.fillStyle = C.amber; g.fillRect(bx, by, 4, bh); g.fillRect(bx+bw-4, by, 4, bh); }
+    else { g.strokeStyle = 'rgba(239,228,204,.18)'; g.lineWidth = 1; g.strokeRect(bx+.5, by+.5, bw-1, bh-1); }
+    g.fillStyle = on ? C.paper : C.mute; g.font = fnt(on ? 24 : 22, on ? 900 : 700, FD);
+    g.textAlign = 'center'; g.letterSpacing = '4px';
+    g.fillText(labels[i], bx+bw/2+2, by+31); g.letterSpacing = '0px';
+    menuHit.push({x:bx, y:by, w:bw, h:bh, act:()=>{ e.sel = i; if(e.t > 600) tutLeave(i === 0 ? 'play' : 'title'); }});
+  }
+  g.fillStyle = C.dim; g.font = fnt(13, 700); g.textAlign = 'center';
+  g.fillText('← →  ENTER', SCRW/2, y+h-24);
+  g.restore();
+}
+function tutKey(k){
+  if(MODE === 'tutspine'){
+    if(k === 'Enter' || k === ' ') tutToEnd();
+    else if(k === 'Escape') tutSkip();
+    return;
+  }
+  const e = TUT.end;
+  if(k==='ArrowLeft'||k==='a'||k==='ArrowUp'||k==='w'){ e.sel = 0; sfx('ui'); }
+  else if(k==='ArrowRight'||k==='d'||k==='ArrowDown'||k==='s'){ e.sel = 1; sfx('ui'); }
+  else if((k==='Enter'||k===' ') && e.t > 600) tutLeave(e.sel === 0 ? 'play' : 'title');
+  else if(k==='Escape') tutLeave('title');
+}
+// ── the first-launch offer, on the title card, once ───────────────────────
+function tutDrawOffer(g){
+  menuHit = [];
+  const w = 600, h = 220, x = SCRW/2 - w/2, y = 356;
+  g.fillStyle = 'rgba(14,11,9,.94)'; g.fillRect(x, y, w, h);
+  g.fillStyle = C.amber; g.fillRect(x, y, w, 3);
+  g.textAlign = 'center';
+  g.fillStyle = C.paper; g.font = fnt(34, 900, FD); g.letterSpacing = '6px';
+  g.fillText('FIRST TIME?', SCRW/2, y+52); g.letterSpacing = '0px';
+  g.fillStyle = C.paper2; g.font = fnt(16, 400, FM, true);
+  g.fillText('A short practice shows you how rewinding works.', SCRW/2, y+84);
+  g.fillText('About three minutes, and nothing in it counts.', SCRW/2, y+106);
+  const labels = ['LEARN TO PLAY', 'SKIP'], bws = [260, 150], gap = 24, by = y+128, bh = 44;
+  let bx = SCRW/2 - (bws[0]+bws[1]+gap)/2;
+  for(let i=0;i<2;i++){
+    const bw = bws[i], on = tutOfferSel === i;
+    g.fillStyle = on ? 'rgba(242,169,59,.16)' : 'rgba(239,228,204,.05)'; g.fillRect(bx, by, bw, bh);
+    if(on){ g.fillStyle = C.amber; g.fillRect(bx, by, 4, bh); g.fillRect(bx+bw-4, by, 4, bh); }
+    else { g.strokeStyle = 'rgba(239,228,204,.18)'; g.lineWidth = 1; g.strokeRect(bx+.5, by+.5, bw-1, bh-1); }
+    g.fillStyle = on ? C.paper : C.mute; g.font = fnt(on ? 24 : 22, on ? 900 : 700, FD); g.letterSpacing = '4px';
+    g.fillText(labels[i], bx+bw/2+2, by+31); g.letterSpacing = '0px';
+    menuHit.push({x:bx, y:by, w:bw, h:bh, act:()=>tutOfferPick(i)});
+    bx += bw + gap;
+  }
+  g.fillStyle = C.dim; g.font = fnt(13, 700);
+  g.fillText('← →  ENTER     ESC  SKIP     M  SOUND '+(soundOn?'ON':'OFF'), SCRW/2, y+h-14);
+}
+function tutOfferKey(k){
+  if(k==='ArrowLeft'||k==='a'||k==='ArrowUp'||k==='w'){ tutOfferSel = 0; sfx('ui'); }
+  else if(k==='ArrowRight'||k==='d'||k==='ArrowDown'||k==='s'){ tutOfferSel = 1; sfx('ui'); }
+  else if(k==='Enter'||k===' ') tutOfferPick(tutOfferSel);
+  else if(k==='Escape') tutOfferPick(1);
+}
+function tutOfferPick(i){
+  tutOffer = false;
+  if(i === 0) tutStart();
+  else { if(!tutGet()) tutSet('skipped'); sfx('ui'); }
 }
 
 // ══════════════════════════ 26. AUDIO ══════════════════════════════════════
@@ -4251,6 +4704,7 @@ cv.addEventListener('mousedown', e=>{
     }
     if(paused) return;
   }
+  if(MODE==='play' && TUT && room.practice && tutClick(p)) return;   // the coach card's SKIP never fires a shot
   if(MODE==='play'){
     if(e.button===0){ mouseDown = true; latch |= BTN_FIRE; }
     if(e.button===2){ rmbDown = true; latch |= BTN_BLADE; }
@@ -4285,8 +4739,10 @@ function diveSelected(){
 }
 function onKey(k, e){
   if(k==='m' && MODE!=='play'){ toggleSound(); return; }
+  if(MODE === 'tutspine' || MODE === 'tutend'){ tutKey(k); return; }
   if(MODE === 'title'){
     if(showHelp){ if(k==='Enter'||k==='Escape'||k===' ') showHelp=false; return; }
+    if(tutOffer){ tutOfferKey(k); return; }
     const n = TITLE_ITEMS.length;
     if(k==='ArrowUp'||k==='w'){ titleSel = (titleSel+n-1)%n; confirmNew = false; sfx('ui'); }
     if(k==='ArrowDown'||k==='s'){ titleSel = (titleSel+1)%n; confirmNew = false; sfx('ui'); }
@@ -4337,12 +4793,16 @@ function titleActivate(i){
     SAVE = FRESH(); saveGame(); confirmNew = false; PARK.active = false;
     MODE='spine'; spineSel=0; musicEra('ASH'); sfx('ui');
   }
-  else if(i===2){ showHelp = true; sfx('ui'); }
+  else if(i===2){ confirmNew = false; tutStart(); }
+  else if(i===3){ showHelp = true; sfx('ui'); }
   else quitToHub();
 }
 function pauseItems(){
   const it = [{id:'resume', label:'RESUME'}];
-  if(MODE==='play'){
+  if(MODE==='play' && TUT && room.practice){
+    it.push({id:'tutrestart', label:'START THE PRACTICE OVER'});
+    it.push({id:'tutskip', label:'SKIP THE TUTORIAL'});
+  } else if(MODE==='play'){
     it.push({id:'restart', label: RUN.isFrac ? 'RESTART THE CHAMBER' : 'RESTART THIS NIGHT'});
     it.push({id:'spine', label:'BACK TO THE SPINE'});
   } else {
@@ -4357,6 +4817,8 @@ function pauseActivate(id){
   sfx('ui');
   if(id==='resume') paused=false;
   else if(id==='restart'){ paused=false; restartNode(); }
+  else if(id==='tutrestart'){ paused=false; tutStart(); }
+  else if(id==='tutskip'){ paused=false; tutSkip(); }
   else if(id==='spine'){ paused=false; MODE='spine'; spineSel = Math.max(0, ALL_NODES.indexOf(roomId)); musicEra('SPINE'); }
   else if(id==='title'){ paused=false; MODE='title'; titleSel=0; }
   else if(id==='sound'){ toggleSound(); }
@@ -4418,7 +4880,7 @@ function stepDeath(dtms){
   const d = deathFx; if(!d) return false;
   d.t += dtms;
   if(d.t < 320) return true;                               // the freeze
-  if(d.to < 0){ deathFx = null; startNode(roomId, {retry:true}); return false; }
+  if(d.to < 0){ deathFx = null; if(room.practice) tutStart(); else startNode(roomId, {retry:true}); return false; }
   rewAcc += dtms; let n = 0;
   while(rewAcc >= 50/9 && n < 12 && WI[I_TICK] > d.to){ rewAcc -= 50/9; n++; ringRestore(WI[I_TICK]-1); }
   scrubFlash = 1;
@@ -4440,6 +4902,7 @@ function simTick(){
   ringRec();
   if(deathCheck()) return;
   if(WI[I_EXIT] !== 0){
+    if(room.practice){ if(TUT) tutAtExit(); return; }   // practice is never a night: no medal, no outcome
     if(WI[I_EXIT] === -1 && RUN.isFrac){ finishNode(); }
     else if(WI[I_EXIT] === -1){ finishNode(); }
     else finishNode();
@@ -4468,6 +4931,8 @@ function tickFrame(now){
   case 'medal': renderWorld(); postFx(); drawMedalCard(dtms); filmFinish(0.05); break;
   case 'cascade': drawCascade(dtms); filmFinish(0.05); break;
   case 'end'  : drawEnding(dtms); break;
+  case 'tutspine': tutDrawSpine(dtms); filmFinish(0.05); break;
+  case 'tutend'  : tutDrawEnd(dtms); filmFinish(0.05); break;
   case 'play' : {
     if(paused){ renderWorld(); postFx(); drawHud(); drawPause(); filmFinish(0.05); break; }
     // LAST WORD: hold TAB and the whole frame slides onto the graph
@@ -4499,10 +4964,13 @@ function tickFrame(now){
       while(acc >= 16.6667 && n < 4){ acc -= 16.6667; simTick(); n++; if(MODE!=='play' || deathFx) break; }
       if(acc > 200) acc = 0;
     }
+    if(MODE === 'play' && TUT && room.practice) tutUpdate(dtms);
     if(MODE !== 'play' || NODRAW){ break; }
     renderWorld(); postFx();
     if(deathFx) deathOverlay(); else if(rewindE >= 0) rewindOverlay();
-    drawHud(); filmFinish(0.055);
+    drawHud();
+    if(TUT && room.practice) tutDrawPlay();
+    filmFinish(0.055);
     break; }
   }
   if(scrubbing) loopOn('whirr', 1); else loopOff('whirr');
@@ -4516,6 +4984,7 @@ function boot(){
   fitCanvas();
   cv.focus();
   MODE = 'title';
+  tutOfferCheck();                             // first time here: offer the practice, once
   // authoring shortcuts: #n7 drops you straight in with the full kit
   const m = HASH.match(/^(n\d+|f\d)$/);
   if(m && ROOMS[m[1]]){
@@ -5372,6 +5841,160 @@ function runSmoke(){
   ok('a swap pressed before a room starts does not fire inside it', (gatherInput().ext & X_SWAP) === 0);
   MODE = 'spine'; SAVE = keep7;
 
+  // ── G24 LEARN TO PLAY, played through the real keys ───────────────────
+  G('tutorial');
+  {
+    const keep8 = SAVE;
+    // a returning player with a life already written: none of it may move
+    SAVE = FRESH(); SAVE.outcomes.n1 = 'WENT_BACK'; SAVE.cleared.n1 = 1; SAVE.medals.n1 = 2; SAVE.best.n1 = 31.2;
+    SAVE.outcomes.n2 = 'RAN'; SAVE.cleared.n2 = 1; rebuildFacts(); SAVE.facts |= F_LIMP;
+    const before = JSON.stringify(SAVE);
+    let stored = null; try{ stored = localStorage.getItem(SAVE_KEY); }catch(e){}
+    NODRAW = true; paused = false; lastT = clk; lowFx = false;
+    const waitFor = (cond, max)=>{ let n = 0; while(!cond() && n++ < (max||600)) frames(1); return !!cond(); };
+    const holdUntil = (k, cond, max)=>{ kd(k); const r = waitFor(cond, max); ku(k); return r; };
+    const drawn = ()=>{ NODRAW = false; frames(1); NODRAW = true; };
+    let threwT = '';
+    const tryDraw = ()=>{ try{ drawn(); }catch(e){ threwT += e.message+' '; } };
+
+    // first launch: offered once, never again after a skip
+    tutMem = null; MODE = 'title'; showHelp = false; tutOfferCheck();
+    ok('a first launch offers the practice', tutOffer === true);
+    tryDraw();
+    ok('the offer is two buttons you can click', menuHit.length === 2);
+    kd('Escape'); ku('Escape');
+    ok('ESC turns the offer down and remembers it', !tutOffer && tutGet() === 'skipped' && MODE === 'title');
+    tutOfferCheck();
+    ok('so it is not offered again after a skip', tutOffer === false);
+    tutMem = null; tutOfferCheck();
+    kd('Enter'); ku('Enter');
+    ok('LEARN TO PLAY on the offer starts the practice', MODE === 'play' && roomId === 'tut' && TUT && TUT.step === 1);
+    ok('which never set the key by itself starting', tutGet() === null);
+    tutSkip();
+
+    // the button on the title menu
+    ok('LEARN TO PLAY sits right after the play buttons', TITLE_ITEMS.indexOf('LEARN TO PLAY') === 2 &&
+       TITLE_ITEMS[0] === 'CONTINUE' && TITLE_ITEMS[1] === 'NEW SPINE');
+    tutMem = null; tutOffer = false; MODE = 'title'; titleSel = 0;
+    kd('ArrowDown'); ku('ArrowDown'); kd('ArrowDown'); ku('ArrowDown'); kd('Enter'); ku('Enter');
+    ok('it starts the practice from the menu', MODE === 'play' && roomId === 'tut' && TUT && TUT.step === 1);
+    ok('on the plain body, whatever your life did to yours', BODY.accel === 1 && BODY.maxHp === 3 && !BODY.cling);
+    ok('with R still dark', !(RUN.powers & P_FORK));
+    tryDraw();
+    const A = tutPlate(0), B = tutPlate(1);
+    const ax = WF[PR+A*PR_N+P_X];
+    ok('the practice screen has plates A and B and a shut door', A >= 0 && B >= 0 && WI[I_DOOR] === 0);
+    frames(30);
+    kd('r'); frames(10); ku('r');
+    ok('R before it is taught does nothing', rewindE === -1 && WI[GSI+G_ALIVE] === 0);
+
+    // 1: walk and jump onto the ledge
+    kd('d'); waitFor(()=>WF[PL+A_X] >= 200, 200);
+    const s1 = holdUntil(' ', ()=>WI[PLI+AI_GROUND] !== 0 && WF[PL+A_Y] <= TUT_LEDGE_Y+1, 120);
+    ku('d');
+    ok('1 walk and jump: up on the ledge', s1 && TUT.done === 1, 'x '+WF[PL+A_X].toFixed(0)+' y '+WF[PL+A_Y].toFixed(0));
+    tryDraw();
+    ok('the step waits, then moves on', waitFor(()=>TUT.step === 2, 120));
+    // 2: stand on plate A
+    const s2 = holdUntil(WF[PL+A_X] < ax ? 'd' : 'a', ()=>Math.abs(WF[PL+A_X]-ax) < 12, 200);
+    waitFor(()=>TUT.done === 1, 40);
+    ok('2 stand on plate A', s2 && TUT.done === 1 && WI[PRI+A*PI_N+PI_STATE] === 1);
+    tryDraw();
+    ok('3 shows up and R lights up with it', waitFor(()=>TUT.step === 3, 120) && !!(RUN.powers & P_FORK));
+    tryDraw();
+    // 3: hold R until you are back off the plate, then let go
+    const forks0 = WI[I_FORKS];
+    kd('r');
+    const s3 = waitFor(()=>TUT.sub === 1, 240);
+    ok('3 holding R runs you back off the plate', s3 && rewindE >= 0 && !tutYouOn(A));
+    tryDraw();
+    ku('r');
+    ok('letting go leaves an echo', WI[I_FORKS] === forks0+1 && tutLiveEcho() >= 0 && TUT.done === 1);
+    ok('standing where you stood, off the plate', tutEchoOn(A) < 0 && !tutYouOn(A));
+    ok('4 shows up', waitFor(()=>TUT.step === 4, 120));
+    tryDraw();
+    // 4: the echo walks your old steps back onto A
+    ok('4 your echo replays you back onto plate A', waitFor(()=>TUT.done === 1, 400) && tutEchoOn(A) >= 0);
+    ok('5 shows up', waitFor(()=>TUT.step === 5, 120));
+    tryDraw();
+    // 5: stand on B while the echo holds A
+    const bx = WF[PR+B*PR_N+P_X];
+    const s5 = holdUntil('d', ()=>WI[I_DOOR] === 1 || WF[PL+A_X] > bx+40, 400);
+    ok('5 your echo on A and you on B open the door', s5 && WI[I_DOOR] === 1 && tutEchoOn(A) >= 0 && tutYouOn(B));
+    ok('6 shows up', waitFor(()=>TUT.step === 6, 120));
+    tryDraw();
+    // 6: out through the door
+    const s6 = holdUntil('d', ()=>MODE !== 'play', 400);
+    ok('6 through the door: the Spine comes up', s6 && MODE === 'tutspine' && TUT.step === 7);
+    // 7: a look at the Spine
+    frames(6, 50);
+    ok('7 the Spine shows the practice fact in the ledger, and only there',
+       TUT.ledgerY > 0 && !FACT_NAMES.some(f=>f[1] === TUT_FACT));
+    kd('Enter'); ku('Enter');
+    ok('an early ENTER waits until the line has drawn', MODE === 'tutspine');
+    frames(8, 50);
+    kd('Enter'); ku('Enter');
+    ok('then ENTER ends it on the slate', MODE === 'tutend');
+    ok('finishing remembers it', tutGet() === 'done');
+    frames(14, 50);
+    kd('Enter'); ku('Enter');
+    ok('PLAY goes to the Spine', MODE === 'spine' && TUT === null && !paused);
+    ok('no draw call threw on the way', !threwT, threwT);
+    tutOfferCheck();
+    ok('and the first-launch offer is gone for good', tutOffer === false);
+
+    // skipping from the middle, by the coach card's own button
+    tutStart();
+    kd('d'); waitFor(()=>WF[PL+A_X] >= 200, 200); kd(' '); waitFor(()=>TUT.step === 2, 200); ku(' '); ku('d');
+    drawn();
+    const sk = TUT.skip, rc = cv.getBoundingClientRect();
+    const clientAt = (x, y)=>({clientX: rc.left + x*rc.width/SCRW, clientY: rc.top + y*rc.height/SCRH});
+    tutMem = null;
+    cv.dispatchEvent(new MouseEvent('mousedown', Object.assign({button:0, bubbles:true}, clientAt(sk.x+sk.w/2, sk.y+sk.h/2))));
+    window.dispatchEvent(new MouseEvent('mouseup', {button:0}));
+    ok('SKIP on the coach card leaves mid-tutorial for the title', MODE === 'title' && TUT === null);
+    ok('without firing a shot on the way out', !mouseDown && latch === 0);
+    ok('and skipping remembers it', tutGet() === 'skipped');
+    // and from the pause menu
+    tutStart(); frames(10);
+    kd('Escape'); ku('Escape');
+    ok('ESC in the practice pauses it, with a way out', paused && pauseItems().some(i=>i.id==='tutskip') && !pauseItems().some(i=>i.id==='restart'));
+    pauseSel = pauseItems().findIndex(i=>i.id==='tutskip');
+    kd('Enter'); ku('Enter');
+    ok('SKIP THE TUTORIAL goes back to the title', MODE === 'title' && TUT === null && !paused);
+    // a fail puts the step back, with one line saying why
+    tutStart(); tutGo(4); RUN.powers |= P_FORK;
+    frames(2);
+    ok('an echo that never reaches A sends you back to plate A', TUT.step === 2 && /off the plate/.test(TUT.why));
+    tutGo(3);
+    WF[PL+A_X] = 120; WF[PL+A_Y] = SCRH-32.01; frames(2);
+    kd('r'); frames(6); ku('r');
+    ok('the first rewind has to start on plate A, and says so', rewindE === -1 && /plate A first/.test(TUT.hint));
+    tutSkip();
+
+    // nothing the practice did is anywhere in your life
+    ok('the save is byte-for-byte what it was', JSON.stringify(SAVE) === before);
+    ok('no outcome, fact, medal or seen flag from the practice',
+       !SAVE.outcomes.tut && !SAVE.medals.tut && !SAVE.seen.tut && !SAVE.best.tut && SAVE.facts === JSON.parse(before).facts);
+    let stored2 = null; try{ stored2 = localStorage.getItem(SAVE_KEY); }catch(e){}
+    ok('and the stored game is untouched', stored2 === stored);
+    ok('the practice is not a night on the Spine', !NODES.tut && ALL_NODES.indexOf('tut') === -1);
+
+    // the words
+    const tsrc = [tutCoach, tutUpdate, tutReleased, tutDrawPlay, tutDrawSpine, tutDrawEnd, tutDrawOffer, tutCard].map(f=>f.toString()).join('\n') + TUT_FACT;
+    ok('no em or en dash in the tutorial', !/[–—]/.test(tsrc));
+    ok('no "AI" and no emoji in it', !/\bAI\b/.test(tsrc) && !/\p{Extended_Pictographic}/u.test(tsrc));
+    let longest = 0;
+    for(let s=1; s<=TUT_N; s++) for(let sub=0; sub<2; sub++){
+      TUT = {step:s, sub, ok:'', why:'', hint:''};
+      longest = Math.max(longest, tutCoach().say.split(' ').length);
+    }
+    TUT = null;
+    ok('every instruction is twenty words or fewer', longest <= 20, longest+' words');
+    NODRAW = false; tutMem = null; tutOffer = false;
+    MODE = 'spine'; SAVE = keep8;
+  }
+
   } catch(err){
     fail.push('FAIL  ['+group+'] threw: '+(err && err.message)+'\n'+(err && err.stack || ''));
     groups[group] = groups[group] || {p:0,f:0}; groups[group].f++;
@@ -5401,6 +6024,8 @@ if(DEV) window.__FS = {
   get HOLD(){return HOLD;}, set HOLD(v){HOLD=v;}, get NODRAW(){return NODRAW;}, set NODRAW(v){NODRAW=v;}, get lowFx(){return lowFx;}, set lowFx(v){lowFx=v;}, prof:()=>{ const T={}; const m=(k,f)=>{ const t0=performance.now(); for(let i=0;i<20;i++) f(); T[k]=+((performance.now()-t0)/20).toFixed(2); }; m("world",renderWorld); m("bloom",postFx); m("hud",drawHud); m("film",()=>filmFinish(0.055)); m("rewindOv",()=>rewindOverlay()); m("tiles",()=>{ tileKey=""; paintTiles(); }); return T; },
   get medalCard(){return medalCard;}, get cascade(){return cascade;}, get endingCard(){return endingCard;},
   get spineSel(){return spineSel;}, set spineSel(v){spineSel=v;}, get pipsLeft(){return pipsLeft;},
+  get TUT(){return TUT;}, get tutOffer(){return tutOffer;}, set tutOffer(v){tutOffer=v;},
+  tutStart, tutSkip, tutGet, tutOfferCheck, tutPlate, tutYouOn, tutEchoOn, tutLiveEcho, TUT_LEDGE_Y,
   get mouse(){return {x:mouseX,y:mouseY};}, setMouse(x,y){mouseX=x;mouseY=y;lastMouseMove=performance.now();},
   startNode, finishNode, closeMedalCard, step, simTick, measure, makeEcho, tickFrame,
   beginRewind, endRewind, rewindTick, onKey, exitOpen, sfx, audioState:()=>audioState(), get SPR(){return SPR;}, get AC(){return AC;},
