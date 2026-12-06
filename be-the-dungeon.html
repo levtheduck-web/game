@@ -186,7 +186,7 @@ canvas.px{image-rendering:pixelated;image-rendering:crisp-edges}
  #bar{flex-direction:column;gap:6px;padding:8px 6px;overflow-x:hidden;overflow-y:auto;box-shadow:inset 2px 0 0 #2a2030,inset 3px 0 0 #000}
  #bar>.grp{margin:0!important}
  .grp>.gl{font-size:9px;letter-spacing:2px;text-align:center;padding:0}
- .grp>.gt{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+ .grp>.gt{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:none;grid-auto-flow:row;gap:4px}   /* two columns, flowing down: the desktop column flow hid every tool past the 4th */
  .tool{width:41px;height:46px;padding:0 1px 3px}
  .tool canvas{width:30px;height:30px;margin-top:2px}
  .tool .nm{display:none}.tool .cs{font-size:10px}
@@ -1699,14 +1699,14 @@ const touchUI=()=>matchMedia('(hover:none)').matches;
 const TUT_STEPS=[
  {id:'dig',h:'Dig',t:'Your tunnel stops short of the Heart. Pick <b>Dig</b> and drag across the glowing rock.',k:['Q'],tool:'dig',
   tiles:()=>TUT_GAP.filter(i=>G.map[i]===ROCK),done:()=>connected(),ok:'Joined. The red dots show the way raiders will walk.'},
- {id:'spike',h:'Set a trap',t:'Pick <b>Spike Plate</b> and put it on the glowing tile. Raiders can\'t see it coming.',k:['1'],tool:'spike',
+ {id:'spike',h:'Set a trap',t:'Pick <b>Spikes</b> and put it on the glowing tile. Raiders can\'t see it coming.',k:['1'],tool:'spike',
   tiles:()=>[TUT_SPIKE],done:()=>G.traps[TUT_SPIKE]==='spike',ok:'Set. It stabs whoever steps on it.'},
  {id:'goblin',h:'Post a monster',t:'Pick <b>Goblin</b> and post it on the glowing tile, right behind the spike.',k:['7'],tool:'goblin',
   tiles:()=>[TUT_GOB],done:()=>G.mons[TUT_GOB]==='goblin',ok:'Posted. Monsters guard their spot and come back after every raid.'},
  {id:'gates',h:'Open the gates',t:'Two raiders are coming for your Heart. Press <b>Open the Gates</b>.',t2:'Watch your spike and your goblin go to work.',k:['Space'],gate:1,
   el:()=>G.phase==='build'?$('goBtn'):null,done:()=>!!(R&&R.deaths.length),ok:'One down. Kills pay gold and souls.'},
- {id:'thief',h:'One got past',t:'The other raider is going for your Heart. They cut off a shard and run with it.',
-  done:()=>!!(R&&R.advs.some(a=>a.state==='escaped')),ok:'Gone, and they saw your spike.'},
+ {id:'thief',h:'One got past',t:'The other raider is going for your Heart. They cut off a shard and run. Press <b>4x</b> to hurry.',
+  el:()=>speed<2?document.querySelector('#speed [data-sp="4"]'):null,done:()=>!!(R&&R.advs.some(a=>a.state==='escaped')),ok:'Gone, and they saw your spike.'},
  {id:'report',h:'The guild learns',t:'Anyone who gets out reports what they saw. The guild now knows about your spike. Press <b>Prepare the dungeon</b>.',k:['Enter'],report:/survivor/,
   el:()=>$('contBtn'),done:()=>G.phase==='build'},
  {id:'eye',h:'The eye',t:'See the eye on your spike? It means the guild knows that trap is there. Point at it.',tt:'See the eye on your spike? It means the guild knows that trap is there. Tap it.',
@@ -1742,7 +1742,7 @@ function tutQuit(toGame){
  if(!toGame) showTitle();
 }
 function tutGo(n){
- TUT.i=n; TUT.okT=0; TUT.rk='';
+ TUT.i=n; TUT.okT=0; TUT.rk=''; tipHide();
  if(n>=TUT_STEPS.length){ tutEndCard(); return; }
  const s=TUT_STEPS[n];
  if(s.enter) s.enter();
@@ -1774,8 +1774,8 @@ function tutTick(dt){
 // the tray and the map only take what the card asks for, on the glowing tiles
 function tutAllow(i,first,ev){
  const s=TUT_STEPS[TUT.i];
- if(s&&s.id==='eye'){ if(i===TUT_SPIKE){ TUT.eyed=true; if(ev&&ev.pointerType!=='mouse') tipAt(i,ev.clientX,ev.clientY); } return false; }
- const why=!s||TUT.okT>0||!s.tool?'Follow the card for now.':tool!==s.tool?'Pick '+TOOLS[s.tool].n+' first.':!s.tiles().includes(i)?(s.tool==='dig'?'Dig the glowing rock.':'Use the glowing tile.'):null;
+ if(s&&s.id==='eye'){ if(i===TUT_SPIKE){ TUT.eyed=true; if(ev&&ev.pointerType!=='mouse'){ tipAt(i,ev.clientX,ev.clientY); const tp=$('tip'); tp.style.top=Math.max(6,Math.min(innerHeight-tp.offsetHeight-6,ev.clientY+26))+'px'; } } return false; }   // tip below the finger, clear of the card
+ const why=!s||TUT.okT>0||!s.tool?'Follow the card for now.':tool!==s.tool?'Pick '+SHORT[s.tool]+' first.':!s.tiles().includes(i)?(s.tool==='dig'?'Dig the glowing rock.':'Use the glowing tile.'):null;
  if(!why) return true;
  if(first){ toolTag(`<span class="bad">${why}</span>`); lastErr=performance.now(); sfx('deny'); }
  return false;
@@ -1791,8 +1791,10 @@ function tutPlace(s){
  const key=[TUT.i,TUT.okT>0,raid,TUT.note,touchUI()].join('|');
  if(key!==TUT.rk){ TUT.rk=key; tutRender(s,raid); }
  if(inModal){
-  if(TCO.parentNode!==mb){ const h=[...mb.querySelectorAll('h3')].find(h=>/learned/.test(h.textContent)); mb.insertBefore(TCO,h||mb.firstChild); if(TCO.offsetTop+TCO.offsetHeight>mb.clientHeight) mb.scrollTop=TCO.offsetTop-10; }
+  const fresh=TCO.parentNode!==mb;
+  if(fresh){ const h=[...mb.querySelectorAll('h3')].find(h=>/learned/.test(h.textContent)); mb.insertBefore(TCO,h||mb.firstChild); }
   mb.querySelectorAll('.lesson').forEach(l=>l.classList.toggle('tuthi',s.report.test(l.textContent)));
+  if(fresh){ const lit=mb.querySelectorAll('.lesson.tuthi'), hl=lit[lit.length-1], want=hl?hl.offsetTop+hl.offsetHeight+10-mb.clientHeight:0; if(want>mb.scrollTop) mb.scrollTop=Math.min(TCO.offsetTop-10,want); }   // short screens: show the card and the lit lesson
   if(s.id==='report2'&&$('contBtn').textContent!=='Finish') $('contBtn').textContent='Finish';
  } else if(TCO.parentNode!==$('stage')) $('stage').appendChild(TCO);
  TCO.classList.add('on');
@@ -2025,6 +2027,7 @@ if(SMOKE) setTimeout(async()=>{
   ok($('goBtn').disabled&&$('resBtn').disabled,'gates and rites wait until the card asks');
   ok(!connected()&&!predictPath(),'the practice tunnel stops short of the Heart');
   ok(TRING.style.display==='block','the ring points at the tool to pick');
+  ok(!isPhone()||$('bar').scrollWidth<=$('bar').clientWidth+1,'phone tray: every tool fits its two columns (the trap door is reachable)');
   key('q'); ok(tool==='dig','Q picks Dig');
   tap(idx(5,4),'mouse'); ok(G.map[idx(5,4)]===ROCK,'digging off the card is refused');
   drag(TUT_GAP,'mouse'); ok(connected(),'dragging across the glowing rock joins the tunnel');
@@ -2062,7 +2065,7 @@ if(SMOKE) setTimeout(async()=>{
   pick('dig'); drag(TUT_GAP,'touch'); adv(); pick('spike'); tap(TUT_SPIKE,'touch'); adv(); pick('goblin'); tap(TUT_GOB,'touch'); adv();
   ok(sid()==='gates','touch: tray taps and map taps build');
   $('goBtn').click(); runRaid(()=>R.deaths.length>0); adv(); runRaid(); adv(); await sleep(900); tutTick(0); $('contBtn').click(); adv();
-  tap(TUT_SPIKE,'touch'); adv(); ok(sid()==='trapdoor','touch: tapping the spike reads the eye');
+  tap(TUT_SPIKE,'touch'); ok($('tip').style.display==='block'&&!overlaps($('tip').getBoundingClientRect(),TCO.getBoundingClientRect()),'touch: the trap tip opens clear of the card'); adv(); ok(sid()==='trapdoor','touch: tapping the spike reads the eye'); tipHide();
   pick('trapdoor'); tap(TUT_TD,'touch'); adv(); $('goBtn').click(); runRaid(); adv(); await sleep(900); tutTick(0); $('contBtn').click(); adv();
   ok(sid()==='end','touch: the whole practice plays by taps');
   $('tutPlay').click(); ok(!TUT&&!shown('title')&&!shown('modal')&&G.day===7&&G.gold===4321,'Continue on the end card opens the real save');
