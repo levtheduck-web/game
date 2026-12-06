@@ -1403,7 +1403,7 @@ function bumpDNA(){ const el = $('dnabox'); el.classList.add('bump'); setTimeout
 // the world waits while paused, in portrait on a phone, or while the phone evolve drawer covers the map
 const worldRunning = () => G.started && !G.over && UI.speed > 0 && !UI.blocked && !UI.drawerOpen && !(TUT.on && TUT.hold);
 function frame(now){
-  const dt = Math.min(250, now - (UI.lastFrame || now)); UI.lastFrame = now;
+  const dt = clamp(now - (UI.lastFrame || now), 0, 250); UI.lastFrame = now;
   const running = worldRunning();
   if (running){
     UI.gclock += dt;
@@ -1438,8 +1438,8 @@ function frame(now){
   }
   hud(now);
   if (TUT.on) tutTick(now);
-  requestAnimationFrame(frame);
 }
+function loop(){ const t = UI.rafAt = performance.now(); frame(t); requestAnimationFrame(loop); }
 
 // ── HUD ──
 let hudLast = 0;
@@ -1902,6 +1902,7 @@ function suggestName(){ $('vname').placeholder = NAMES[Math.floor(Math.random() 
 $('vname').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('startbtn').click(); });
 $('startbtn').addEventListener('click', () => {
   audioUnlock();
+  if (!$('tut-first').hidden) tutMark();   // playing straight away counts as skipping the first-time offer
   G.name = ($('vname').value.trim() || $('vname').placeholder || 'PATHOGEN').toUpperCase().slice(0, 16);
   setText('vn', G.name);
   $('ov-start').hidden = true;
@@ -2349,13 +2350,18 @@ UI.shown.h = totals().h;
 $('wire-t').textContent = 'All quiet. No unusual reports today.';
 loadAtlas();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { UI.baseDirty = true; UI.epiDirty = true; layoutTree(); });
-requestAnimationFrame(frame);
-if (/smoke/.test(HASH)){ UI.errs = []; addEventListener('error', (e) => UI.errs.push(String(e.message))); setTimeout(runSmoke, 300); }
+requestAnimationFrame(loop);
+if (/smoke/.test(HASH)){
+  UI.errs = []; addEventListener('error', (e) => UI.errs.push(String(e.message))); setTimeout(runSmoke, 300);
+  // headless runs with --virtual-time-budget fire requestAnimationFrame only once: drive the same frame from a timer then
+  UI.smokeTick = setInterval(() => { const t = performance.now(); if (t - (UI.rafAt || 0) > 40) frame(t); }, 16);
+}
 if (/debug/.test(HASH)) window.__V = { G, UI, K, TUT, tutStart, tutComplete, step, newGame, infectStart, buyEvo, evoState, EVO_BY, totals, resetGame, setSpeed, showEnd, collectBubble, spawnBubble, countryAt, mapTap, setDrawer };
 
 // ── #smoke: headless self-test. Writes "SMOKE PASS n/n" to the title and #smokeout. ──
 async function runSmoke(){
   const out = []; let pass = 0, fail = 0;
+  const tutKey0 = localStorage.getItem(TUT_KEY);
   const ok = (name, cond, info) => { if (cond) pass++; else fail++; out.push((cond ? 'ok   ' : 'FAIL ') + name + (info !== undefined ? '  [' + info + ']' : '')); };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const realEmit = emit;
@@ -2544,11 +2550,13 @@ async function runSmoke(){
     ok('no exception: ' + (e && e.stack || e), false);
   }
   emit = realEmit; UI.silent = false;
+  if (tutKey0 === null) localStorage.removeItem(TUT_KEY); else localStorage.setItem(TUT_KEY, tutKey0);
   const res = `SMOKE ${fail ? 'FAIL' : 'PASS'} ${pass}/${pass + fail}`;
   document.title = res;
   $('smokeout').style.display = 'block';
   $('smokeout').textContent = res + '\n' + out.join('\n');
   resetGame();
+  clearInterval(UI.smokeTick);
 }
 
 // #smoke part: the Learn to play run, skip, first-time prompt and "nothing is saved".
@@ -2581,8 +2589,9 @@ async function tutSmoke(ok, wait){
     ok('tutorial: starts from the menu button', TUT.on && TUT.i === 0 && $('ov-start').hidden && G.picking && $('tut').classList.contains('on'));
     // 1. patient zero (somewhere else is refused first)
     await wait(80); look(0);
-    mapTap(G.byId.india.x, G.byId.india.y, touch); $('c-go').click(); await wait(60);
-    ok('tutorial 1: starting outside Brazil is refused with a reason', !G.started && /start in Brazil/.test($('tut-t').textContent));
+    mapTap(G.byId.india.x, G.byId.india.y, touch); $('c-go').click();
+    await until(() => /start in Brazil/.test($('tut-t').textContent), 1500);
+    ok('tutorial 1: starting outside Brazil is refused with a reason', !G.started && /start in Brazil/.test($('tut-t').textContent), $('tut-t').textContent);
     mapTap(G.byId.brazil.x, G.byId.brazil.y, touch); await wait(60); look(0);
     $('c-go').click();
     ok('tutorial 1: START HERE infects patient zero in Brazil', G.started && G.byId.brazil.infected > 0);
@@ -2604,8 +2613,8 @@ async function tutSmoke(ok, wait){
     ok('tutorial 4: at 3x it reaches another country', UI.speed === 3 && !!tutReached() && G.reached >= 2, tutReached() && tutReached().name + ' day ' + G.day);
     // 5. read a country report
     await at(4); await wait(60); look(4);
-    const rc = tutReached(); mapTap(rc.x, rc.y, touch);
-    ok('tutorial 5: tapping the new country opens its report', UI.card && UI.card.pinned && UI.card.c === rc);
+    const rc = tutReached(); if (rc) mapTap(rc.x, rc.y, touch);
+    ok('tutorial 5: tapping the new country opens its report', !!rc && UI.card && UI.card.pinned && UI.card.c === rc);
     ok('tutorial: the practice game is never saved', adapterSave() === null);
     // 6. a symptom (grab bubbles first if DNA is short)
     await at(5); await wait(60); look(5);
@@ -2645,6 +2654,8 @@ async function tutSmoke(ok, wait){
     const shown = !$('tut-first').hidden;
     $('tut-first-n').click();
     ok('tutorial: first-time SKIP hides it for good', shown && $('tut-first').hidden && tutSeen() && (resetGame(), $('tut-first').hidden));
+    localStorage.removeItem(TUT_KEY); resetGame(); $('startbtn').click();
+    ok('tutorial: pressing RELEASE past the first-time offer counts as skipping it', tutSeen() && G.picking && !TUT.on);
     localStorage.removeItem(TUT_KEY); resetGame(); $('tut-first-y').click();
     ok('tutorial: first-time LEARN TO PLAY starts it', TUT.on && TUT.i === 0);
     $('tut-skip').click();
