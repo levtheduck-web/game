@@ -461,8 +461,11 @@ textarea.fi{resize:vertical;min-height:70px;border:1.5px solid #cfc4ad;backgroun
 #tut-ring.on{display:block}
 @keyframes tutpulse{50%{transform:scale(1.05);opacity:.7}}
 body.tut-on .board-scroll{padding-bottom:150px}
-body.tut-on .modal{padding-bottom:150px}
+body.tut-on .modal,body.tut-on .confirm{padding-bottom:150px}
 body.tut-on #screen-accuse .wrap{padding-bottom:150px}
+.tut-end .proof{margin-top:10px;padding-top:4px}
+.tut-end .proof li{padding:5px 0;font-size:14.5px;line-height:1.35}
+.tut-end .proof li b{display:block;min-width:0}
 .tut-why{font-family:var(--mono);font-size:15px;line-height:1.45;margin:4px 0 6px;text-align:left}
 .tut-why.sm{font-family:var(--hand);font-size:20px;line-height:1.15;color:var(--ink2)}
 @media (max-height:500px){
@@ -1597,7 +1600,9 @@ const TS = {
   paper:id => `#cork .paper[data-doc="${id}"]`, photo:s => `#sus-area .polaroid[data-s="${s}"]`, chip:(s, k) => `#sus-area .chip[data-s="${s}"][data-k="${k}"]`,
   mk:(s, k, v) => `#modal-in .mk[data-s="${s}"][data-k="${k}"][data-v="${v}"]`, close:'#modal-in [data-act="close"]',
 };
-function tClose(){ const b = $(TS.close); return { text:`Tap ${b ? esc(b.textContent) : 'Pin it back'} to get back to the board.`, target:TS.close }; }
+function tClose(){ const b = $(TS.close), l = b ? esc(b.textContent) : 'Pin it back'; return { text:/board/i.test(l) ? `Tap ${l}.` : `Tap ${l} first.`, target:TS.close }; }
+// only scroll the board when the thing to tap is not already on screen
+function tInView(el){ const r = el.getBoundingClientRect(), tb = cur === 'board' ? $('#screen-board .topbar').getBoundingClientRect().bottom : 0; return r.top >= tb + 4 && r.bottom <= innerHeight - 4; }
 const TUT_STEPS = [
   { title:'Read a clue', ok:'Clue read.',
     done:() => TUT.seen.d0 && !tOpen(),
@@ -1709,10 +1714,10 @@ function tutFinish(){
   const cu = C.suspects.find(s => s.id === C.culprit);
   $('#verdict').innerHTML = `<span class="pin" style="--pc:#2f8a4a"></span><div class="role-tag">PRACTICE CASE  ·  THE SNOW GLOBE</div>
     <span class="stamp verdict-stamp">Case closed</span>
-    <div class="v-who"><div class="polaroid">${polaroidHTML(cu, 0, '<span class="stamp">Guilty</span>')}</div>
-    <div><div class="v-line">You got it. It was ${esc(cu.name)}.</div><div class="v-sub">The snow globe went missing between 2:00 pm and 2:40 pm.</div></div></div>
-    <ul class="proof"><li><b>Motive</b>Ana was jealous of the snow globe (Diary page)</li><li><b>Means</b>Ana has key No. 1 (Key register)</li>
-      <li><b>Opportunity</b>Ana went into the reading room at 2:15 pm (Camera log)</li><li><b>Lied</b>Ana said she never went near the reading room. The records say otherwise.</li></ul>
+    <div class="v-who tut-end"><div class="polaroid">${polaroidHTML(cu, 0, '<span class="stamp">Guilty</span>')}</div>
+    <div><div class="v-line">You got it. It was ${esc(cu.name)}.</div>
+    <ul class="proof"><li><b>Motive</b>Jealous of the snow globe (Diary page)</li><li><b>Means</b>Has key No. 1 (Key register)</li>
+      <li><b>Opportunity</b>Went into the reading room at 2:15 pm (Camera log)</li></ul></div></div>
     <div class="sec-h">You're ready</div>
     <ul class="proof cleared"><li>Every case has exactly one person with motive, means and opportunity.</li><li>Read every paper. Records don't lie. People might.</li>
       <li>One ✗ clears a suspect. Two out of three is not enough.</li><li>Accuse the wrong person and the case goes cold.</li></ul>
@@ -1739,6 +1744,9 @@ function tutUpdate(){
   }
   let v = TUT.busy ? { text:st.ok, ok:true, target:null } : st.view();
   if (TUT.note && !TUT.busy) { if (performance.now() < TUT.note.until && v.target === TUT.note.sel) v = { text:TUT.note.text, target:v.target, scroll:v.scroll }; else TUT.note = null; }
+  const el = v.target ? $(v.target) : null;
+  // a button below the fold (Pin it back on a short phone screen): say where it is
+  if (el && !v.scroll && el.getClientRects().length && el.getBoundingClientRect().top > innerHeight - 12) v = Object.assign({}, v, { text:v.text + ' Scroll down for it.' });
   const key = TUT.i + '|' + v.text;
   if (key !== TUT.tkey) {
     TUT.tkey = key;
@@ -1746,14 +1754,20 @@ function tutUpdate(){
     const tx = $('#tc-text'); tx.innerHTML = v.text; tx.classList.toggle('ok', !!v.ok);
     TUT.log.push(tx.textContent);
   }
-  const el = v.target ? $(v.target) : null;
   if (v.target !== TUT.tsel) {
-    TUT.tsel = v.target;
-    if (el && v.scroll) el.scrollIntoView({ block:'center', inline:'nearest', behavior:FAST ? 'auto' : 'smooth' });
+    TUT.tsel = v.target; TUT.side = '';
+    if (el && v.scroll && !tInView(el)) el.scrollIntoView({ block:'center', inline:'nearest', behavior:FAST ? 'auto' : 'smooth' });
+    else if (el) tLift(el);
     if (v.hot) hotStrings(`[data-doc="${v.hot}"]`, true);
   }
   TUT.target = el;
   tutPlace(el);
+}
+// short screens: nudge a popup up a little so its button sits above a bottom coach card
+function tLift(el){
+  const box = el.closest('#modal, #confirm'); if (!box) return;
+  const card = $('#tut-coach'), r = el.getBoundingClientRect(), limit = innerHeight - card.offsetHeight - 26;
+  if (r.top < innerHeight && r.bottom > limit) box.scrollTop += Math.max(0, Math.min(r.bottom - limit, r.top - 60));
 }
 // ring the target; keep the coach card in a corner that doesn't cover it
 function tutPlace(el){
@@ -1766,7 +1780,10 @@ function tutPlace(el){
     ring.classList.add('on');
   } else ring.classList.remove('on');
   const wide = vw >= 700, w = card.offsetWidth, h = card.offsetHeight, top = vh <= 500 ? 52 : 60;
-  const cands = !wide ? ['bl', 'tl'] : r && (r.left + r.right) / 2 < vw / 2 ? ['br', 'tr', 'bl', 'tl'] : ['bl', 'tl', 'br', 'tr'];
+  // a popup button still below the fold: sit at the top, over the paper's heading, not its lines
+  const below = !r && el && el.closest('#modal, #confirm');
+  const cands = !wide ? (below ? ['tl', 'bl'] : ['bl', 'tl']) : below ? ['tl', 'tr', 'bl', 'br']
+    : r && (r.left + r.right) / 2 < vw / 2 ? ['br', 'tr', 'bl', 'tl'] : ['bl', 'tl', 'br', 'tr'];
   const hit = c => {
     if (!r) return false;
     const x = !wide || c[1] === 'l' ? 10 : vw - 10 - w, y = c[0] === 'b' ? vh - 10 - h : top;
@@ -1963,7 +1980,7 @@ async function runSmoke(){
     ok('step 1: ring on the Scene report, then Pin it back; Solve it waits till the end', s1a && s1b && early && TUT.i === 1, `${s1a} ${s1b} ${early} ${TUT.i}`);
     // 2. follow the string (a wrong paper just asks you to pin it back)
     const s2a = at(1, paper('d2'));
-    click($(paper('d3'))); const s2w = TUT.i === 1 && at(1, CL, false) && said(/get back to the board/);
+    click($(paper('d3'))); const s2w = TUT.i === 1 && at(1, CL, false) && said(/Pin it back first/);
     click($(CL)); click($(paper('d2'))); const s2b = said(/Ana's.*Rex's/); click($(CL)); await step();
     ok('step 2: follow the string to the Key register, a wrong paper is forgiven', s2a && s2w && s2b && TUT.i === 2, `${s2a} ${s2w} ${s2b} ${TUT.i}`);
     // 3. open a file and tick
