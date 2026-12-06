@@ -2864,7 +2864,7 @@ const T_STEPS=[
     hk:()=>TOUCH?'Tap <b>Select all</b>':'Drag a box around your troops, or press <kbd>E</kbd>',
     tg:()=>{const m=midOf(myUnits());return TOUCH||!m?[{el:$('bAll')}]:[{el:$('bAll')},{w:m,r:40}]},
     done:()=>[...sel].filter(u=>u.f===P&&u.hp>0).length>=3,ok:'Army selected.'},
-  {h:'Declare war',hi:()=>TUT.pt,hold:4.2,
+  {h:'Declare war',hi:()=>TUT.pt,hold:4.2,freeze:1, // the war waits while this note is read
     tx:()=>shown('warbox')?'Declaring war lets your troops cross the border. Go ahead.':F[TUT.pt].atWar?'You are at war with Portugal. Now send your army in.':'Send your army into Portugal. You must declare war to cross its border.',
     hk:()=>shown('warbox')?`${tapW()} <b>Declare war</b>`:!sel.size?(TOUCH?'Tap <b>Select all</b> first':'Select your army first: press <kbd>E</kbd>'):TOUCH?'Tap <b>Portugal</b>':'Right-click <b>Portugal</b>',
     tg:()=>shown('warbox')?[{el:$('wbYes')}]:!sel.size?[{el:$('bAll')}]:[{w:TUT.spotPt,r:24}],
@@ -2939,15 +2939,18 @@ function tutDraw(){
   tutRing(0,tg[0]);tutRing(1,tg[1]);
   TUT.hiC=ok||!s.hi?-1:s.hi();
   // phones: the slip sits bottom right; if a long build bar reaches under it, it moves up over the bar
-  co.style.bottom='';
-  if(live&&COMPACT.matches&&state==='play'){const b=$('build').getBoundingClientRect();if(b.width&&b.right>innerWidth-8-co.offsetWidth-6)co.style.bottom=(innerHeight-b.top+6)+'px'}
+  let bo='';
+  if(live&&COMPACT.matches&&state==='play'){const b=$('build').getBoundingClientRect();if(b.width&&b.right>innerWidth-8-co.offsetWidth-6)bo=(innerHeight-b.top+6)+'px'}
+  if(co.style.bottom!==bo)co.style.bottom=bo;
 }
 function tutTick(dt){
   if(!TUT)return;
-  if(TUT.okT>0){TUT.okT-=dt;if(TUT.okT<=0){TUT.okT=0;TUT.i++;const n=T_STEPS[TUT.i];if(n&&n.in)n.in()}}
+  if(TUT.okT>0){TUT.okT-=dt;if(TUT.okT<=0){TUT.okT=0;
+    if(T_STEPS[TUT.i].freeze){if(oriHeld)wasPausedOri=TUT.frz;else paused=TUT.frz}
+    TUT.i++;const n=T_STEPS[TUT.i];if(n&&n.in)n.in()}}
   const s=T_STEPS[TUT.i];if(!s)return;
   if(TUT.nudgeT>0)TUT.nudgeT-=dt;
-  if(!TUT.okT&&(state==='play'||state==='pick')&&s.done()){TUT.okT=s.hold||2.4;Sfx.play('tab',{v:.55,gap:.2})}
+  if(!TUT.okT&&(state==='play'||state==='pick')&&s.done()){TUT.okT=s.hold||2.4;Sfx.play('tab',{v:.55,gap:.2});if(s.freeze){TUT.frz=paused;paused=true}}
   tutDraw();
 }
 $('bTut').onclick=()=>tutStart();
@@ -3473,8 +3476,8 @@ function runSmoke(){
   const hits=(a,b)=>a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;
   const ringOK=()=>{const tg=T_STEPS[TUT.i].tg(),co=box($('coach'));return tg.length>0&&tg.every(t=>{if(t.el){const b=box(t.el);return b.width>0&&!hits(b,co)}
     const [sx,sy]=w2s(t.w.x,t.w.y),r=t.r||24;return sx>0&&sy>0&&sx<VW&&sy<VH&&!hits({left:sx-r,right:sx+r,top:sy-r,bottom:sy+r},co)})};
-  const doStep=(name,act)=>{tutTick(0);const i=TUT.i,s=T_STEPS[i],waits=!s.done(),r=ringOK(),txt=$('coT').textContent;
-    act();tutTick(0);const done=TUT.okT>0,said=$('coT').textContent===s.ok;tutTick(9);
+  const doStep=(name,act,mid)=>{tutTick(0);const i=TUT.i,s=T_STEPS[i],waits=!s.done(),r=ringOK(),txt=$('coT').textContent;
+    act();tutTick(0);const done=TUT.okT>0,said=$('coT').textContent===s.ok;if(mid)mid();tutTick(9);
     ok(waits&&r&&txt.length>20&&done&&said&&TUT.i===i+1,`lesson ${i+1}/${T_STEPS.length} ${name}: points at it (clear of the slip), waits, confirms, moves on`+(waits&&r&&done?'':` waits=${waits} ring=${r} done=${done}`))};
   doStep('pick Spain',()=>{const fr=C.findIndex(c=>c.name==='France');clickAt(...w2s(C[fr].cap.x,C[fr].cap.y),false,false);const refused=pickC!==fr&&TUT.nudgeT>0;
     clickAt(...w2s(C[es].cap.x,C[es].cap.y),false,false);tutTick(0);const lead=ringOK();ok(refused&&pickC===es&&shown('pickbar')&&lead,'the lesson only takes Spain, then points at Lead it');$('bLead').click()});
@@ -3487,8 +3490,13 @@ function runSmoke(){
   ok(time>=playerPeace,'the ceasefire is over once the army is called up');
   doStep('select all',()=>$('bAll').click());
   doStep('invade = declare war',()=>{command(TUT.spotPt.x,TUT.spotPt.y);tutTick(0); // what a right-click (or a tap) on Portugal does
-    ok(shown('warbox')&&paused&&/Declare war/.test($('coH').textContent)&&ringOK(),'invading at peace asks to declare war, and the lesson points at it');$('wbYes').click()});
+    ok(shown('warbox')&&paused&&/Declare war/.test($('coH').textContent)&&ringOK(),'invading at peace asks to declare war, and the lesson points at it');$('wbYes').click()},
+    ()=>{const t0=time;for(let i=0;i<20;i++)if(!paused)step(STEP);ok(paused&&time===t0&&TUT.okT>0&&!shown('tr1')&&box($('tr0')).width>0,'the war holds still while the infamy note is read (ring on Infamy)')});
+  ok(!paused&&TUT.i===8,'…then the war goes on');
   ok(F[pt].atWar&&infamy>=15,`declaring an unprovoked war raises infamy (${Math.round(infamy)})`);
+  ok(!saveGame(true)&&localStorage.getItem(SAVE_KEY)===RAW,'mid-lesson, saving is switched off');
+  {const kept=units.filter(u=>u.f===P).map(u=>[u,u.order]);for(const [u] of kept)u.order=null;tutTick(0);const stalled=/stopped/.test($('coT').textContent);
+   for(const [u,o] of kept)u.order=o;tutTick(0);ok(stalled&&/creeps/.test($('coT').textContent),'if the attack stops, the lesson says to send the army in again');}
   let crept=0,still=true;
   doStep('take the capital',()=>{for(let i=0;i<30*240&&C[pt].owner!==P;i++){step(STEP);crept=Math.max(crept,C[pt].occN);if(i%30===0)tutTick(0)}
     still=C.every(c=>c.i===pt||c.owner===c.i)&&F.every(f=>f.player||f.id===pt||!f.atWar)});
