@@ -203,6 +203,38 @@ canvas.px{image-rendering:pixelated;image-rendering:crisp-edges}
  #side{max-height:38vh;box-shadow:inset 0 2px 0 #2a2030,inset 0 3px 0 #000}
 }
 @media (orientation:portrait) and (max-width:600px){ #rotate{display:flex} }
+
+/* ── learn to play: the coach card, the ring, the first-visit offer ── */
+#coach{position:absolute;left:12px;top:64px;z-index:6;width:min(372px,calc(100% - 24px));display:none;padding:9px 12px 9px;background:#120c14f4;clip-path:var(--chamfer);box-shadow:inset 0 0 0 2px var(--ember2),inset 0 0 0 4px #0b0710,inset 0 0 0 5px #2e2432;color:#ddd0c4;font-size:14px;line-height:1.38}
+#coach.on{display:block;animation:rise .25s}
+#coach .ch{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:4px}
+#coach .ch b{font-family:'Grenze Gotisch',serif;font-weight:700;font-size:23px;line-height:1;color:#f6dcbc;text-shadow:0 2px 0 #000}
+#coach .ch span{font-size:10px;letter-spacing:2px;color:var(--muted);font-weight:600;text-transform:uppercase;white-space:nowrap}
+#coach p{margin:0}
+#coach .cx b{color:#fff}
+#coach .cnote{color:#ffb0a0;margin-bottom:4px}
+#coach .cok{color:var(--moss);font-weight:600;margin-top:5px}
+#coach .cx.dim{opacity:.55}
+#coach .cbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;min-height:24px}
+#coach .ck{font-size:12px;color:var(--muted)}
+#coach kbd{display:inline-block;min-width:21px;padding:1px 6px 2px;margin:0 1px;background:#1f1823;box-shadow:inset 0 0 0 1px var(--edgehi),inset 0 -2px 0 #000;color:#fff;font:600 12px/1.2 'Pixelify Sans',sans-serif;text-align:center}
+#coach .cskip{margin-left:auto;font-size:12px;font-weight:600;padding:5px 10px 6px;background:#100b12;clip-path:var(--chamfer);box-shadow:inset 0 0 0 1px var(--edge);color:var(--bone2)}
+#coach .cskip:hover{box-shadow:inset 0 0 0 1px var(--edgehi);color:#fff}
+#mbox #coach{position:relative;left:auto;top:auto;width:auto;margin:6px 0 12px;animation:none}
+#tutRing{position:fixed;z-index:47;display:none;pointer-events:none;box-shadow:0 0 0 2px #ff8a3a,0 0 16px 4px rgba(255,110,40,.65);animation:tutPulse .9s ease-in-out infinite alternate}
+@keyframes tutPulse{from{opacity:.5}to{opacity:1}}
+.lesson.tuthi{background:#24140f;box-shadow:inset 3px 0 0 var(--ember),inset 0 0 0 2px var(--ember2)}
+#tfirst{display:none;align-items:center;gap:8px;margin-top:10px;padding:7px 8px 7px 12px;background:#120c14ee;clip-path:var(--chamfer);box-shadow:inset 0 0 0 2px var(--edge);font-size:14px;font-weight:600;color:var(--bone);animation:titleIn 1.9s ease-out}
+#tfirst.on{display:flex}
+#tfirst .tfb{font-size:13px;font-weight:700;padding:6px 11px 7px;background:#1f1823;clip-path:var(--chamfer);box-shadow:inset 0 0 0 1px var(--edgehi);color:var(--bone2)}
+#tfirst .tfb.go{background:#3a1a14;box-shadow:inset 0 0 0 2px var(--ember);color:#fff}
+#tfirst .tfb:hover{filter:brightness(1.2)}
+@media (max-height:540px) and (orientation:landscape){
+ #coach{left:8px;top:42px;width:min(312px,calc(100% - 16px));padding:6px 9px 7px;font-size:12.5px;line-height:1.3}
+ #coach .ch{margin-bottom:2px}#coach .ch b{font-size:18px}#coach .cbar{margin-top:4px}
+ #coach .cskip{padding:4px 9px 5px}
+ #tfirst{margin-top:6px;padding:5px 6px 5px 10px;font-size:12px}#tfirst .tfb{padding:5px 9px 6px;font-size:12px}
+}
 </style>
 </head>
 <body>
@@ -225,7 +257,7 @@ canvas.px{image-rendering:pixelated;image-rendering:crisp-edges}
 <div id="title"><canvas id="tcv"></canvas><div id="tveil"></div>
  <button class="icn sndBtn" id="tsnd" title="Sound"></button>
  <div id="tmenu"><h1>Be the Dungeon</h1><div class="tag2">They are coming for your heart</div>
-  <div id="tbtns"></div><div id="tbest"></div></div>
+  <div id="tbtns"></div><div id="tfirst"></div><div id="tbest"></div></div>
 </div>
 <div id="rotate"><h2>Hold it sideways</h2><p>The dungeon needs a wide screen.</p></div>
 <div id="tip"></div>
@@ -733,9 +765,10 @@ function endRaid(){
  if(finished>=LAST_DAY&&!G.won){ G.won=true; }
  G.day++;
  G.nextParty=makeParty(G.day);
+ if(TUT) G.nextParty=TUT_PARTY.slice();   // the practice night always sends the same two
  G.phase='report';
  save();
- if(!QUIET()) setTimeout(()=>showReport(finished),700);
+ if(!QUIET()||TUT) reportT=setTimeout(()=>showReport(finished),700);
 }
 /* ═══════════════════════════ PIXEL ART ═══════════════════════════ */
 // Everything in the world is drawn at 16 art pixels per tile into a small canvas, then scaled up crisp.
@@ -1332,6 +1365,7 @@ function drawOverlay(dt,sxy){
  for(const i in G.traps){ if(G.traps[i]!=='door') continue; const st=R&&G.phase!=='build'?R.trapState[i]:null; if(st&&st.broken) continue; const shut=st&&st.shut, n=st?Math.max(0,st.need-st.count):(G.doorN[i]||3);
   const [x,y]=S(tx(+i)+.82,ty(+i)+.82), r=Math.max(7,fs*.62); c.fillStyle=shut?'#8a1424':'#16101a'; c.beginPath(); c.arc(x,y,r,0,6.283); c.fill(); c.lineWidth=1.5; c.strokeStyle=shut?'#ff8a8a':'#a89aa8'; c.stroke(); c.fillStyle='#fff'; c.fillText(shut?Math.ceil(st.t)+'s':n,x,y+1);
   if(shut&&st.hp<st.max){ const [bx,by]=S(tx(+i)+.15,ty(+i)+.06), w=.7*T*scale; c.fillStyle='rgba(0,0,0,.75)'; c.fillRect(bx,by,w,4); c.fillStyle='#c8c8d0'; c.fillRect(bx,by,w*st.hp/st.max,4); } }
+ if(TUT) tutOverlay(c,S);
 }
 function render(dt){
  animT+=dt; if(heartFlash>0) heartFlash=Math.max(0,heartFlash-dt*2); if(shake>0) shake=Math.max(0,shake-dt*2.2); if(heartShake>0){ shake=Math.max(shake,heartShake); heartShake=0; }
@@ -1450,8 +1484,8 @@ function ui(){
  $('partyN').textContent=p.length+' raider'+(p.length>1?'s':'');
  const items=Object.keys(G.guild.items).map(k=>`<span class="tag" title="${ITEMS[k].d}">${ITEMS[k].n}</span>`).join('');
  $('intel').innerHTML=guildSummary().map(s=>'<p>'+s+'</p>').join('')+(items?'<div>'+items+'</div>':'');
- $('goBtn').disabled=G.phase!=='build'; $('goBtn').textContent=G.phase==='raid'?'Raid underway':G.over?'Fallen':'Open the Gates';
- $('resBtn').disabled=G.phase==='raid';
+ $('goBtn').disabled=G.phase!=='build'||!!TUT&&!tutCanOpen(); $('goBtn').textContent=G.phase==='raid'?'Raid underway':G.over?'Fallen':'Open the Gates';
+ $('resBtn').disabled=G.phase==='raid'||!!TUT;
  $('speed').style.display=G.phase==='raid'?'flex':'none';
  $('intelBtn').classList.toggle('on',showIntel); $('intelBtn2').style.color=showIntel?'var(--soul)':''; $('intelBtn').textContent=showIntel?'Hide':'Show on map';
  syncBar();
@@ -1478,6 +1512,7 @@ cv.addEventListener('pointerleave',ev=>{ if(ev.pointerType==='mouse'){ hover=nul
 cv.addEventListener('contextmenu',e=>{ e.preventDefault(); const i=tileAt(e); if(i!=null&&G.phase==='build'&&(G.traps[i]||G.mons[i])){ const t=tool; tool='sell'; act(i,true); tool=t; syncBar(); } });
 let lastErr=0;
 function act(i,first,ev){
+ if(TUT&&!tutAllow(i,first,ev)) return;
  const occupied=G.traps[i]||G.mons[i], cycling=tool==='door'&&G.traps[i]==='door';
  const why=build(tool,i);
  if(!why){ if(cycling) toolTag(`Iron Door shuts after <b>${G.doorN[i]}</b>`); else if(TOOLS[tool]&&TOOLS[tool].cost&&!PAINT(tool)) toolTag(`${TOOLS[tool].n} <b>-${TOOLS[tool].cost}g</b>`); saveSoon(); return; }
@@ -1485,7 +1520,7 @@ function act(i,first,ev){
  if(first&&occupied&&!PAINT(tool)&&ev&&ev.pointerType!=='mouse'){ tipAt(i,ev.clientX,ev.clientY); return; }
  if(first||performance.now()-lastErr>900){ if(!(why==='Nothing to sell here.'&&!first)){ toolTag(`<span class="bad">${why}</span>`); lastErr=performance.now(); sfx('deny'); } }
 }
-let saveT=0; function saveSoon(){ clearTimeout(saveT); saveT=setTimeout(()=>{ if(G.phase==='build') save(); },900); }
+let saveT=0; function saveSoon(){ clearTimeout(saveT); if(TUT) return; saveT=setTimeout(()=>{ if(G.phase==='build') save(); },900); }
 function buildMon(k,i){ const why=build(k,i); if(!why) fxBurst(tx(i)+.5,ty(i)+.5,'#8a6aff',10); return why; }
 function tipHide(){ $('tip').style.display='none'; }
 function tipHtml(i){ const k=G.traps[i]||G.mons[i]; if(!k) return null; const isT=!!G.traps[i], d=isT?TRAPS[k]:MONS[k], known=isT&&G.guild.known[i]===k;
@@ -1510,7 +1545,7 @@ $('bar').addEventListener('click',ev=>{ const b=ev.target.closest('.tool'); if(!
 $('bar').addEventListener('mouseover',ev=>{ const b=ev.target.closest('.tool'); if(b&&matchMedia('(hover:hover)').matches) toolTip(b); });
 $('bar').addEventListener('mouseleave',tipHide);
 $('bar').addEventListener('scroll',tipHide,{passive:true});
-$('goBtn').onclick=()=>{ initAudio(); if(G.phase==='build'){ startRaid(); tipHide(); } ui(); };
+$('goBtn').onclick=()=>{ initAudio(); if(G.phase==='build'&&!(TUT&&!tutCanOpen())){ startRaid(); tipHide(); } ui(); };
 $('intelBtn').onclick=()=>{ showIntel=!showIntel; sfx('click'); ui(); };
 $('intelBtn2').onclick=()=>{ showIntel=!showIntel; sfx('click'); if(showIntel) openIntel(); ui(); };
 $('resBtn').onclick=()=>{ initAudio(); openRites(); };
@@ -1526,7 +1561,7 @@ document.addEventListener('keydown',ev=>{
  if($('title').classList.contains('show')){ if(ev.key==='Enter'){ const b=$('tbtns').querySelector('.btn'); if(b) b.click(); } return; }
  if($('modal').classList.contains('show')){ if(ev.key==='Escape'&&G.phase==='build'&&!G.over) closeModal(); if(ev.key==='Enter'){ const b=$('mbox').querySelector('.btn'); if(b) b.click(); } return; }
  const k=ev.key.toUpperCase();
- if(ev.key===' '){ ev.preventDefault(); if(G.phase==='build'){ initAudio(); startRaid(); ui(); } else if(G.phase==='raid') setSpeed(speed?0:1); return; }
+ if(ev.key===' '){ ev.preventDefault(); if(G.phase==='build'){ if(TUT&&!tutCanOpen()) return; initAudio(); startRaid(); ui(); } else if(G.phase==='raid') setSpeed(speed?0:1); return; }
  if(k==='I'){ showIntel=!showIntel; ui(); return; }
  for(const t in KEYS) if(KEYS[t]===k){ pickTool(t); return; }
 });
@@ -1620,11 +1655,16 @@ function showTitle(){
  const add=(t,cls,fn)=>{ const e=document.createElement('button'); e.className='btn '+cls; e.textContent=t; e.onclick=()=>{ initAudio(); sfx('click'); fn(e); }; b.appendChild(e); return e; };
  if(sv) add('Continue · Night '+sv.day,'',()=>{ restore(sv); hideTitle(); });
  add(sv?'New Dungeon':'Open the Dungeon',sv?'alt':'',e=>{ if(sv&&!e.dataset.sure){ e.dataset.sure=1; e.textContent='Start over? Tap again'; return; } clearSave(); startNew(); });
+ add('Learn to Play','alt',()=>tutStart());
  add('How to Play','alt',()=>help());
+ // first visit: offer the practice night once, never force it
+ const tf=$('tfirst'), fresh=!tutSeen(); tf.classList.toggle('on',fresh); tf.innerHTML='';
+ if(fresh){ tf.innerHTML='<span>First time in the dark?</span><button class="tfb go" type="button">Learn to play</button><button class="tfb" type="button">Skip</button>';
+  const [go,sk]=tf.querySelectorAll('button'); go.onclick=()=>{ initAudio(); sfx('click'); tutStart(); }; sk.onclick=()=>{ initAudio(); sfx('click'); tutMark(); tf.classList.remove('on'); }; }
  const bd=best(); $('tbest').textContent=bd>1?'Best: night '+bd:'';
  syncSnd(); titleSize();
 }
-function hideTitle(){ $('title').classList.remove('show'); resize(); mapDirty=true; previewDirty=true; }
+function hideTitle(){ $('title').classList.remove('show'); if(!TUT) tutMark(); resize(); mapDirty=true; previewDirty=true; }   // going in to play counts as passing on the practice offer
 function startNew(){ newGame(); G.phase='build'; R=null; G.decals=[]; tool='spike'; hideTitle(); buildBar(); ui(); save(); }
 let tScale=1, tOx=0, tOy=0, tDPR=1;
 function titleSize(){ const w=innerWidth, h=innerHeight; tDPR=Math.min(2,devicePixelRatio||1); tcv.width=Math.round(w*tDPR); tcv.height=Math.round(h*tDPR); tScale=Math.max(w/AW,h/AH)*1.02; tOx=(w-AW*tScale)/2; tOy=(h-AH*tScale)/2; }
@@ -1645,16 +1685,157 @@ function renderTitle(dt){
 }
 let titleMapReady=false;
 
+/* ═══════════════════════════ LEARN TO PLAY ═══════════════════════════ */
+// A guided practice night on a fixed little dungeon: the real tray, the real raid, the real report and
+// the real guild, on a throwaway game. Nothing is saved; a fresh game is put back when it ends.
+// Two warriors every night. Spike at x5 and goblin at x6 always drop the first and let the second
+// carve a shard and get out (a witness); the trap door at x3 then swallows one so nobody gets out.
+const TUT_KEY='be-the-dungeon.tutorial';
+const TUT_GAP=[9,10,11,12].map(x=>idx(x,GY)), TUT_SPIKE=idx(5,GY), TUT_GOB=idx(6,GY), TUT_TD=idx(3,GY), TUT_PARTY=['warrior','warrior'];
+let TUT=null, SAVE_TEST=false, reportT=0;
+function tutSeen(){ try{ return !!localStorage.getItem(TUT_KEY); }catch(e){ return true; } }
+function tutMark(){ try{ localStorage.setItem(TUT_KEY,'1'); }catch(e){} }
+const touchUI=()=>matchMedia('(hover:none)').matches;
+const TUT_STEPS=[
+ {id:'dig',h:'Dig',t:'Your tunnel stops short of the Heart. Pick <b>Dig</b> and drag across the glowing rock.',k:['Q'],tool:'dig',
+  tiles:()=>TUT_GAP.filter(i=>G.map[i]===ROCK),done:()=>connected(),ok:'Joined. The red dots show the way raiders will walk.'},
+ {id:'spike',h:'Set a trap',t:'Pick <b>Spike Plate</b> and put it on the glowing tile. Raiders can\'t see it coming.',k:['1'],tool:'spike',
+  tiles:()=>[TUT_SPIKE],done:()=>G.traps[TUT_SPIKE]==='spike',ok:'Set. It stabs whoever steps on it.'},
+ {id:'goblin',h:'Post a monster',t:'Pick <b>Goblin</b> and post it on the glowing tile, right behind the spike.',k:['7'],tool:'goblin',
+  tiles:()=>[TUT_GOB],done:()=>G.mons[TUT_GOB]==='goblin',ok:'Posted. Monsters guard their spot and come back after every raid.'},
+ {id:'gates',h:'Open the gates',t:'Two raiders are coming for your Heart. Press <b>Open the Gates</b>.',t2:'Watch your spike and your goblin go to work.',k:['Space'],gate:1,
+  el:()=>G.phase==='build'?$('goBtn'):null,done:()=>!!(R&&R.deaths.length),ok:'One down. Kills pay gold and souls.'},
+ {id:'thief',h:'One got past',t:'The other raider is going for your Heart. They cut off a shard and run with it.',
+  done:()=>!!(R&&R.advs.some(a=>a.state==='escaped')),ok:'Gone, and they saw your spike.'},
+ {id:'report',h:'The guild learns',t:'Anyone who gets out reports what they saw. The guild now knows about your spike. Press <b>Prepare the dungeon</b>.',k:['Enter'],report:/survivor/,
+  el:()=>$('contBtn'),done:()=>G.phase==='build'},
+ {id:'eye',h:'The eye',t:'See the eye on your spike? It means the guild knows that trap is there. Point at it.',tt:'See the eye on your spike? It means the guild knows that trap is there. Tap it.',
+  tiles:()=>[TUT_SPIKE],done:()=>TUT.eyed,ok:'Next time they walk around known traps, or bring a Rogue to disarm them.'},
+ {id:'trapdoor',h:'Leave no witnesses',t:'Pick <b>Trap Door</b> and set it on the glowing tile. Whoever falls in is gone, body and all.',k:['T'],tool:'trapdoor',
+  tiles:()=>[TUT_TD],done:()=>G.traps[TUT_TD]==='trapdoor',ok:'Hidden and waiting.',enter:()=>{ G.unlocked.trapdoor=1; buildBar(); }},
+ {id:'gates2',h:'Night two',t:'Open the gates again. This time, nobody gets out.',t2:'Watch the trap door.',k:['Space'],gate:1,
+  el:()=>G.phase==='build'?$('goBtn'):null,done:()=>!!(R&&R.ended),ok:'Not one got out.'},
+ {id:'report2',h:'Nothing learned',t:'No survivors, no news. The guild still has no idea your trap door exists. Press <b>Finish</b>.',k:['Enter'],report:/vanished|No one came back/,
+  el:()=>$('contBtn'),done:()=>G.phase==='build'},
+];
+const TCO=document.createElement('div'); TCO.id='coach'; $('stage').appendChild(TCO);
+const TRING=document.createElement('div'); TRING.id='tutRing'; document.body.appendChild(TRING);
+function tutCanOpen(){ const s=TUT&&TUT_STEPS[TUT.i]; return !!(s&&s.gate&&TUT.okT<=0); }
+function tutClearFx(){ parts=[]; texts=[]; falls=[]; shardFly=[]; hitStop=0; shake=0; heartShake=0; heartFlash=0; bannerT=0; $('banner').classList.remove('on'); tagT=0; $('toolTag').classList.remove('on'); tipHide(); }
+function tutStart(){
+ initAudio(); closeModal(); clearTimeout(saveT);
+ TUT={i:0,okT:0,eyed:false,note:'',rk:''};
+ newGame(); G.seed=20261205; G.gold=200; G.phase='build'; G.decals=[]; R=null;
+ for(const i of TUT_GAP) G.map[i]=ROCK;
+ G.nextParty=TUT_PARTY.slice();
+ tool='spike'; showIntel=false; setSpeed(1); hover=null; tutClearFx();
+ hideTitle(); buildBar(); ui(); mapDirty=true; previewDirty=true;
+ tutGo(0);
+}
+// leave the practice dungeon and put a fresh, unsaved game back (the title's Continue reads the real save)
+function tutQuit(toGame){
+ if(!TUT) return;
+ tutMark(); TUT=null; clearTimeout(reportT); clearTimeout(saveT);
+ TCO.classList.remove('on'); $('stage').appendChild(TCO); TRING.style.display='none'; closeModal();
+ newGame(); G.phase='build'; G.decals=[]; R=null; tool='spike'; showIntel=false; setSpeed(1); hover=null; tutClearFx();
+ mapDirty=true; previewDirty=true; buildBar(); ui();
+ if(!toGame) showTitle();
+}
+function tutGo(n){
+ TUT.i=n; TUT.okT=0; TUT.rk='';
+ if(n>=TUT_STEPS.length){ tutEndCard(); return; }
+ const s=TUT_STEPS[n];
+ if(s.enter) s.enter();
+ if(s.gate) TUT.pre=JSON.stringify(G);   // a night that goes another way is replayed from here
+ ui();
+ const tb=s.tool&&document.querySelector(`.tool[data-t="${s.tool}"]`); if(tb&&tool!==s.tool&&tb.scrollIntoView) tb.scrollIntoView({block:'nearest',inline:'nearest'});
+ tutPlace(s);
+}
+function tutDone(s){ TUT.note=''; if(s.ok){ TUT.okT=1.6; sfx('coin'); tutPlace(s); } else tutGo(TUT.i+1); }
+function tutRewind(id,why){
+ clearTimeout(reportT); closeModal();
+ G=JSON.parse(TUT.pre); G.phase='build'; R=null; tutClearFx(); mapDirty=true; previewDirty=true; buildBar(); ui();
+ TUT.note=why; sfx('deny'); tutGo(TUT_STEPS.findIndex(x=>x.id===id));
+}
+function tutTick(dt){
+ if(!TUT) return;
+ if(TUT.i>=TUT_STEPS.length){ if(!$('modal').classList.contains('show')) tutQuit(); return; }   // end card closed: back to the title
+ const s=TUT_STEPS[TUT.i];
+ if(TUT.okT>0){ TUT.okT-=dt; if(TUT.okT<=0) tutGo(TUT.i+1); else tutPlace(s); return; }
+ if(R&&R.ended&&(s.id==='gates'||s.id==='thief'||s.id==='gates2')){
+  const esc=R.advs.some(a=>a.state==='escaped'), dead=R.deaths.length>0;
+  const why=s.id==='gates2'?(esc?'One got out, so the guild will hear about it. Run that night again.':''):!esc?'Both died, so nobody was left to tell the guild. Run that night again.':!dead?'Both got out that time. Run that night again.':'';
+  if(why){ tutRewind(s.id==='gates2'?'gates2':'gates',why); return; }
+ }
+ if(s.id==='eye'&&hover===TUT_SPIKE) TUT.eyed=true;
+ if(s.done()){ tutDone(s); return; }
+ tutPlace(s);
+}
+// the tray and the map only take what the card asks for, on the glowing tiles
+function tutAllow(i,first,ev){
+ const s=TUT_STEPS[TUT.i];
+ if(s&&s.id==='eye'){ if(i===TUT_SPIKE){ TUT.eyed=true; if(ev&&ev.pointerType!=='mouse') tipAt(i,ev.clientX,ev.clientY); } return false; }
+ const why=!s||TUT.okT>0||!s.tool?'Follow the card for now.':tool!==s.tool?'Pick '+TOOLS[s.tool].n+' first.':!s.tiles().includes(i)?(s.tool==='dig'?'Dig the glowing rock.':'Use the glowing tile.'):null;
+ if(!why) return true;
+ if(first){ toolTag(`<span class="bad">${why}</span>`); lastErr=performance.now(); sfx('deny'); }
+ return false;
+}
+function tutRender(s,raid){
+ const tch=touchUI(), text=(raid&&s.t2)||(tch&&s.tt)||s.t, oking=TUT.okT>0&&s.ok;
+ const keys=!tch&&s.k&&!raid&&!oking?`<span class="ck">Key ${s.k.map(k=>`<kbd>${k}</kbd>`).join(' ')}</span>`:'<span></span>';
+ TCO.innerHTML=`<div class="ch"><b>${s.h}</b><span>Step ${TUT.i+1} of ${TUT_STEPS.length}</span></div>${TUT.note?`<p class="cnote">${TUT.note}</p>`:''}<p class="cx${oking?' dim':''}">${text}</p>${oking?`<p class="cok">${s.ok}</p>`:''}<div class="cbar">${keys}<button class="cskip" type="button">Skip tutorial</button></div>`;
+ TCO.querySelector('.cskip').onclick=()=>{ sfx('click'); tutQuit(); };
+}
+function tutPlace(s){
+ const mb=$('mbox'), inModal=!!(s.report&&$('modal').classList.contains('show')&&$('contBtn')), raid=G.phase==='raid';
+ const key=[TUT.i,TUT.okT>0,raid,TUT.note,touchUI()].join('|');
+ if(key!==TUT.rk){ TUT.rk=key; tutRender(s,raid); }
+ if(inModal){
+  if(TCO.parentNode!==mb){ const h=[...mb.querySelectorAll('h3')].find(h=>/learned/.test(h.textContent)); mb.insertBefore(TCO,h||mb.firstChild); if(TCO.offsetTop+TCO.offsetHeight>mb.clientHeight) mb.scrollTop=TCO.offsetTop-10; }
+  mb.querySelectorAll('.lesson').forEach(l=>l.classList.toggle('tuthi',s.report.test(l.textContent)));
+  if(s.id==='report2'&&$('contBtn').textContent!=='Finish') $('contBtn').textContent='Finish';
+ } else if(TCO.parentNode!==$('stage')) $('stage').appendChild(TCO);
+ TCO.classList.add('on');
+ // ring a button: the tool to pick first, then the step's own button
+ let el=null; if(TUT.okT<=0){ el=s.tool&&tool!==s.tool?document.querySelector(`.tool[data-t="${s.tool}"]`):s.el?s.el():null; if(s.report&&!inModal) el=null; }
+ const r=el&&el.isConnected?el.getBoundingClientRect():null;
+ if(r&&r.width>0){ TRING.style.display='block'; TRING.style.left=(r.left-3)+'px'; TRING.style.top=(r.top-3)+'px'; TRING.style.width=(r.width+6)+'px'; TRING.style.height=(r.height+6)+'px'; }
+ else TRING.style.display='none';
+}
+// glowing tiles on the map, with an arrow over the first
+function tutOverlay(c,S){
+ const s=TUT_STEPS[TUT.i]; if(!s||!s.tiles||TUT.okT>0||G.phase!=='build') return;
+ const tiles=s.tiles(); if(!tiles.length) return;
+ const p=.5+.5*Math.sin(performance.now()/170), w=T*scale, m=2+2*p;
+ c.save(); c.lineWidth=2.5; c.strokeStyle=`rgba(255,138,58,${(.6+.4*p).toFixed(2)})`; c.shadowColor='rgba(255,100,30,.95)'; c.shadowBlur=6+8*p;
+ for(const i of tiles){ const [x,y]=S(tx(i),ty(i)); c.strokeRect(Math.round(x-m)+.5,Math.round(y-m)+.5,Math.round(w+2*m)-1,Math.round(w+2*m)-1); }
+ const [ax,ay]=S(tx(tiles[0])+.5,ty(tiles[0])), b=5*p, a=Math.max(6,w*.22);
+ c.shadowBlur=0; c.fillStyle='#0b0710'; c.beginPath(); c.moveTo(ax-a-2,ay-a*1.7-b-2); c.lineTo(ax+a+2,ay-a*1.7-b-2); c.lineTo(ax,ay-6-b+2); c.closePath(); c.fill();
+ c.fillStyle='#ff8a3a'; c.beginPath(); c.moveTo(ax-a,ay-a*1.7-b); c.lineTo(ax+a,ay-a*1.7-b); c.lineTo(ax,ay-6-b); c.closePath(); c.fill(); c.restore();
+}
+function tutEndCard(){
+ tutMark(); TCO.classList.remove('on'); $('stage').appendChild(TCO); TRING.style.display='none';
+ const sv=loadSave();
+ showModal(`<h2 class="good">You're Ready</h2><div class="kicker">Practice night over</div>
+ <div class="lesson good"><span>Raiders walk the <b>red dotted line</b> to your Heart. Every tile they walk in the dark drains them.</span></div>
+ <div class="lesson"><span>Anyone who <b>escapes</b> tells the guild what they saw, and the next party comes ready for it.</span></div>
+ <div class="lesson good"><span><b>Leave no witnesses</b> and the guild learns nothing.</span></div>
+ <button class="btn" id="tutPlay">${sv?'Continue · Night '+sv.day:'Open the Dungeon'}</button><button class="btn alt" id="tutMenu">Main Menu</button>`);
+ $('tutPlay').onclick=()=>{ sfx('click'); const d=loadSave(); tutQuit(true); if(d){ restore(d); hideTitle(); } else { clearSave(); startNew(); } };
+ $('tutMenu').onclick=()=>{ sfx('click'); tutQuit(); };
+ sfx('night');
+}
+
 /* ═══════════════════════════ SAVE ═══════════════════════════ */
 const SKEY='be-the-dungeon-v1';
-function save(){ if(HEADLESS||SMOKE) return; try{ localStorage.setItem(SKEY,JSON.stringify(snap())); }catch(e){} }
+function save(){ if(TUT||(HEADLESS||SMOKE)&&!SAVE_TEST) return; try{ localStorage.setItem(SKEY,JSON.stringify(snap())); }catch(e){} }
 function snap(){ const g=JSON.parse(JSON.stringify(G)); if(g.phase==='raid'||g.phase==='report') g.phase='build'; return g; }
 function loadSave(){ try{ const d=JSON.parse(localStorage.getItem(SKEY)); if(d&&d.v===1&&!d.over&&d.map&&d.map.length===COLS*ROWS) return d; }catch(e){} return null; }
 function clearSave(){ try{ localStorage.removeItem(SKEY); }catch(e){} }
 function best(){ try{ return +localStorage.getItem(SKEY+'-best')||0; }catch(e){ return 0; } }
-function setBest(d){ try{ if(d>best()) localStorage.setItem(SKEY+'-best',d); }catch(e){} }
+function setBest(d){ if(TUT) return; try{ if(d>best()) localStorage.setItem(SKEY+'-best',d); }catch(e){} }
 function restore(d){ G=d; G.doorN=G.doorN||{}; G.guild.seals=G.guild.seals||0; G.decals=G.decals||[]; G.phase='build'; R=null; closeModal(); mapDirty=true; previewDirty=true; buildBar(); ui(); }
-if(window.GBSave) GBSave.register({ save:()=>G&&!G.over&&(G.day>1||Object.keys(G.traps).length)?snap():null, load:d=>{ restore(d); hideTitle(); save(); }, autosave:0 });
+if(window.GBSave) GBSave.register({ save:()=>!TUT&&G&&!G.over&&(G.day>1||Object.keys(G.traps).length)?snap():null, load:d=>{ if(TUT) tutQuit(true); restore(d); hideTitle(); save(); }, autosave:0 });
 
 /* ═══════════════════════════ LOOP ═══════════════════════════ */
 const SMOKE=location.hash.includes('smoke');
@@ -1673,6 +1854,7 @@ function frame(now){
  if(tagT>0){ tagT-=rdt; if(tagT<=0) $('toolTag').classList.remove('on'); }
  render(G.phase==='raid'?(speed?rdt*Math.min(speed,2):0):rdt);
  uiT+=rdt; if(uiT>.2){ uiT=0; if(G.phase==='raid'){ $('rGold').textContent=G.gold; $('rSoul').textContent=G.souls; hpUi(); } }
+ if(TUT) tutTick(rdt);
  requestAnimationFrame(frame);
 }
 window.addEventListener('resize',()=>{ resize(); titleSize(); });
@@ -1687,7 +1869,7 @@ window.__ui=ui; window.__BD={get G(){return G},set G(v){G=v},get R(){return R},n
 
 /* ═══════════════════════════ SMOKE TESTS ═══════════════════════════ */
 function simRaid(maxT){ const D=window.__BD; D.startRaid(); let t=0; while(!D.R.ended&&t<(maxT||300)){ D.stepRaid(1/30); t+=1/30; } return D.R; }
-if(SMOKE) setTimeout(()=>{
+if(SMOKE) setTimeout(async()=>{
  const out=[]; let pass=0, fail=0; const ok=(c,m)=>{ if(c) pass++; else { fail++; out.push('FAIL '+m); } };
  const origShow=window.showReport; window.setTimeout_=setTimeout;
  try{
@@ -1813,6 +1995,97 @@ if(SMOKE) setTimeout(()=>{
   const need=['click','unlock','twang','place','hit','fire','crash','trapdoor','spike','shard','recover','pit','lose','horn','heart','grunt','gate','flee','fill','fear','dooropen','door','disarm','dig','deny','coin','cage','bones','bolt','bell','bash','scream','die','mdie','squelch','win','night',...Object.values(GROWL)];
   const lacking=need.filter(n=>!(SFXMAP[n]||COMBO[n]&&COMBO[n].every(c=>SFXMAP[c]))); ok(!lacking.length,'every sound event has a recorded clip ('+lacking.join(',')+')');
   ok(Object.values(SFXMAP).flat().every(([st,du])=>st>=0&&du>0&&du<5),'sprite map entries are sane');
+
+  // ── Learn to play: a guided practice night (2026-12) ──
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  const sid=()=>TUT?(TUT_STEPS[TUT.i]?TUT_STEPS[TUT.i].id:'end'):null;
+  const adv=()=>{ tutTick(0); tutTick(5); };   // notice the step is done, then skip the short "done" pause
+  const tpt=(i,type)=>{ const rc=cv.getBoundingClientRect(); return {clientX:rc.left+ox+(tx(i)+.5)*T*scale,clientY:rc.top+oy+(ty(i)+.5)*T*scale,pointerId:21,pointerType:type,bubbles:true,button:0}; };
+  const tap=(i,type)=>{ cv.dispatchEvent(new PointerEvent('pointerdown',tpt(i,type))); cv.dispatchEvent(new PointerEvent('pointerup',tpt(i,type))); };
+  const drag=(list,type)=>{ cv.dispatchEvent(new PointerEvent('pointerdown',tpt(list[0],type))); for(const i of list.slice(1)) cv.dispatchEvent(new PointerEvent('pointermove',tpt(i,type))); cv.dispatchEvent(new PointerEvent('pointerup',tpt(list[list.length-1],type))); };
+  const key=k=>document.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true}));
+  const pick=t=>document.querySelector(`.tool[data-t="${t}"]`).click();
+  const runRaid=until=>{ for(let k=0;k<60*150&&R&&!R.ended&&!(until&&until());k++) stepRaid(1/60); };
+  const tbtn=re=>[...$('tbtns').querySelectorAll('.btn')].find(b=>re.test(b.textContent));
+  const shown=id=>$(id).classList.contains('show'), offer=()=>$('tfirst').classList.contains('on');
+  const overlaps=(a,b)=>a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;
+  const tileRect=i=>{ const rc=cv.getBoundingClientRect(), x=rc.left+ox+tx(i)*T*scale, y=rc.top+oy+ty(i)*T*scale, w=T*scale; return {left:x,top:y,right:x+w,bottom:y+w}; };
+  // a recognisable real save and best, and a score spy: the practice has to leave all of it alone
+  const realG=newGame(); realG.day=7; realG.gold=4321; const realSave=JSON.stringify(snap());
+  localStorage.setItem(SKEY,realSave); localStorage.setItem(SKEY+'-best','9'); localStorage.removeItem(TUT_KEY);
+  const lsNow=()=>JSON.stringify(Object.keys(localStorage).filter(k=>k.startsWith('be-the-dungeon')&&k!==TUT_KEY).sort().map(k=>[k,localStorage.getItem(k)]));
+  const ls0=lsNow(); SAVE_TEST=true;   // save() now really writes in this test, unless the practice blocks it
+  window.GLITCHBOX=window.GLITCHBOX||{}; const oScore=GLITCHBOX.score; let scored=0; GLITCHBOX.score=()=>{ scored++; };
+  // 1) mouse and keys, from the title button, every step
+  showTitle(); ok(shown('title')&&offer(),'first visit: the practice is offered on the title');
+  const order=[...$('tbtns').querySelectorAll('.btn')].map(b=>b.textContent), li=order.findIndex(t=>/Learn to Play/.test(t));
+  ok(li>0&&/Continue|Dungeon/.test(order[li-1])&&/How to Play/.test(order[li+1]||''),'Learn to Play sits right after the play buttons ('+order.join(' | ')+')');
+  tbtn(/Learn to Play/).click();
+  ok(TUT&&!shown('title')&&TCO.classList.contains('on')&&sid()==='dig','Learn to Play starts the practice at step 1');
+  ok($('goBtn').disabled&&$('resBtn').disabled,'gates and rites wait until the card asks');
+  ok(!connected()&&!predictPath(),'the practice tunnel stops short of the Heart');
+  ok(TRING.style.display==='block','the ring points at the tool to pick');
+  key('q'); ok(tool==='dig','Q picks Dig');
+  tap(idx(5,4),'mouse'); ok(G.map[idx(5,4)]===ROCK,'digging off the card is refused');
+  drag(TUT_GAP,'mouse'); ok(connected(),'dragging across the glowing rock joins the tunnel');
+  ok(!overlaps(TCO.getBoundingClientRect(),tileRect(TUT_GAP[0]))&&!overlaps(TCO.getBoundingClientRect(),tileRect(TUT_TD)),'the card stays clear of the tiles it points at');
+  adv(); ok(sid()==='spike','step 2: set a trap');
+  key('1'); tap(idx(8,GY),'mouse'); ok(!G.traps[idx(8,GY)],'a trap off the glowing tile is refused');
+  tap(TUT_SPIKE,'mouse'); adv(); ok(G.traps[TUT_SPIKE]==='spike'&&sid()==='goblin','spike set on the glowing tile');
+  key('7'); tap(TUT_GOB,'mouse'); adv(); ok(G.mons[TUT_GOB]==='goblin'&&sid()==='gates','goblin posted');
+  ok(!$('goBtn').disabled,'now the gates may open');
+  key(' '); ok(G.phase==='raid','Space opens the gates');
+  runRaid(()=>R.deaths.length>0); ok(R.deaths.length===1&&!R.ended,'a raider dies'); adv(); ok(sid()==='thief','step 5: the other one');
+  runRaid(); ok(R.ended&&R.advs.filter(a=>a.state==='escaped').length===1&&R.advs.some(a=>a.state==='escaped'&&a.shard>0),'a survivor gets out with a shard');
+  ok(G.guild.known[TUT_SPIKE]==='spike','the survivor told the guild about the spike');
+  adv(); await sleep(900); tutTick(0);
+  ok(sid()==='report'&&shown('modal')&&$('mbox').contains(TCO),'the card moves into the morning report');
+  ok([...$('mbox').querySelectorAll('.lesson.tuthi')].some(l=>/survivor/.test(l.textContent)),'the survivor lesson is lit');
+  ok(G.nextParty.join()==='warrior,warrior','night two sends the same two warriors');
+  $('contBtn').click(); adv(); ok(sid()==='eye'&&!shown('modal'),'step 7: the eye');
+  cv.dispatchEvent(new PointerEvent('pointermove',tpt(TUT_SPIKE,'mouse'))); adv(); ok(sid()==='trapdoor','pointing at the spike reads the eye');
+  ok(G.unlocked.trapdoor&&!document.querySelector('.tool[data-t="trapdoor"]').classList.contains('locked'),'the trap door is unlocked for the practice');
+  key('t'); tap(TUT_TD,'mouse'); adv(); ok(G.traps[TUT_TD]==='trapdoor'&&sid()==='gates2','trap door set');
+  key(' '); runRaid(); ok(R.ended&&R.advs.every(a=>a.state==='dead')&&R.falls===1,'night two: one falls, one dies, nobody escapes');
+  ok(!G.guild.known[TUT_TD]&&G.guild.known[TUT_SPIKE]==='spike','the guild learned nothing new');
+  adv(); await sleep(900); tutTick(0);
+  ok(sid()==='report2'&&$('mbox').contains(TCO)&&$('contBtn').textContent==='Finish','the last report says Finish');
+  ok($('mbox').querySelectorAll('.lesson.tuthi').length>=2,'the no-witness lessons are lit');
+  $('contBtn').click(); adv();
+  ok(sid()==='end'&&shown('modal')&&$('tutPlay')&&$('tutMenu')&&/Ready/.test($('mbox').textContent),'end card');
+  const endTxt=$('mbox').textContent;
+  ok(tutSeen(),'finishing sets the tutorial key'); ok(/Continue/.test($('tutPlay').textContent),'with a save, the end card offers Continue');
+  $('tutMenu').click(); ok(!TUT&&shown('title')&&!offer(),'Main Menu goes to the title, and the offer is gone');
+  ok(G.map[TUT_GAP[0]]===FLOOR&&!Object.keys(G.traps).length&&G.day===1,'a fresh game is put back');
+  // 2) the same practice by touch: tray taps, map taps and drags, the gates button
+  localStorage.removeItem(TUT_KEY); showTitle(); $('tfirst').querySelector('.tfb.go').click(); ok(TUT&&sid()==='dig','the first-visit offer starts the practice');
+  pick('dig'); drag(TUT_GAP,'touch'); adv(); pick('spike'); tap(TUT_SPIKE,'touch'); adv(); pick('goblin'); tap(TUT_GOB,'touch'); adv();
+  ok(sid()==='gates','touch: tray taps and map taps build');
+  $('goBtn').click(); runRaid(()=>R.deaths.length>0); adv(); runRaid(); adv(); await sleep(900); tutTick(0); $('contBtn').click(); adv();
+  tap(TUT_SPIKE,'touch'); adv(); ok(sid()==='trapdoor','touch: tapping the spike reads the eye');
+  pick('trapdoor'); tap(TUT_TD,'touch'); adv(); $('goBtn').click(); runRaid(); adv(); await sleep(900); tutTick(0); $('contBtn').click(); adv();
+  ok(sid()==='end','touch: the whole practice plays by taps');
+  $('tutPlay').click(); ok(!TUT&&!shown('title')&&!shown('modal')&&G.day===7&&G.gold===4321,'Continue on the end card opens the real save');
+  // 3) Skip, mid-step and right after a raid
+  showTitle(); tbtn(/Learn to Play/).click(); key('q'); drag(TUT_GAP.slice(0,2),'mouse'); TCO.querySelector('.cskip').click();
+  ok(!TUT&&shown('title')&&G.map[TUT_GAP[0]]===FLOOR&&!Object.keys(G.traps).length,'Skip leaves mid-step for the title with a fresh game');
+  tbtn(/Learn to Play/).click(); pick('dig'); drag(TUT_GAP,'mouse'); adv(); pick('spike'); tap(TUT_SPIKE,'mouse'); adv(); pick('goblin'); tap(TUT_GOB,'mouse'); adv(); $('goBtn').click(); runRaid();
+  TCO.querySelector('.cskip').click(); await sleep(900); ok(!TUT&&shown('title')&&!shown('modal'),'Skip right after a raid leaves no stray report');
+  // 4) the first-visit offer
+  localStorage.removeItem(TUT_KEY); showTitle(); ok(offer(),'the offer shows when the key is missing');
+  $('tfirst').querySelectorAll('.tfb')[1].click(); ok(tutSeen()&&!offer(),'Skip on the offer sets the key and hides it');
+  showTitle(); ok(!offer(),'no offer once skipped');
+  // 5) no side effects, and the guard is real
+  ok(lsNow()===ls0,'the practice never touched the save or the best night');
+  ok(scored===0,'the practice never calls GLITCHBOX.score');
+  G.gold=1; save(); ok(localStorage.getItem(SKEY)!==realSave,'outside the practice save() does write (the check above is real)');
+  SAVE_TEST=false; GLITCHBOX.score=oScore; localStorage.removeItem(SKEY); localStorage.removeItem(SKEY+'-best');
+  // 6) the words
+  const cards=TUT_STEPS.flatMap(s=>[s.t,s.tt,s.t2]).filter(Boolean).map(t=>t.replace(/<[^>]+>/g,''));
+  const allTxt=cards.concat(TUT_STEPS.map(s=>s.ok||''),TUT_STEPS.map(s=>s.h),[endTxt,$('tfirst').textContent,'Skip tutorial']).join(' ');
+  ok(TUT_STEPS.length>=4&&TUT_STEPS.length<=10&&cards.every(t=>t.split(/\s+/).length<=22),'4-10 short steps');
+  ok(!/[—–]/.test(allTxt)&&!/\bAI\b/.test(allTxt)&&!/\p{Extended_Pictographic}/u.test(allTxt),'tutorial words: no dashes, no emoji, never AI');
+  closeModal(); newGame(); G.phase='build'; R=null;
 
  }catch(e){ fail++; out.push('EXCEPTION '+e.stack); }
  const res=(fail?'SMOKE FAIL ':'SMOKE PASS ')+pass+'/'+(pass+fail); out.unshift(res); $('smokeout').textContent=out.join('\n'); $('smokeout').style.display='block'; document.title=res;
