@@ -186,6 +186,24 @@ body.titling #routeCv{visibility:hidden}
   .depart .btn{font-size:15px;padding:6px}
   #modalCard{padding:10px 14px}#modalCard h1{font-size:22px}#modalCard p{font-size:15px}.opt{padding:5px 8px;font-size:14px}
 }
+/* ── practice run: the old driver's note card, and lamp rings round what it means ── */
+#tut{position:fixed;left:12px;top:66px;width:340px;z-index:30;background:var(--paper);color:var(--ink);border-radius:3px;padding:9px 14px 11px;
+  box-shadow:0 10px 34px rgba(0,0,0,.65),inset 0 0 0 1px #b9a57d;background-image:repeating-linear-gradient(transparent 0 23px,rgba(120,95,55,.1) 23px 24px)}
+#tut .tk{display:flex;justify-content:space-between;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;color:var(--ink2)}
+#tut .tskip{flex:none;font-family:var(--mono);font-size:11px;letter-spacing:.04em;color:var(--ink2);border:1px solid #b9a57d;border-radius:2px;padding:2px 7px;background:#f8f0dc}
+#tut .tskip:hover{background:#fff7e3;border-color:#8a6d3b;color:var(--ink)}
+#tut .tt{font-size:17px;line-height:1.28;margin:6px 0}
+#tut .th{font-family:var(--mono);font-size:12px;color:var(--ink2);line-height:1.6}
+#tut .tok{font-style:italic;font-size:16px;color:#2f5a1e;border-left:3px solid var(--brass2);padding-left:8px}
+#tut .tw{margin-top:6px;font-size:14px;line-height:1.25;color:#8e2a17;font-style:italic}
+#tut kbd{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--ink);background:#f8f0dc;border:1px solid #b9a57d;border-bottom-width:2px;border-radius:3px;padding:0 5px}
+#tutRings .ring{position:fixed;z-index:29;pointer-events:none;border:2px solid var(--lamp);border-radius:6px;box-shadow:0 0 0 2px rgba(0,0,0,.55),0 0 14px rgba(242,165,65,.45);animation:tring 1.1s ease-in-out infinite alternate}
+@keyframes tring{from{opacity:.5}to{opacity:1}}
+body.tutOn #hint{display:none}
+@media (max-width:1259px){body.tutOn #modal{padding-left:366px}}
+@media (max-width:860px){#tut{width:270px}body.tutOn #modal{padding-left:294px}}
+@media (max-height:500px){#tut{top:58px;left:8px;width:262px;padding:5px 10px 7px}#tut .tk{font-size:10px;letter-spacing:.06em}#tut .tskip{font-size:10px;padding:1px 5px}
+  #tut .tt{font-size:14px;margin:3px 0}#tut .th{font-size:11px;line-height:1.5}#tut kbd{font-size:10px}#tut .tok{font-size:14px}#tut .tw{font-size:12.5px;margin-top:3px}body.tutOn #modal{padding-left:282px}}
 #smokeout{position:fixed;inset:0;margin:0;background:#000;color:#9f9;padding:12px;overflow:auto;z-index:99;font:12px ui-monospace,monospace;white-space:pre-wrap}
 </style>
 </head>
@@ -209,6 +227,7 @@ body.titling #routeCv{visibility:hidden}
   <div class="rec" id="titleRec"></div>
 </div></div>
 <div id="rotate">Turn your phone sideways.<br>The train will wait.</div>
+<div id="tut" class="hidden"></div><div id="tutRings"></div>
 
 <script>
 (()=>{'use strict';
@@ -754,7 +773,7 @@ let NB=load(NB_KEY,{learned:{},best:0,endings:{},runs:0});
 let OPT=load(OPT_KEY,{mute:false});
 function load(k,def){if(SMOKE)return JSON.parse(JSON.stringify(def));try{return Object.assign(def,JSON.parse(localStorage.getItem(k)||'{}'));}catch(e){return def;}}
 function store(k,v){if(SMOKE)return;try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
-function learn(s){if(!NB.learned[s]){NB.learned[s]=true;store(NB_KEY,NB);}}
+function learn(s){if(G&&G.tut)return;if(!NB.learned[s]){NB.learned[s]=true;store(NB_KEY,NB);}}
 function knownTell(t){for(const s in NB.learned)if(SECRET[s]&&SECRET[s].tells.includes(t))return s;return null;}
 
 const ENDINGS={
@@ -999,7 +1018,7 @@ function renderStation(){
     <div class="platform"><h3>${ST[G.stIdx].name} · the platform</h3><div class="cands">${cards}</div></div>
     <div class="stores"><h3>Stores</h3>${stores}
       <div class="depart"><div class="gap">The front is <b>${Math.max(0,gapKm(G)).toFixed(0)} km</b> behind, about <b>${gh.toFixed(1)} h</b>.<br>Every minute here, it gets closer.</div>
-      <button class="btn pri" id="departBtn">Depart for ${ST[G.stIdx+1]?ST[G.stIdx+1].name:''}</button></div></div></div>`;
+      <button class="btn pri" id="departBtn" ${tutHoldsDepart()?'disabled':''}>Depart for ${ST[G.stIdx+1]?ST[G.stIdx+1].name:''}</button></div></div></div>`;
   $('#panel').querySelectorAll('canvas[data-face]').forEach(cv=>{const p=G.cands.find(x=>x.id==cv.dataset.face);drawFace(cv.getContext('2d'),p,cv.width,cv.height);});
   $('#panel').onclick=e=>{
     const b=e.target.closest('[data-board]');if(b&&!b.disabled){board(G,+b.dataset.board);after();return;}
@@ -1077,6 +1096,7 @@ function openCand(cid){
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal'&&modalFor&&(modalFor.person||modalFor.cand||modalFor.info))hideModal();});
 
 function showEnding(){
+  if(G.tut){tutClose();showTitle();return;}   // a practice run never ends a journey or touches the records
   const id=endingId(G),E=ENDINGS[id];
   const saved=G.ending==='border'?G.pax.length:0;
   NB.runs++;NB.endings[id]=true;if(saved>NB.best)NB.best=saved;store(NB_KEY,NB);clearRun();
@@ -1105,10 +1125,10 @@ const HINTS=[
   ['signs',G=>G.phase==='station'&&G.stIdx===1&&!G.event,'One odd thing about someone can be nothing. Two of the same kind never are.'],
 ];
 const HINT_KEY='lasttrain.hints';let HSEEN=load(HINT_KEY,{});
-function hintDone(k){if(!HSEEN[k]){HSEEN[k]=1;store(HINT_KEY,HSEEN);}}
+function hintDone(k){if(G&&G.tut)return;if(!HSEEN[k]){HSEEN[k]=1;store(HINT_KEY,HSEEN);}}
 let hintNow='',hintT=0;
 function updateHint(dt){
-  if(!G)return;let h='';
+  if(!G)return;if(G.tut){if(hintNow){hintNow='';$('#hint').textContent='';}return;}let h='';
   for(const [k,f,t] of HINTS){if(HSEEN[k]&&k!=='red'&&k!=='drift')continue;if(f(G)){h=t;if(k==='red'||k==='drift'){}else{hintT+=dt;if(hintT>9){hintDone(k);hintT=0;}}break;}}
   if(h!==hintNow){hintNow=h;$('#hint').textContent=h;}
 }
@@ -1336,10 +1356,15 @@ function outsideT(){const i=Math.min(G.stIdx,LEGS.length-1);return Math.round(LE
 let paused=false,uiT=0;const FAST=/debug.*fast/.test(location.hash)?8:1;
 function frame(t){
   const dt=Math.min(.05,(t-(lastT||t))/1000);lastT=t;
+  tick(dt);
+  requestAnimationFrame(frame);
+}
+function tick(dt){
   const portrait=matchMedia('(orientation:portrait) and (pointer:coarse)').matches;
   paused=document.hidden||portrait||!$('#title').classList.contains('hidden');
   if(G&&!paused&&G.phase==='leg'&&!G.event&&$('#modal').classList.contains('hidden')){
     const before=G.phase;for(let k=0;k<FAST&&G.phase==='leg'&&!G.event;k++)step(G,dt);
+    if(G.tut&&TUT)tutSim();
     if(G.phase!==before||G.event){saveRun();renderPanel(true);renderManifest(true);}
     trainSounds(dt);
   }
@@ -1347,8 +1372,8 @@ function frame(t){
   if(G&&G.phase==='end'&&!G.event&&(!modalFor||!modalFor.end)&&!(modalFor&&modalFor.result))showEnding();
   uiT+=dt;if(G&&uiT>.12){uiT=0;if(G.phase==='leg')renderPanel();renderManifest();drawRoute();updateWarn();}
   updateHint(dt);
+  if(TUT)tutTick(dt);
   drawScene(dt);
-  requestAnimationFrame(frame);
 }
 function trainSounds(dt){
   if(G.speed<2)return;
@@ -1371,11 +1396,12 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('pointerdown',()=>audio(),{once:true});
 
 // ─── save / continue ───
-function saveRun(){if(!G||G.phase==='end'||G.phase==='leg'||SMOKE)return;store(SAVE_KEY,{G,ts:Date.now()});}
+function saveRun(){if(!G||G.tut||G.phase==='end'||G.phase==='leg')return;store(SAVE_KEY,{G,ts:Date.now()});}   // store() itself is a no-op under #smoke
 function clearRun(){if(SMOKE)return;try{localStorage.removeItem(SAVE_KEY);}catch(e){}}
 function loadRun(){try{const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');return s&&s.G&&s.G.v===1?s.G:null;}catch(e){return null;}}
-if(window.GBSave&&!SMOKE)try{GBSave.register({save:()=>G&&G.phase==='station'?G:null,load:d=>{if(d&&d.v===1){G=d;R=rngOf(G.seed+G.stIdx*7919+G.nextId);$('#title').classList.add('hidden');document.body.classList.remove('titling');hideModal();renderPanel(true);renderManifest(true);}}});}catch(e){}
+if(window.GBSave&&!SMOKE)try{GBSave.register({save:()=>runToKeep(),load:d=>{if(d&&d.v===1){G=d;R=rngOf(G.seed+G.stIdx*7919+G.nextId);$('#title').classList.add('hidden');document.body.classList.remove('titling');hideModal();renderPanel(true);renderManifest(true);}}});}catch(e){}
 
+function runToKeep(){return G&&!G.tut&&G.phase==='station'?G:null;}   // a practice run is never saved
 function startRun(seed){
   G=newGame(seed||((Date.now()^Math.floor(Math.random()*1e9))>>>0));
   $('#title').classList.add('hidden');document.body.classList.remove('titling');hideModal();panelMode='';
@@ -1388,16 +1414,19 @@ function showTitle(){
   G=null;$('#panel').innerHTML='';$('#manifest').innerHTML='';panelMode='';
   $('#title').classList.remove('hidden');document.body.classList.add('titling');requestAnimationFrame(fit);
   const sv=loadRun();
-  $('#titleMenu').innerHTML=`${sv?`<button class="btn pri" data-t="cont">Continue from ${ST[sv.stIdx].name}</button>`:''}<button class="btn ${sv?'':'pri'}" data-t="new">New journey</button><button class="btn" data-t="how">How to drive</button><button class="btn" data-t="nb">The conductor’s notebook</button>`;
+  $('#titleMenu').innerHTML=`${sv?`<button class="btn pri" data-t="cont">Continue from ${ST[sv.stIdx].name}</button>`:''}<button class="btn ${sv?'':'pri'}" data-t="new">New journey</button><button class="btn" data-t="tut">Practice run</button><button class="btn" data-t="how">How to drive</button><button class="btn" data-t="nb">The conductor’s notebook</button>`;
   $('#titleRec').textContent=NB.runs?`Best: ${NB.best} brought across · ${Object.keys(NB.endings).length} of ${Object.keys(ENDINGS).length} endings · ${NB.runs} journeys`:'';
   $('#sndBtn').textContent=OPT.mute?'Sound: off':'Sound: on';
+  if(!tutOffered&&!tutSeen()){tutOffered=true;offerTutorial();}
 }
+function continueRun(){const sv=loadRun();if(sv){G=sv;R=rngOf(G.seed+G.stIdx*7919+G.nextId);$('#title').classList.add('hidden');document.body.classList.remove('titling');panelMode='';renderPanel(true);renderManifest(true);fit();}}
 $('#sndBtn').onclick=()=>{OPT.mute=!OPT.mute;store(OPT_KEY,OPT);$('#sndBtn').textContent=OPT.mute?'Sound: off':'Sound: on';if(!OPT.mute)play('toot');};
 $('#titleMenu').addEventListener('click',e=>{
   const b=e.target.closest('[data-t]');if(!b)return;audio();
   const t=b.dataset.t;
   if(t==='new'){clearRun();startRun();}
-  if(t==='cont'){const sv=loadRun();if(sv){G=sv;R=rngOf(G.seed+G.stIdx*7919+G.nextId);$('#title').classList.add('hidden');document.body.classList.remove('titling');panelMode='';renderPanel(true);renderManifest(true);fit();}}
+  if(t==='cont')continueRun();
+  if(t==='tut')startTutorial();
   if(t==='how'){modalFor={info:true};showModal(`<button class="closeX" data-x>×</button><div class="kind">FROM THE DRIVER</div><h1>How to drive</h1><ul class="lines">
     <li><b>Space</b> shovels coal. Fire makes pressure. Too much fire and coal just goes up the chimney.</li>
     <li><b>W / S</b> is the regulator: pressure into speed. More carriages and more people make her slower.</li>
@@ -1409,6 +1438,204 @@ $('#titleMenu').addEventListener('click',e=>{
   if(t==='nb'){modalFor={info:true};const L=Object.keys(SECRET).map(s=>NB.learned[s]?`<li><b>${SECRET[s].name}.</b> ${SECRET[s].tells.join('. ')}.</li>`:`<li style="color:#8b7b5e"><b>???</b> Not yet caught.</li>`).join('');
     showModal(`<button class="closeX" data-x>×</button><div class="kind">KEPT BETWEEN JOURNEYS</div><h1>The conductor’s notebook</h1><p>Every secret you uncover goes in here, with the signs that gave it away. From then on those signs are marked on the platform.</p><ul class="lines">${L}</ul><p style="font-size:14px">Endings found: ${Object.keys(NB.endings).map(k=>ENDINGS[k].title).join(', ')||'none yet'}.</p>`,ev=>{if(ev.target.closest('[data-x]'))hideModal();});}
 });
+
+// ═════════════════════════════ PRACTICE RUN (the tutorial) ═════════════════════════════
+// One short, safe leg into Ostry Halt with the front held back, then one platform. Every step
+// waits for the real thing to happen in the cab or on the platform. Nothing here is kept:
+// no run save, no notebook, no hints, no records, no score. Only `lasttrain.tutorial`.
+const TUT_KEY='lasttrain.tutorial',TUT_SEED=20261205;
+let TUT=null,TUTMEM={},tutOffered=false,tutSig='';
+function tutSeen(){if(SMOKE)return TUTMEM[TUT_KEY]||null;try{return localStorage.getItem(TUT_KEY);}catch(e){return null;}}
+function tutMark(v){if(SMOKE){TUTMEM[TUT_KEY]=v;return;}try{localStorage.setItem(TUT_KEY,v);}catch(e){}}
+const touchy=()=>/touch/.test(location.hash)||matchMedia('(pointer:coarse)').matches;
+const kb=k=>`<kbd>${k}</kbd>`;
+const plateOf=sel=>{const e=$(sel);return e?e.closest('.plate'):null;};
+const roEl=i=>document.querySelectorAll('#ro .ro')[i]||null;
+const modalOpen=()=>!$('#modal').classList.contains('hidden');
+const readingTicket=()=>!!(modalFor&&modalFor.cand);
+function routeRect(){   // the stretch of the route strip from the front's red arrow to the train
+  if(!G)return null;const r=routeCv.getBoundingClientRect(),padL=10,padR=150,total=KM[LAST];
+  const X=km=>padL+(r.width-padL-padR)*clamp(km/total,0,1.02);
+  const a=r.left+X(Math.max(0,G.front))-12,b=r.left+X(G.pos)+14;
+  return {left:a,top:r.top+8,width:b-a,height:r.height-16};
+}
+const TSTEPS=[
+  {id:'shovel',
+    text:()=>'The front is held back today. Start with the fire: shovel coal three times.',
+    keys:()=>`${kb('Space')} or click Shovel`,touch:()=>'Tap Shovel',
+    target:()=>[plateOf('#shovelBtn')],
+    enter:()=>{TUT.sh0=G.shovels;},
+    done:()=>G.shovels-TUT.sh0>=3,
+    ok:()=>'That is the fire going.'},
+  {id:'pressure',
+    text:()=>'Fire makes pressure. Keep shovelling until the boiler needle passes 70. Stay out of the red.',
+    keys:()=>`${kb('Space')} to shovel`,touch:()=>'Tap Shovel',
+    target:()=>[plateOf('#dialCv')],
+    done:()=>G.pressure>=70,
+    ok:()=>'Steam up.'},
+  {id:'reg',
+    text:()=>'Open the regulator past 50%. It turns pressure into speed.',
+    keys:()=>`Hold ${kb('W')} to open it, ${kb('S')} to close it`,touch:()=>'Slide the Regulator lever up',
+    target:()=>[plateOf('#reg')],
+    done:()=>G.reg>=.5&&G.speed>3,
+    ok:()=>'She is moving.'},
+  {id:'front',
+    text:()=>'The red arrow up top is the front. It never stops. Get her past 30 km/h to pull away.',
+    keys:()=>'More regulator, and keep the fire fed',touch:()=>'More regulator, and keep the fire fed',
+    target:()=>[routeRect(),roEl(0)],
+    done:()=>G.speed>=30,
+    ok:()=>`You are pulling away. Under ${Math.round(frontSpeed(G))} km/h, it gains on you.`},
+  {id:'heat',
+    text:()=>'The carriages are freezing. Below 0°, people get sick. Send steam back until both are above 0°.',
+    keys:()=>`Hold ${kb('D')} for more heat, ${kb('A')} for less`,touch:()=>'Slide the Heat lever up',
+    target:()=>[plateOf('#heat'),...document.querySelectorAll('#manifest .car .tmp')],
+    done:()=>G.cars.every(c=>c.t>0),
+    ok:()=>'Warm enough. Heat drinks pressure too, so do not overdo it.'},
+  {id:'run',
+    text:()=>'Bring her into Ostry Halt. Feed the fire when it drops and keep the needle out of the red.',
+    keys:()=>`${kb('Space')} shovel · ${kb('W')} ${kb('S')} regulator · ${kb('A')} ${kb('D')} heat`,touch:()=>'Shovel, Regulator and Heat, same as before',
+    target:()=>[roEl(1)],
+    nudge:()=>G.phase==='leg'&&G.speed<15&&G.fire<35?'The fire is low and she is slowing. Shovel.':'',
+    done:()=>G.phase==='station'&&G.stIdx===1,
+    ok:()=>'Ostry Halt.'},
+  {id:'report',
+    text:()=>'Every stop starts with a report. The last line says how close the front is. Then step down.',
+    keys:()=>'Click Step down onto the platform',touch:()=>'Tap Step down onto the platform',
+    target:()=>{const li=document.querySelectorAll('#modalCard .lines li');return [li[li.length-1],$('#modalCard [data-o]')];},
+    done:()=>G.phase==='station'&&!G.event&&!modalOpen(),
+    ok:()=>'From here on, everything costs minutes.'},
+  {id:'read',
+    text:()=>'These people want a seat. Each ticket lists what you notice about them. Look closer at one.',
+    keys:()=>'Click a ticket',touch:()=>'Tap a ticket',
+    target:()=>[...document.querySelectorAll('.cands .ticket .obs')],
+    done:()=>readingTicket(),
+    ok:()=>'That is all you have to go on.'},
+  {id:'board',
+    text:()=>'One odd thing about someone can be nothing. Two of the same kind never are. Board someone.',
+    keys:()=>readingTicket()?'Close the ticket, then click Board':'Click Board. It costs 10 minutes',
+    touch:()=>readingTicket()?'Close the ticket, then tap Board':'Tap Board. It costs 10 minutes',
+    target:()=>readingTicket()?[$('#modalCard .closeX')]:[...document.querySelectorAll('.cands [data-board]:not(:disabled)'),$('.depart .gap')],
+    done:()=>G.pax.length>0,
+    ok:()=>{const m=Math.round((G.clock-TUT.clk)*60),k=Math.max(0,TUT.gap-gapKm(G));return `This stop has cost ${m} minutes so far. The front is ${k.toFixed(0)} km closer.`;}},
+  {id:'depart',
+    text:()=>'Every minute here brings the front closer. When you are ready, depart.',
+    keys:()=>'Click Depart',touch:()=>'Tap Depart',
+    target:()=>[$('#departBtn')],
+    enter:()=>{const d=$('#departBtn');if(d)d.disabled=false;},
+    done:()=>G.phase==='leg'&&G.stIdx===1},
+];
+function tutHoldsDepart(){return !!(G&&G.tut&&TUT&&TSTEPS[TUT.i].id!=='depart');}
+// the three people on the practice platform: nobody hides anything, so nothing is spoiled or learned
+function tutCands(G){
+  const mk=(role,name,obs,fare)=>{const p=makePerson(G,{role,secret:null});p.name=name;p.obs=obs;p.fare=fare;return p;};
+  return [mk('labourer','Piet Novy',['Muddy to the knees','Has walked here from the hills'],10),
+    mk('doctor','Hana Weiss',['Keeps checking a pocket watch','A dog-eared prayer book'],35),
+    mk('grandmother','Agnes Falk',['Wrapped in a curtain for a coat','Keeps a photograph close'],10)];
+}
+function startTutorial(){
+  tutOffered=true;hideModal();
+  G=newGame(TUT_SEED);G.tut=true;
+  depart(G);   // straight onto the line out of Varne (leg 1 has no drifts or events)
+  G.legPos=LEGS[0].km-32;G.pos=G.legPos;G.front=G.pos-36;   // 32 km from Ostry Halt, the front well back
+  G.fire=18;G.pressure=30;G.reg=0;G.heatV=0;G.cars.forEach(c=>{c.t=-6;c.minT=-6;});
+  TUT={i:0,ok:'',okT:0,warn:'',warnT:0,warned:false,swapped:false,endShown:false,clk:0,gap:0};
+  TSTEPS[0].enter();
+  $('#title').classList.add('hidden');document.body.classList.remove('titling');panelMode='';
+  renderPanel(true);renderManifest(true);fit();tutSig='';renderTut();
+}
+// runs right after the engine steps, before anything is drawn
+function tutSim(){
+  if(G.phase==='leg'){
+    if(gapKm(G)<20)G.front=G.pos-20;   // held back on the practice leg
+    if(G.over>1.2){G.over=0;G.pressure=critP(G)-25;fx('clank');TUT.warned=true;
+      tutWarn('Too long over the red line. In a real run that splits a boiler seam. Ease off the shovel.');}
+    if(TUT.i<5&&G.legKm-G.legPos<5)G.legKm+=5;   // no arriving before the cab lessons are done
+  }
+  if(G.phase==='station'&&G.stIdx===1&&!TUT.swapped){
+    TUT.swapped=true;G.cands=tutCands(G);G.shop={coal:12,coalMin:8,yard:false,food:1.5,car:null};
+    TUT.clk=G.clock;TUT.gap=gapKm(G);
+  }
+}
+function tutWarn(t){TUT.warn=t;TUT.warnT=5;}
+function tutTick(dt){
+  if(!G||!G.tut){tutClose();return;}
+  if(TUT.endShown){placeRings();return;}
+  if(G.phase==='station'&&gapKm(G)<9)G.front=G.pos-9;   // still forgiving on the platform: never caught
+  if(TUT.warnT>0){TUT.warnT-=dt;if(TUT.warnT<=0)TUT.warn='';}
+  const s=TSTEPS[TUT.i];
+  if(TUT.okT>0){TUT.okT-=dt;if(TUT.okT<=0){TUT.ok='';TUT.i++;const n=TSTEPS[TUT.i];if(n.enter)n.enter();}}
+  else if(s.done()){
+    if(TUT.i===TSTEPS.length-1){tutFinish();return;}
+    TUT.ok=s.ok();TUT.okT=1.6;play('page');
+  }
+  renderTut();placeRings();
+}
+function renderTut(){
+  const el=$('#tut');
+  const on=!!(TUT&&!TUT.endShown);document.body.classList.toggle('tutOn',on);
+  if(!on){if(!el.classList.contains('hidden'))el.classList.add('hidden');tutSig='';return;}
+  const s=TSTEPS[TUT.i],t=touchy(),hint=t?s.touch():s.keys();
+  const note=TUT.warn||(!TUT.ok&&s.nudge?s.nudge():'');
+  const sig=[TUT.i,TUT.ok,note,hint].join('|');if(sig===tutSig)return;tutSig=sig;
+  el.classList.remove('hidden');
+  el.innerHTML=`<div class="tk"><span>PRACTICE RUN · ${TUT.i+1} OF ${TSTEPS.length}</span><button class="tskip" data-tskip>Skip practice</button></div>
+    <div class="tt">${s.text()}</div>${TUT.ok?`<div class="tok">${TUT.ok}</div>`:`<div class="th">${hint}</div>`}${note?`<div class="tw">${note}</div>`:''}`;
+}
+function placeRings(){
+  const box=$('#tutRings'),rects=[];
+  if(TUT&&!TUT.endShown&&TUT.okT<=0&&G){
+    const open=modalOpen();
+    for(const t of TSTEPS[TUT.i].target()||[]){
+      if(!t)continue;let r;
+      if(t.nodeType){if(open&&!$('#modalCard').contains(t))continue;r=t.getBoundingClientRect();}else{if(open)continue;r=t;}
+      if(r.width>0&&r.height>0)rects.push(r);
+    }
+  }
+  while(box.children.length<rects.length){const d=document.createElement('div');d.className='ring';box.appendChild(d);}
+  [...box.children].forEach((d,i)=>{const r=rects[i];if(!r){d.style.display='none';return;}
+    d.style.display='block';d.style.left=(r.left-4)+'px';d.style.top=(r.top-4)+'px';d.style.width=(r.width+8)+'px';d.style.height=(r.height+8)+'px';});
+}
+function tutClose(){TUT=null;tutSig='';renderTut();placeRings();}
+function tutQuit(){if(!tutSeen())tutMark('skipped');tutClose();hideModal();showTitle();}
+function tutFinish(){
+  TUT.endShown=true;tutMark('done');renderTut();placeRings();play('toot');
+  const sv=loadRun(),tap=touchy()?'tap':'click';
+  modalFor={tutEnd:true};
+  showModal(`<div class="kind">PRACTICE RUN · OSTRY HALT</div><h1>Ready to drive</h1>
+    <p>That is the whole job. Keep the fire fed and the needle out of the red. Keep the carriages above zero. At stations, every minute lets the front catch up. The real run is twelve stops.</p>
+    <ul class="lines"><li>At a station, ${tap} anyone in the manifest to search their bags, move them or put them off.</li><li>Snowdrifts and hills are explained under How to drive on the menu.</li></ul>
+    <div class="opts"><button class="opt" data-tgo><span>${sv?`Continue from ${ST[sv.stIdx].name}`:'Start a real run'}</span></button><button class="opt" data-ttitle><span>Back to the station</span></button></div>`,ev=>{
+      if(ev.target.closest('[data-tgo]')){tutClose();hideModal();if(loadRun())continueRun();else startRun();}
+      else if(ev.target.closest('[data-ttitle]')){tutClose();hideModal();showTitle();}
+    });
+}
+function offerTutorial(){
+  modalFor={offer:true};
+  showModal(`<div class="kind">BEFORE YOU LEAVE VARNE</div><h1>First time?</h1><p>Take a short practice run to Ostry Halt first. The front is held back, and nothing you do counts.</p>
+    <div class="opts"><button class="opt" data-tyes><span>Practice run</span><span class="cost">a few minutes</span></button><button class="opt" data-tno><span>Skip</span></button></div>`,e=>{
+      if(e.target.closest('[data-tyes]')){audio();startTutorial();}
+      else if(e.target.closest('[data-tno]')){tutMark('skipped');hideModal();}
+    });
+}
+$('#tut').addEventListener('click',e=>{if(e.target.closest('[data-tskip]'))tutQuit();});
+// the scripted player (for #smoke and the #debugtut screenshots): the same keys, clicks and slider drags a person uses
+function tutBot(){
+  if(!TUT||!G||TUT.endShown)return;
+  const id=TSTEPS[TUT.i].id,open=modalOpen();
+  const key=(k,code)=>window.dispatchEvent(new KeyboardEvent('keydown',{key:k,code,bubbles:true,cancelable:true}));
+  if(G.phase==='leg'){
+    if(open)return;
+    if(G.fire<62&&G.pressure<critP(G)-16&&G.shovelCd<=0){if(G.shovels%2)key(' ','Space');else $('#shovelBtn').click();}
+    if(TUT.i>=2&&G.reg<.8)key('w','KeyW');
+    if(TUT.i>=4&&G.heatV<.5){const h=$('#heat');if(h){h.value='50';h.dispatchEvent(new Event('input',{bubbles:true}));}}
+    return;
+  }
+  if(G.phase!=='station'||TUT.okT>0)return;
+  if(open&&G.event){const b=$('#modalCard [data-o]');if(b)b.click();return;}
+  if(id==='read'&&!open){const o=$('.cands .ticket .obs');if(o)o.click();return;}
+  if(id==='board'){if(readingTicket()){$('#modalCard .closeX').click();return;}const b=$('.cands [data-board]:not(:disabled)');if(b)b.click();return;}
+  if(id==='depart'&&!open)$('#departBtn').click();
+}
 
 // hook the sim's sound/toast calls to the real ones
 if(!SMOKE){fx=(n)=>{if(n==='brake'){play('brake');setTimeout(()=>play('bell'),700);}else play(n);};toast=uiToast;}
@@ -1527,9 +1754,71 @@ function smokeTest(){
   ok('the masher loses (mashing must not work)',masher.made<steady.made*.5,masher.made+' vs '+steady.made);
   ok('not every run is a cakewalk',steady.made<N,steady.made+'/'+N);
   ok('boarding everyone is a real risk',greedy.made<steady.made||greedy.avgSaved<steady.avgSaved*1.6,greedy.made+' made, avg '+greedy.avgSaved);
+  try{tutSmoke(ok);}catch(e){ok('practice run tests ran',false,e.message+' | '+String(e.stack||'').split('\n').slice(0,3).join(' | '));}
   const res=(fail?'SMOKE FAIL':'SMOKE PASS')+` ${pass}/${pass+fail}`;
   document.title=res;
   const pre=document.createElement('pre');pre.id='smokeout';pre.textContent=res+'\n'+out.join('\n');document.body.appendChild(pre);
+}
+
+// the practice run, driven like a person: menu button, real key presses, clicks and slider drags, real ticks
+function tutSmoke(ok){
+  const realStore=store,realClear=clearRun,writes=[];
+  store=(k)=>{writes.push(k);};clearRun=()=>{writes.push('clearRun');};   // spy: the practice run may not touch saves
+  const gb=window.GLITCHBOX,gbScore=gb&&gb.score;let scored=0;
+  if(gb)gb.score=()=>{scored++;};else window.GLITCHBOX={score:()=>{scored++;}};
+  const nb0=JSON.stringify(NB),hs0=JSON.stringify(HSEEN),ls0=JSON.stringify(Object.entries(localStorage));
+  const vis=sel=>{const e=$(sel);return !!e&&!e.classList.contains('hidden');};
+  const texts=new Set(),grab=()=>{if(vis('#tut'))texts.add($('#tut').innerText);if(vis('#modal'))texts.add($('#modalCard').innerText);};
+  const key=(k,code)=>window.dispatchEvent(new KeyboardEvent('keydown',{key:k,code,bubbles:true,cancelable:true}));
+  try{
+    // first launch: offered once, skipping remembers it
+    TUTMEM={};tutOffered=false;showTitle();grab();
+    ok('first launch offers the practice run',vis('#modal')&&!!modalFor&&!!modalFor.offer&&!!$('#modalCard [data-tyes]'));
+    $('#modalCard [data-tno]').click();
+    ok('skipping the offer remembers it',tutSeen()==='skipped'&&!vis('#modal'));
+    tutOffered=false;showTitle();ok('no offer once skipped',!vis('#modal'));
+    // the offer's own button starts it too
+    TUTMEM={};tutOffered=false;showTitle();$('#modalCard [data-tyes]').click();
+    ok('the offer starts the practice run',!!TUT&&!!G&&G.tut&&!vis('#title'));
+    $('#tut [data-tskip]').click();
+    // the menu button
+    const mb=$('#titleMenu [data-t="tut"]');
+    ok('Practice run sits right after New journey',!!mb&&!!mb.previousElementSibling&&mb.previousElementSibling.dataset.t==='new');
+    mb.click();
+    ok('Practice run starts from the menu button',!!TUT&&!!G&&G.tut&&G.phase==='leg'&&vis('#tut')&&!vis('#title')&&TUT.i===0&&!!$('#tut [data-tskip]'));
+    // skip from the middle
+    for(let t=0;t<30&&TUT.i<3;t+=.05){tutBot();tick(.05);}
+    const midStep=TUT.i;$('#tut [data-tskip]').click();
+    ok('Skip practice mid-run returns to the menu',midStep>=3&&!TUT&&!G&&vis('#title')&&!vis('#tut'),'from step '+(midStep+1));
+    // a whole practice run, every step through the real inputs
+    TUTMEM={};tutOffered=true;showTitle();$('#titleMenu [data-t="tut"]').click();
+    const seen=[];let maxDmg=0,minGap=1e9,held=null,kept=null,t=0;
+    for(;t<400&&TUT&&!TUT.endShown;t+=.05){
+      const id=TSTEPS[TUT.i].id;if(seen[seen.length-1]!==id)seen.push(id);
+      if(id==='read'&&held===null&&!vis('#modal')){$('#departBtn').click();held=G.phase==='station'&&G.stIdx===1;kept=runToKeep();}
+      tutBot();tick(.05);grab();
+      if(G){maxDmg=Math.max(maxDmg,G.damage);minGap=Math.min(minGap,gapKm(G));}
+    }
+    ok('a scripted player finishes every step',seen.join(',')===TSTEPS.map(s=>s.id).join(','),seen.length+' steps, '+t.toFixed(0)+' s');
+    ok('the end card shows',!!TUT&&TUT.endShown&&vis('#modal')&&!!modalFor&&!!modalFor.tutEnd&&!!$('#modalCard [data-tgo]')&&!vis('#tut'));
+    ok('finishing remembers it',tutSeen()==='done');
+    ok('depart waits for its lesson',held===true);
+    ok('practice is safe: no seam split, front held back',maxDmg===0&&minGap>=8,'closest '+minGap.toFixed(1)+' km');
+    ok('the cloud save skips a practice run',kept===null);
+    ok('someone boarded on the practice platform',G.pax.length>=1&&G.pax.every(p=>!p.secret));
+    $('#modalCard [data-ttitle]').click();
+    ok('end card goes back to the menu',!TUT&&!G&&vis('#title'));
+    tutOffered=false;showTitle();ok('no offer once finished',!vis('#modal'));
+    // over the red line: warned and walked back, never a split seam
+    $('#titleMenu [data-t="tut"]').click();
+    for(let k=0;k<1200&&!TUT.warned;k++){key(' ','Space');tick(.05);grab();}
+    ok('too long in the red: a warning, no split seam',TUT.warned&&G.damage===0&&/red line/.test($('#tut').innerText));
+    $('#tut [data-tskip]').click();
+  }finally{
+    store=realStore;clearRun=realClear;if(gb)gb.score=gbScore;else delete window.GLITCHBOX;
+  }
+  ok('practice saves, scores and unlocks nothing',writes.length===0&&scored===0&&JSON.stringify(NB)===nb0&&JSON.stringify(HSEEN)===hs0&&JSON.stringify(Object.entries(localStorage))===ls0,writes.join(',')||'clean');
+  ok('practice text: no em dashes, says CPU not AI',texts.size>8&&![...texts].some(x=>/[\u2014\u2013]|\bAI\b/.test(x)),texts.size+' cards');
 }
 
 if(DEBUG||SMOKE)window.__LT={get G(){return G;},set G(v){G=v;},newGame,step,shovel,depart,board,putOff,search,buyCoal,buyFood,coupleCar,uncouple,choose,eventOpts,openEvent,botRun,botDrive,botStation,botEvent,makePerson,seatPerson,EV,ST,LEGS,KM,SECRET,ROLE,startRun,showTitle,renderPanel,renderManifest,gapKm,gapH,endingId,drawRoute};
@@ -1539,6 +1828,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(SMOKE){try{smokeTest();}catch(e){document.title='SMOKE FAIL exception';const pre=document.createElement('pre');pre.id='smokeout';pre.textContent='SMOKE FAIL exception: '+e.message+'\n'+e.stack;document.body.appendChild(pre);}return;}
   idleScroll=22;showTitle();
   requestAnimationFrame(frame);
+  // #debugtut<N>: jump the practice run to step N with the scripted player (screenshots); N past the end = the end card
+  const tm=location.hash.match(/debugtut(\d+)/);
+  if(tm){OPT.mute=true;startTutorial();const n=+tm[1]-1;for(let t=0;t<400&&TUT&&!TUT.endShown&&(TUT.i<n||TUT.okT>0);t+=.05){tutBot();tick(.05);}}
   if(/debug/.test(location.hash)){const m=location.hash.match(/seed(\d+)/);if(/play/.test(location.hash)){startRun(m?+m[1]:42);
     if(/station/.test(location.hash)){hideModal();}
     if(/leg|event|end/.test(location.hash)){hideModal();for(const c of G.cands.slice(0,5))board(G,c.id);depart(G);for(let i=0;i<260;i++){botDrive(G,'steady');step(G,.1);if(G.event)break;}G.cars[1].t=-9;renderPanel(true);renderManifest(true);}
