@@ -132,6 +132,7 @@ body.touch #hud .inv{top:70px;bottom:auto}
 #co-k b{display:inline-block;min-width:19px;text-align:center;border:1px solid #4a463e;padding:0 4px;margin:0 2px;color:var(--bone);font-weight:600;font-size:11px;line-height:17px}
 #co-st{font-size:13px;line-height:1.45;margin-top:7px;color:var(--lift)}#co-st:empty{display:none}#co-st.bad{color:#ff7a6e}
 #tut-offer{z-index:21}#tut-offer .card{width:min(430px,100%)}
+@media (max-height:520px){#s-tutend .te-row{display:flex;gap:8px;align-items:stretch}#s-tutend .te-row .btn{flex:1;margin:4px 0}#s-tutend .te-row .btn small{display:none}}
 @media (max-height:520px){#coach{top:8px;padding:7px 12px 8px;width:min(440px,calc(100vw - 390px))}#co-tx{font-size:13px;margin-top:3px;line-height:1.35}#co-k{font-size:11px;margin-top:3px}#co-st{font-size:12px;margin-top:4px}}
 pre#smokeout{position:fixed;inset:0;z-index:99;overflow:auto;background:#000;color:#cfc;font-size:12px;padding:12px;white-space:pre-wrap}
 </style>
@@ -282,9 +283,9 @@ pre#smokeout{position:fixed;inset:0;z-index:99;overflow:auto;background:#000;col
     <h2>That is all of it</h2>
     <div class="sub">Down there, find every fuse and plug them all in. Then pull the lever, which is very loud, and get everyone into the lift cage before it leaves.</div>
     <div class="sub">The microphone is up to you. Turn it on in the menu and your real voice makes rings too. It hears those.</div>
-    <button class="btn big" id="te-online">Play online with friends<small>2 to 8 players, share a code</small></button>
+    <div class="te-row"><button class="btn big" id="te-online">Play online with friends<small>2 to 8 players, share a code</small></button>
     <button class="btn" id="te-solo">Play solo<small>just you and it</small></button>
-    <button class="btn" id="te-menu">Menu</button>
+    <button class="btn" id="te-menu">Menu</button></div>
   </div>
 </div>
 
@@ -540,7 +541,7 @@ function stepPlayer(g,p,dt){
 // Your breathing is a real sound, tiny, only heard from right beside you. Hold it (C) and it stops,
 // but after a few seconds your heart starts to pound loud enough to hear, and letting go is a gasp.
 function nearMon(g,p){let d=99;for(const mo of g.mons)d=Math.min(d,hyp(mo.x-p.x,mo.y-p.y));return d}
-function breathe(g,p,dt,mode){const B=T.breath,I=p.in;
+function breathe(g,p,dt,mode){const B=g.tut?TUT.breath:T.breath,I=p.in;
   if(p.held>0){const k=clamp((p.held-B.heart0)/(B.max-B.heart0),0,1);
     if(!I.hold||mode==='run'||p.held>=B.max){const over=p.held-B.heart0;if(over>0)playerSound(g,p,'heldgasp',(B.gasp0+over*B.gaspK*(p.held>=B.max?1.15:1))*(p.hid>=0?.8:1),clamp(.3+over*.09,.3,.85));else playerSound(g,p,'breath',B.nervous,.2);p.held=0;p.brCd=over>0?B.cd:.4;p.brT=over>0?1.1:2;return}
     p.held+=dt;if(p.held>B.heart0){p.hbT-=dt;if(p.hbT<=0){p.hbT=lerp(.95,.42,k);playerSound(g,p,'hbeat',lerp(.8,1.9,k),.3+.45*k)}}return}
@@ -1927,7 +1928,8 @@ function autoRoom(){const h=new URLSearchParams(HASH.replace(/^#/,''));const roo
 // ═══════════════════════════════ PRACTICE ═══════════════════════════════
 // One room and the real game, with a slow Listener that follows a script. A catch only replays the step.
 // It never ends a game, so nothing is saved, scored or unlocked; it only remembers that you did it (ping.tutorial).
-const TUT={seed:4242,start:[4.5,5.5],park:[12.5,12.5],pass:[6.5,6.5],fuse:[3.5,2.5]};
+// the practice lets you hold your breath a bit longer before your heart pounds, like its slower Listener
+const TUT={seed:4242,start:[4.5,5.5],park:[12.5,12.5],pass:[6.5,6.5],fuse:[3.5,2.5],breath:Object.assign({},T.breath,{heart0:4.8})};
 const TSTEPS=[
  {id:'walk',tx:'Walk around. Every step sends out a ring, and the walls light up where it hits.',k:'<b>W</b><b>A</b><b>S</b><b>D</b> to walk, the mouse to look (click the game first)',k2:'<b>W</b><b>A</b><b>S</b><b>D</b> to walk',kt:'the stick on the left walks, drag on the right to look',ok:'That ring is all you get to see down here.'},
  {id:'sneak',tx:'Now sneak. The rings get small, and it can barely hear them.',k:'hold <b>Shift</b> while you walk',kt:'push the stick only a little',ok:'Quiet. That is how you move when it is close.'},
@@ -1961,7 +1963,7 @@ const tutHome=mo=>mo.y<8.9?[[9.5,6.5],TUT.park]:[TUT.park];
 function tutCall(g,mo,x,y){if(tutLeg(g,mo,[[x,y]],'hunt'))hostSound(g,{x:mo.x,y:mo.y,r:7,n:'hunt',src:MSRC+mo.i,v:.9})}
 // a spot about two metres from you, in the open, that it can walk to without brushing past you
 function tutNear(g,me,mo){const m=g.m;
-  for(const [lo,hi,gap] of [[1.55,2.05,1.45],[1.4,2.4,1.25]]){let best=null;
+  for(const [lo,hi,gap] of [[1.7,2.05,1.65],[1.5,2.4,1.3]]){let best=null;
     for(let y=Math.floor(me.y)-3;y<=Math.floor(me.y)+3;y++)for(let x=Math.floor(me.x)-3;x<=Math.floor(me.x)+3;x++){if(solid(m,x,y)||inCage(m,x+.5,y+.5))continue;
       const px=x+.5,py=y+.5,d=hyp(px-me.x,py-me.y);if(d<lo||d>hi||!los(m,me.x,me.y,px,py))continue;const path=findPath(m,mo.x,mo.y,px,py);if(!path)continue;
       let mn=99,ax=mo.x,ay=mo.y;for(const n of path){mn=Math.min(mn,segD(me.x,me.y,ax,ay,n[0],n[1]));ax=n[0];ay=n[1]}if(mn<gap)continue;if(!best||path.length<best[2])best=[px,py,path.length]}
@@ -1981,7 +1983,7 @@ function tutOk(g){const t=g.tut;t.ph='ok';t.okT=t.i===TSTEPS.length-1?1.6:1.9;t.
 // it reached you: nothing happens to you, the step starts over and the card says why
 function tutCaught(g,p,mo){const t=g.tut;if(t.frz>0||t.ph==='end')return;if(t.ph==='ok'&&t.i+1<TSTEPS.length)tutBegin(g,t.i+1);
   const id=TSTEPS[t.i].id,L=g.m.lockers[0],door=L&&hyp(p.x-L.fx,p.y-L.fy)<.05,moved=mo.mem&&mo.mem.src===p.seat&&mo.mem.n==='step'&&mo.mem.t>=t.t0&&g.t-mo.mem.t<4;
-  const why=id==='throw'?'Throw a rock before it reaches you, and far from you.':id==='breath'?(moved?'It heard you move. Keep still and let it come.':'It heard you breathe. Hold your breath before it stops next to you.')
+  const why=id==='throw'?'Throw a rock before it reaches you, and far from you.':id==='breath'?(moved?'It heard you move. Keep still and let it come.':p.held>TUT.breath.heart0?'It heard your heart. Hold your breath only once it is close, not for long.':p.brCd>.5?'It heard you gasp. Let go only once it has walked off.':'It heard you breathe. Hold your breath before it stops next to you.')
     :id==='hide'?(door?'It heard the door. Get in before it is close, and stay in until it is gone.':'It heard you. Stay in the locker until it is gone.'):'Try that again.';
   t.fails++;t.caught++;t.frz=1.7;t.reset=0;tutSay(t,'It got you. '+why,true,7);
   hostSound(g,{x:mo.x,y:mo.y,r:16,n:'roar',src:MSRC+mo.i,v:1});snd('hit',.8,0,1,null,{wet:.1});if(R3&&V){R3.hit=RMO?.35:.9;V.shake=RMO?.2:.8}}
@@ -1991,7 +1993,7 @@ function tutMon(g,t,mo,me){const id=TSTEPS[t.i].id,act=t.ph==='do',d=hyp(mo.x-me
   const want=act&&(id==='throw'||(id==='breath'&&!t.close)||(id==='hide'&&t.hid&&!t.passed));
   if(mo.park){if(!want)return;mo.park=0;mo.st='wander';mo.path=[]}
   // right next to you it only stops for a moment, and if you are breathing then, it hears you
-  if(mo.st==='listen'&&t.mst!=='listen'&&id==='breath'&&act&&d<2.7){mo.stT=2;if(!(me.held>0))me.brT=Math.min(me.brT,.6)}
+  if(mo.st==='listen'&&t.mst!=='listen'&&id==='breath'&&act&&d<2.7){mo.stT=1.6;if(!(me.held>0))me.brT=.5}
   t.mst=mo.st;if(mo.st!=='wander'||mo.path.length)return;
   if(want){if(id==='throw'&&tutLeg(g,mo,[[me.x,me.y]]))return;   // it keeps looking for you
     if(id==='breath'){const sp=tutNear(g,me,mo);if(sp&&tutLeg(g,mo,[sp]))return}
@@ -2029,16 +2031,17 @@ function tutUI(g){const t=g.tut,S=TSTEPS[t.i],me=g.ps.find(p=>p.local),mo=g.mons
   let st='',bad=false;const d=hyp(mo.x-me.x,mo.y-me.y);
   if(t.msg){st=t.msg.txt;bad=t.msg.bad}
   else if(t.ph!=='do')st=S.ok;
-  else if(S.id==='breath'&&!mo.park){if(t.close&&me.held>0&&d>2.7)st='It is walking off. Let go.';else if(me.held>T.breath.heart0)st='Your heart is getting loud. Not much longer.';else if(d<3.4)st=me.held>0?'Keep holding.':'It is right next to you. Hold your breath.'}
+  else if(S.id==='breath'&&!mo.park){if(t.close&&me.held>0&&d>2.7)st='It is walking off. Let go.';else if(me.held>TUT.breath.heart0)st='Your heart is getting loud. Not much longer.';else if(d<3.4)st=me.held>0?'Keep holding.':'It is right next to you. Hold your breath.'}
   else if(S.id==='hide'){if(me.hid>=0)st=t.gone?'It is gone. Get out.':t.passed?'Wait.':'Stay in. It is coming past.';else if(t.hid&&!t.passed)st='Get back in. It is still coming.'}
-  const el=$('co-st');if(el.textContent!==st)el.textContent=st;el.classList.toggle('bad',bad)}
+  const el=$('co-st');if(el.textContent!==st)el.textContent=st;el.classList.toggle('bad',bad);
+  const ck=VW+'|'+VH+'|'+t.i+'|'+k+'|'+st;if(t.ck!==ck){t.ck=ck;const r=$('coach').getBoundingClientRect();t.cardR=[r.left,r.right,r.bottom]}}
 // what the step is about, if it is a place: [x, y, height to point at, colour]
 function tutTarget(g){const t=g.tut,id=TSTEPS[t.i].id,me=g.ps.find(p=>p.local);if(t.ph!=='do'||t.frz>0||!me)return null;
   if(id==='hide'&&!t.gone){const L=g.m.lockers[0];return [L.x,L.y,2.3,'#e8e2d0']}
   if(id==='fuse'){const f=g.items.find(i=>i.k==='fuse');return f?[f.x,f.y,.45,LCOL]:null}
   if(id==='panel'&&me.fuse)return [g.m.panel.x,g.m.panel.y,1.95,LCOL];return null}
 function tutMark(g,proj,yaw,cam){const mk=tutTarget(g);if(!mk)return;const c=V.clock,col=mk[3],s=proj(mk[0],mk[1],mk[2]);cx.lineWidth=2;cx.strokeStyle=hexA(col,.85);
-  if(s&&s[0]>10&&s[0]<VW-10&&s[1]>10&&s[1]<VH-10){const y=s[1]-6-4*Math.sin(c*3.5);for(const o of [0,7]){cx.beginPath();cx.moveTo(s[0]-8,y-9-o);cx.lineTo(s[0],y-1-o);cx.lineTo(s[0]+8,y-9-o);cx.stroke()}
+  if(s&&s[0]>10&&s[0]<VW-10&&s[1]>10&&s[1]<VH-10){const R=g.tut.cardR;let y=s[1]-6-4*Math.sin(c*3.5);if(R&&s[0]>R[0]-30&&s[0]<R[1]+30)y=Math.max(y,R[2]+38);for(const o of [0,7]){cx.beginPath();cx.moveTo(s[0]-8,y-9-o);cx.lineTo(s[0],y-1-o);cx.lineTo(s[0]+8,y-9-o);cx.stroke()}
     cx.fillStyle=hexA(col,.75);cx.font='11px IBM Plex Mono';cx.textAlign='center';cx.fillText(Math.max(1,Math.round(hyp(mk[0]-cam.position.x,mk[1]-cam.position.z)))+' m',s[0],y-23);return}
   const rel=angD(yaw,Math.atan2(mk[1]-cam.position.z,mk[0]-cam.position.x)),px=VW/2+Math.sin(rel)*VW*.36,py=VH/2-Math.cos(rel)*VH*.3;
   cx.save();cx.translate(px,py);cx.rotate(rel);for(const o of [0,8]){cx.beginPath();cx.moveTo(-12,6-o);cx.lineTo(0,-6-o);cx.lineTo(12,6-o);cx.stroke()}cx.restore()}
@@ -2385,9 +2388,9 @@ function smoke(){const out=[];let pass=0,fail=0;const ok=(c,msg)=>{if(c)pass++;e
      CAM.init=false;render();cv.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'mouse',button:0,clientX:VW/2+(tg[0]-CAM.x)*CAM.s,clientY:VH/2+(tg[1]-CAM.y)*CAM.s,bubbles:true}));
      run(4,()=>t.ph==='ok');ok(t.i===3&&t.ph==='ok'&&hyp(mo.tx-tg[0],mo.ty-tg[1])<1.2,'  ...a rock thrown far from you (left click) pulls it away');next(3);
      const c5=t.caught;let hold=false,close=false;
-     for(let i=0;i<45*30&&t.i===4;i++){const d=hyp(mo.x-me.x,mo.y-me.y);if(!hold&&t.ph==='do'&&!mo.park&&d<3.3){kev('KeyC',true);hold=true}if(hold&&d<2.7&&mo.st==='listen')close=true;
-       if(hold&&close&&d>3&&mo.st!=='listen'){kev('KeyC',false);hold=false}tick(1/30)}if(hold)kev('KeyC',false);
-     ok(t.i===5&&close&&t.caught===c5,'practice 5, breath: keep still, hold C while it stops right next to you, let go once it walks off');
+     for(let i=0;i<45*30&&t.i===4;i++){const d=hyp(mo.x-me.x,mo.y-me.y);if(!hold&&!close&&t.ph==='do'&&!mo.park&&d<4.2){kev('KeyC',true);hold=true}if(hold&&d<2.7&&mo.st==='listen')close=true;
+       if(hold&&close&&mo.st!=='listen'){kev('KeyC',false);hold=false}tick(1/30)}if(hold)kev('KeyC',false);
+     ok(t.i===5&&close&&t.caught===c5,'practice 5, breath: keep still, hold C from 4 m away while it stops next to you, let go as it turns away');
      const L=G.m.lockers[0];walkTo(L.fx,L.fy);tap('KeyE');run(.5);ok(t.i===5&&me.hid===0,'practice 6, hide: E at the locker gets you in');
      run(40,()=>t.gone);ok(t.passed&&t.gone&&me.hid===0&&t.caught===c5,'  ...it comes in, stops right in front of the locker, and leaves');
      tap('KeyE');run(3,()=>t.ph==='ok');ok(t.i===5&&t.ph==='ok'&&me.hid<0,'  ...E again once it is gone gets you out');next(5);
