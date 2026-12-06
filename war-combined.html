@@ -210,6 +210,7 @@
   #tutcard{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--amber);padding:8px 13px 11px;box-shadow:0 2px 0 #0006}
   #tutcard .head{display:flex;justify-content:space-between;align-items:center;gap:10px}
   #tutstep{font:800 11px var(--ui);letter-spacing:.2em;color:var(--dim);white-space:nowrap}
+  #tutstep b{font-weight:800;color:var(--khaki)}
   #tutskip{pointer-events:auto;background:#1b2114;border:1px solid var(--line2);color:var(--khaki);font:800 11px var(--ui);letter-spacing:.14em;padding:5px 10px;cursor:pointer}
   #tutskip:hover{background:#262e1c}
   #tuttitle{font:900 24px/1 var(--stencil);letter-spacing:.06em;color:#f3ead0;margin-top:3px}
@@ -234,7 +235,9 @@
   @media (max-width:720px),(max-height:520px){
     #tutoffer{font-size:12.5px;padding:6px 12px 7px} #tutoffer b{font-size:17px}
     button.again.tutbtn{font-size:17px;padding:6px 18px 5px}
-    #tutcard{padding:6px 10px 8px}
+    #tutcard{padding:6px 10px 8px;position:relative}
+    #tutcard .head{position:absolute;top:6px;right:9px} #tutstep .lbl{display:none} #tutskip{padding:4px 8px}
+    #tuttitle{padding-right:150px;margin-top:0}
     #tuttitle{font-size:19px} #tuttext{font-size:13px;margin-top:2px} #tutkeys{font-size:12px;margin-top:3px} #tutnote{font-size:12.5px;margin-top:3px}
     #tutkeys kbd{font-size:11px;padding:0 5px}
     button.again#tutact{font-size:16px;padding:5px 16px 4px;margin-top:5px}
@@ -321,7 +324,7 @@
 <!-- BASIC TRAINING coach card -->
 <div id="tut" class="hide">
   <div id="tutcard">
-    <div class="head"><span id="tutstep">BASIC TRAINING</span><button id="tutskip" type="button">EXIT TRAINING</button></div>
+    <div class="head"><span id="tutstep"><span class="lbl">BASIC TRAINING&nbsp; </span><b id="tutnum"></b></span><button id="tutskip" type="button">EXIT TRAINING</button></div>
     <div id="tuttitle"></div>
     <div id="tuttext"></div>
     <div id="tutkeys"></div>
@@ -4848,8 +4851,8 @@ function update(){
   // camera follow (or a slow drift over the battle on the menu)
   if(attract){ const a=gtime*0.0012, fx=WORLD/2+Math.cos(a)*1400, fy=WORLD/2+Math.sin(a*1.3)*1000;
     cam.x+=(fx-VW/2-cam.x)*0.02; cam.y+=(fy-VH/2-cam.y)*0.02; }
-  else if(player){ const lead=player.spec.cls==='plane'?120:40;
-    const tx=player.x+Math.cos(player.ang)*lead-W/(2*CAM_ZOOM), ty=player.y+Math.sin(player.ang)*lead-H/(2*CAM_ZOOM);
+  else if(player){ const lead=player.spec.cls==='plane'?120:40, to=TUT?tutCam():null;
+    const tx=player.x+Math.cos(player.ang)*lead-W/(2*CAM_ZOOM)+(to?to.x:0), ty=player.y+Math.sin(player.ang)*lead-H/(2*CAM_ZOOM)+(to?to.y:0);
     cam.x+=(tx-cam.x)*0.1; cam.y+=(ty-cam.y)*0.1;
     cam.x=clamp(cam.x,0,WORLD-W/CAM_ZOOM); cam.y=clamp(cam.y,0,WORLD-H/CAM_ZOOM);
   }
@@ -5035,6 +5038,7 @@ function beginAttract(){ // the menu sits over a live CPU battle
 function startGame(key){
   initAudio();
   if(TUT)tutLeave();
+  if(!document.getElementById('tutoffer').classList.contains('hide')){ tutMark('skipped'); tutOffer(); }   // picked a vehicle instead: the offer was declined
   attract=false;
   showScreen(null);
   ents=[];shells=[];parts=[];bombs=[];floaters=[];missiles=[];artCd=0;feedItems=[];renderFeed();
@@ -5129,7 +5133,7 @@ const TUT_STEPS=[
   { title:'DRIVE', text:'Drive your M60 Patton to the yellow marker.',
     keys:'<i>'+KB('W')+KB('S')+' drive</i><i>'+KB('A')+KB('D')+' turn</i>',
     touch:'Left thumb: push the way you want to go.',
-    enter:T=>{ T.mark={x:T.F.x-200,y:T.F.y+60,r:75}; },
+    enter:T=>{ T.mark={x:T.F.x-60,y:T.F.y+100,r:75}; },
     check:T=>Math.hypot(player.x-T.mark.x,player.y-T.mark.y)<T.mark.r,
     done:'Good. Every tank and ship drives like this.' },
   { title:'AIM AND FIRE', text:'The red Tiger II is your target. Shoot it in the front.',
@@ -5141,7 +5145,7 @@ const TUT_STEPS=[
   { title:'HIT THE SIDE', text:'Drive round to the marker at its side and fire again.',
     keys:'<i>'+KB('W')+KB('A')+KB('S')+KB('D')+' drive</i><i>'+KB('Click')+' fire</i>',
     touch:'Left thumb drives, right thumb fires.',
-    enter:T=>{ T.arcs=true; T.mark={x:T.F.x-330,y:T.F.y-380,r:85}; },
+    enter:T=>{ T.arcs=true; T.mark={x:T.F.x+380,y:T.F.y-250,r:80}; },
     shot:(T,pen)=>{ if(pen)return true; T.note='Bounced off the front. Get further round to its side.'; },
     done:'PEN! Sides and rear are thinner. Keep your own front toward enemies.' },
   { title:'BREAK A PART', text:'Hit its side again. A shot that goes in can knock out the engine, gun or tracks.',
@@ -5151,7 +5155,7 @@ const TUT_STEPS=[
     check:T=>T.target.mods.tracks>0, hold:160, hiDone:'mods',
     done:'Tracks out, so it can\'t move for a bit. Your own parts show here.' },
   { title:'TAKE THE POINT', text:'Drive into the ALPHA circle and stay inside until it turns blue.',
-    enter:T=>{ cps=[{x:T.F.x+330,y:T.F.y+120,r:150,name:'ALPHA',owner:'neutral',cap:0}]; hudCache={}; T.flag=true; },
+    enter:T=>{ cps=[{x:T.F.x-150,y:T.F.y-360,r:150,name:'ALPHA',owner:'neutral',cap:0}]; hudCache={}; T.flag=true; },
     check:()=>!!cps[0]&&cps[0].owner==='blue', hi:'cpstrip', hold:140,
     done:'ALPHA is yours. Points you hold score for your team and repair you.' },
   { title:'SWITCH VEHICLE', text:'In a battle you pick a vehicle each time you respawn. Try a plane now.',
@@ -5160,8 +5164,8 @@ const TUT_STEPS=[
   { title:'FLY', text:'Planes never stop moving. Turn round and fly through the ring.',
     keys:'<i>'+KB('Mouse')+' steer</i><i>'+KB('W')+' faster</i><i>'+KB('S')+' slower</i>',
     touch:'Left thumb steers. Push further to go faster.',
-    enter:T=>{ const p=player, b=p.ang+Math.PI, sd=b+Math.PI/2;
-      T.ring={x:clamp(p.x+Math.cos(b)*650+Math.cos(sd)*260,400,WORLD-400),y:clamp(p.y+Math.sin(b)*650+Math.sin(sd)*260,400,WORLD-400),r:95}; },
+    enter:T=>{ const p=player, c=Math.cos(p.ang), dir=c>0.25?-1:c<-0.25?1:(T.F.x>p.x?1:-1);   // off to the side you are not heading, at about your height
+      T.ring={x:clamp(p.x+dir*620,400,WORLD-400),y:clamp(p.y+(T.F.y-p.y)*0.4,400,WORLD-400),r:95}; },
     check:T=>Math.hypot(player.x-T.ring.x,player.y-T.ring.y)<T.ring.r, hold:110,
     done:'Nice flying. Only planes and AA guns can hit you up there.' }
 ];
@@ -5185,8 +5189,8 @@ function tutStart(){
   ents=[];shells=[];parts=[];bombs=[];floaters=[];missiles=[];wrecks=[];decals=[];cps=[];artCd=0;feedItems=[];renderFeed();
   SCORE.blue=SCORE.red=0; SCORE.over=false; myKills=0; Object.assign(STATS,{deaths:0,caps:0,t0:gtime});
   teamType.blue='medium';
-  player=makeVeh('medium','blue',F.x+120,F.y+430); player.ai=false; player.tutHold=true;
-  const t=makeVeh('heavy','red',F.x,F.y-380); t.ai=false; t.tutHold=true; t.tutMod=''; t.smokePopped=true; t.ang=t.tang=Math.PI/2;
+  player=makeVeh('medium','blue',F.x-430,F.y-120); player.ai=false; player.tutHold=true; player.ang=player.tang=0;
+  const t=makeVeh('heavy','red',F.x+380,F.y); t.ai=false; t.tutHold=true; t.tutMod=''; t.smokePopped=true; t.ang=t.tang=Math.PI;
   ents.push(player,t);
   TUT={F,target:t,step:-1,t:0,wait:0,note:'',doneTxt:'',touch:null,mark:null,ring:null,arcs:false,aim:false,flag:false};
   document.body.classList.add('tut');
@@ -5226,7 +5230,7 @@ function tutTick(){
 function tutCard(){
   const T=TUT; if(!T)return; const st=TUT_STEPS[T.step]; if(!st)return; T.touch=TOUCH.on;
   const q=id=>document.getElementById(id);
-  q('tutstep').textContent='BASIC TRAINING  '+(T.step+1)+' / '+TUT_STEPS.length;
+  q('tutnum').textContent=(T.step+1)+' / '+TUT_STEPS.length;
   q('tuttitle').textContent=st.title; q('tuttext').textContent=st.text;
   q('tutkeys').innerHTML=TOUCH.on?(st.touch||''):(st.keys||'');
   const n=q('tutnote'); n.textContent=T.doneTxt||T.note||''; n.className=T.doneTxt?'done':T.note?'warn':'';
@@ -5242,12 +5246,25 @@ function tutLayout(){
   const gap=TOUCH.on?Math.min(220,W*0.26):0;
   let cw=Math.min(460,W-24), left, bottom=12;
   if(st.width>0&&st.bottom>H-40&&st.left>W*0.25){        // status centred at the bottom (portrait phones): sit above it and the sticks
-    bottom=H-Math.min(st.top,TOUCH.on?H-Math.min(110,H*0.26)-66:st.top)+8; left=(W-cw)/2; }
+    const tb=document.getElementById('tbtns').getBoundingClientRect();
+    bottom=H-Math.min(st.top,TOUCH.on?H-Math.min(110,H*0.26)-66:st.top,TOUCH.on&&tb.height>0?tb.top:H)+8; left=(W-cw)/2; }
   else { cw=Math.min(cw,W-2*gap); left=(W-cw)/2;
     if(st.width>0&&st.bottom>H-40){                        // status at the bottom left: slide right of it
       const l2=Math.max(left,st.right+12), w2=Math.min(cw,W-l2-12);
       if(w2>=300){ left=l2; cw=w2; } else { bottom=H-st.top+8; } } }
   el.style.left=left+'px'; el.style.width=cw+'px'; el.style.bottom=bottom+'px'; el.style.transform='none';
+}
+// training camera: frame you, the objective and (while armor is the lesson) the target, in the view above the coach card
+function tutCam(){
+  const T=TUT, el=document.getElementById('tut'), ch=el.classList.contains('hide')?0:el.offsetHeight+12, top=56;
+  const vw=W/CAM_ZOOM, vh=Math.max(120,H-ch-top)/CAM_ZOOM, m=60/CAM_ZOOM;
+  let ox=0, oy=(ch-top)/2/CAM_ZOOM;
+  const pts=[], o=tutObjective(); if(o)pts.push(o); if(T.arcs&&T.target&&!T.target.dead)pts.push(T.target);
+  if(player&&pts.length){ let x0=player.x,x1=player.x,y0=player.y,y1=player.y;
+    for(const p of pts){ if(Math.abs(p.x-player.x)>vw*1.2||Math.abs(p.y-player.y)>vh*1.6)continue;
+      x0=Math.min(x0,p.x); x1=Math.max(x1,p.x); y0=Math.min(y0,p.y); y1=Math.max(y1,p.y); }
+    ox+=clamp((x0+x1)/2-player.x,-(vw/2-m),vw/2-m); oy+=clamp((y0+y1)/2-player.y,-Math.max(0,vh/2-m),Math.max(0,vh/2-m)); }
+  return {x:ox,y:oy};
 }
 function tutObjective(){ const T=TUT; if(!T)return null;
   if(T.ring)return T.ring; if(T.mark)return T.mark;
@@ -5260,7 +5277,7 @@ function tutDrawWorld(){   // world space
   const T=TUT, k=1/CAM_ZOOM, pul=0.5+0.5*Math.sin(gtime*0.12), t=T.target;
   ctx.save();
   if(T.arcs&&t&&!t.dead){   // armor plates: thick front, thin sides and rear
-    const R=t.spec.sz*1.95; ctx.lineCap='butt'; ctx.lineWidth=5*k; ctx.globalAlpha=0.9;
+    const R=t.spec.sz*2.3; ctx.lineCap='butt'; ctx.lineWidth=5*k; ctx.globalAlpha=0.9;
     ctx.strokeStyle='#f0553f'; ctx.beginPath(); ctx.arc(t.x,t.y,R,t.ang-Math.PI/3,t.ang+Math.PI/3); ctx.stroke();
     ctx.strokeStyle='#a9d65e'; ctx.beginPath(); ctx.arc(t.x,t.y,R,t.ang+Math.PI/3+0.07,t.ang+TAU-Math.PI/3-0.07); ctx.stroke();
     ctx.font='800 '+(13*k)+'px "Sofia Sans Condensed",sans-serif'; ctx.textAlign='center'; ctx.lineWidth=3.5*k; ctx.strokeStyle='rgba(0,0,0,.75)';
@@ -5272,7 +5289,6 @@ function tutDrawWorld(){   // world space
     ctx.beginPath(); ctx.arc(m.x,m.y,m.r,0,TAU); ctx.stroke(); ctx.setLineDash([]);
     tutChevron(m.x,m.y-m.r-8*k-6*pul*k,k); }
   if(T.flag&&cps[0]&&cps[0].owner!=='blue')tutChevron(cps[0].x+2,cps[0].y-44-6*pul*k,k);
-  if(T.aim&&t&&!t.dead)tutChevron(t.x,t.y-t.spec.sz*ART_SCALE*0.8-28*k-6*pul*k,k);
   ctx.restore();
 }
 function tutDrawScreen(){   // screen space: minimap ring + an arrow at the screen edge when the objective is off-screen
@@ -5333,7 +5349,7 @@ if(!/smoke/.test(location.hash))requestAnimationFrame(loop);
 <script>
 // ================= #smoke: headless self-test =================
 if(/smoke/.test(location.hash))(async function(){
-  const R=[]; let errs=[];
+  const R=[]; let errs=[]; const TUT_KEEP=localStorage.getItem(TUT_KEY);   // the player's own training flag, put back at the end
   addEventListener('error',e=>errs.push(e.message));
   const ok=(name,cond,info)=>R.push((cond?'ok   ':'FAIL ')+name+(info!==undefined?'  ['+info+']':''));
   const step=n=>{ for(let i=0;i<n;i++)update(); };
@@ -5457,14 +5473,16 @@ if(/smoke/.test(location.hash))(async function(){
     ok('the classified airframe can still be declassified',SECRET.ngad&&!!document.querySelector('#picker .card[data-key="ngad"]'));
     startGame('ngad'); launchRound(); mouse.down=true; step(30); mouse.down=false; render(); ok('the declassified airframe flies',!player.dead&&isFinite(player.x)); }
   // --- basic training ---
-  { const KEY=TUT_KEY, keep=localStorage.getItem(KEY);
+  { const KEY=TUT_KEY;
     const snap=()=>{ const o={}; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k!==KEY)o[k]=localStorage.getItem(k); } return JSON.stringify(o); };
     beginAttract(); showScreen('start'); localStorage.removeItem(KEY); tutOffer();
     ok('training: first launch offers it',vis('tutoffer')&&vis('tutofferskip')&&vis('tutbtn'));
     document.getElementById('tutofferskip').click();
     ok('training: skipping the offer is remembered',localStorage.getItem(KEY)==='skipped'&&!vis('tutoffer')&&vis('tutbtn'));
     tutOffer(); ok('training: no offer once skipped',!vis('tutoffer'));
-    localStorage.removeItem(KEY); tutOffer();
+    localStorage.removeItem(KEY); tutOffer(); document.querySelector('#picker .card[data-key="light"]').click();
+    ok('training: picking a vehicle instead declines the offer',localStorage.getItem(KEY)==='skipped'&&!vis('tutoffer')&&planMode);
+    beginAttract(); showScreen('start'); localStorage.removeItem(KEY); tutOffer();
     const ls0=snap(), gb0=window.GBSave&&GBSave.peek?JSON.stringify(GBSave.peek()):'', sec0=SECRET.ngad; let saveLeak=0, deaths=0;
     const pe=(type,id,x,y)=>cv.dispatchEvent(new PointerEvent(type,{pointerId:id,pointerType:'touch',clientX:x,clientY:y,bubbles:true}));
     const scr=(x,y)=>({x:(x-cam.x)*CAM_ZOOM,y:(y-cam.y)*CAM_ZOOM});
@@ -5521,11 +5539,12 @@ if(/smoke/.test(location.hash))(async function(){
     document.getElementById('tutskip').click();
     ok('training: EXIT TRAINING mid-way returns to the menu',vis('start')&&!TUT&&!vis('tut')&&attract&&localStorage.getItem(KEY)==='skipped');
     ok('training: never saves, scores or unlocks anything',saveLeak===0&&snap()===ls0&&(window.GBSave&&GBSave.peek?JSON.stringify(GBSave.peek()):'')===gb0&&SECRET.ngad===sec0,saveLeak);
-    if(keep===null)localStorage.removeItem(KEY); else localStorage.setItem(KEY,keep); }
+  }
   // --- layout ---
   { startGame('medium'); launchRound(); hudTick(); const r=document.getElementById('score').getBoundingClientRect();
     ok('score strip clears the arcade menu button',r.left>100||r.top>50,Math.round(r.left)+','+Math.round(r.top)); }
   }catch(e){ R.push('FAIL exception: '+e.message+' @ '+(e.stack||'').split('\n')[1]); }
+  if(TUT_KEEP===null)localStorage.removeItem(TUT_KEY); else localStorage.setItem(TUT_KEY,TUT_KEEP);
   ok('no script errors',errs.length===0&&!errbar(),errs.slice(0,3).join(' | ')+errbar());
   const pass=R.filter(r=>r.startsWith('ok')).length;
   document.title=(pass===R.length?'SMOKE PASS ':'SMOKE FAIL ')+pass+'/'+R.length;
