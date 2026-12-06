@@ -154,7 +154,7 @@ pre#smokeout{position:fixed;inset:0;z-index:99;overflow:auto;background:#000;col
   <div class="card">
     <h1>PING</h1>
     <div class="sub">It is completely dark down here. You only see what your sounds bounce off: footsteps, claps, a rock you throw. The thing in the pump station is blind too. It hears every one of them.</div>
-    <button class="btn big" id="b-online">Play online with friends<small>2 to 4 players, share a code</small></button>
+    <button class="btn big" id="b-online">Play online with friends<small>2 to 8 players, share a code</small></button>
     <button class="btn" id="b-solo">Play solo<small>just you and it</small></button>
     <button class="btn" id="b-mic">Microphone: off<small>your real voice makes noise in the game, and it hears you. Nothing is recorded or sent, only how loud you are.</small></button>
     <button class="btn hidden" id="b-notes">What they wrote<small id="b-notes-n"></small></button>
@@ -322,10 +322,14 @@ const SECTORS=[
   {id:3,name:'Sump 9',lockers:3,pumps:1,par:360,clocks:2,desc:'Four fuses. The second one down here does not hear. It sees light.',kinds:['ear','eye'],w:60,h:44,rooms:14,fuses:4,mons:2,bottles:6,rocks:14,grate:.3,spd:.9},
   {id:4,name:'The Cistern',lockers:3,pumps:0,par:420,clocks:2,desc:'Flooded. Wading is loud, and a rock in the water is gone. Both of them are down here.',w:56,h:42,rooms:13,fuses:4,mons:2,kinds:['ear','eye'],bottles:5,rocks:13,grate:.1,spd:.9,water:.4}
 ];
-const PCOL=['#e8e2d0','#7fd6c8','#f0b35a','#e58aa8'];
+// up to 8 players (seats 0-7), one colour each
+const PCOL=['#e8e2d0','#7fd6c8','#f0b35a','#e58aa8','#a99bff','#a8dd66','#5fb8ff','#ff6fd8'];
+const NSEAT=PCOL.length;
 const MCOL='#ff3b2f',LCOL='#ffd36b',WCOL='#8b97a6';
-// colour index for a sound: 0-3 players, 4 monster, 5 lift/panel, 6 world
-const SCOL=[...PCOL,MCOL,LCOL,WCOL];
+// colour index for a sound: 0-7 players, 8 monster, 9 lift/panel, 10 world
+const SCOL=[...PCOL,MCOL,LCOL,WCOL],CM=NSEAT,CL=NSEAT+1,CW=NSEAT+2;
+// sound src: a seat 0-7, MSRC+i monster i, -1 world, -2 lift, -3 clock
+const MSRC=NSEAT;
 
 // ═══════════════════════════════ SOUND ═══════════════════════════════
 // Real CC0 recordings (see sfx/CREDITS-ping.txt), one sprite. Nothing plays unless something happens.
@@ -449,12 +453,14 @@ function inCage(m,x,y){const c=m.cage;return x>=c.x&&x<c.x+c.w&&y>=c.y&&y<c.y+c.
 
 // ═══════════════════════════════ GAME STATE ═══════════════════════════════
 // The host (or solo) runs the Listener, the items, the lift and who is down. Everybody moves themselves.
+// where each seat starts, around the middle of the first room (every room is at least 5 x 4)
+const SPAWNO=[[-.6,0],[.6,0],[-1.2,1],[1.2,1],[-1.2,-1],[1.2,-1],[0,1.3],[0,-1.2]];
 function makeGame(sec,seed,seats,role){
   const m=genMap(sec,seed),S=SECTORS[sec];
   const g={sec,seed,m,role,t:0,frame:0,ev:[],items:m.items.map(i=>Object.assign({},i)),nid:m.nid,proj:[],ps:[],mons:[],
     lift:{need:S.fuses,filled:0,armed:false,t:0,gone:false},agit:0,ended:null,dripT:m.drips.map(d=>d.t),pumpT:(m.pumps||[]).map(q=>q.t)};
   const sp=m.rooms[m.spawnRoom];
-  seats.forEach((s,i)=>{const x=sp.cx+.5+(i%2?1:-1)*(i>1?1.2:.6),y=sp.cy+.5+(i>1?1:0);
+  seats.forEach((s,i)=>{const o=SPAWNO[i%SPAWNO.length],x=sp.cx+.5+o[0],y=sp.cy+.5+o[1];
     g.ps.push({seat:s.seat,name:s.name,cid:s.cid,local:!!s.local,bot:s.bot||null,x:solidAt(m,x,y)?sp.cx+.5:x,y:solidAt(m,x,y)?sp.cy+.5:y,a:0,mv:'still',st:'ok',bleed:0,rev:0,
       rocks:2,bottles:0,clocks:0,fuse:0,hid:-1,sel:'rock',stepAcc:0,clapCd:0,useWas:0,held:0,brT:1+i*.7,hbT:0,brCd:0,in:{mx:0,my:0,mode:'walk',u:0,hold:0},seen:now()})});
   g.stats={};for(const p of g.ps)g.stats[p.seat]={cl:0,th:0,ca:0,rv:0,fz:0};
@@ -467,11 +473,11 @@ function P(g,seat){return g.ps.find(p=>p.seat===seat)}
 function freeSpot(m,cx,cy){if(!solid(m,cx,cy))return [cx+.5,cy+.5];for(let r=1;r<8;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++)if(Math.max(Math.abs(dx),Math.abs(dy))===r&&!solid(m,cx+dx,cy+dy))return [cx+dx+.5,cy+dy+.5];return [cx+.5,cy+.5]}
 
 // ═══════════════════════════════ SOUNDS IN THE WORLD ═══════════════════════════════
-// s = {x,y,r,n (sprite name or group), src (seat 0-3, 4+i monster i, -1 world, -2 lift), v}
+// s = {x,y,r,n (sprite name or group), src (seat 0-7, MSRC+i monster i, -1 world, -2 lift), v}
 function hostSound(g,s){
   if(s.n==='clap'&&g.stats&&g.stats[s.src]&&!s.mim)g.stats[s.src].cl++;
   // its own copies of your sounds are not news to it (or to the other one)
-  if(!s.mim)for(const mo of g.mons){if(mo.kind==='eye'){if(s.src<4&&s.r>=T.seer.min)seeLight(g,mo,s)}else if((s.src>=0&&s.src<4)||s.src===-2||s.src===-3)monHear(g,mo,s)}
+  if(!s.mim)for(const mo of g.mons){if(mo.kind==='eye'){if(s.src<MSRC&&s.r>=T.seer.min)seeLight(g,mo,s)}else if((s.src>=0&&s.src<MSRC)||s.src===-2||s.src===-3)monHear(g,mo,s)}
   const ev=['s',r2(s.x),r2(s.y),r2(s.r),s.n,s.src,r2(s.v==null?1:s.v)];if(s.mim)ev.push(1);g.ev.push(ev);
   present(g,s,false)}
 // a sound made by a player this machine moves
@@ -549,7 +555,7 @@ function onRevived(g,p){}
 function dropFuse(g,p){if(!p.fuse)return;p.fuse=0;g.items.push({id:g.nid++,k:'fuse',x:p.x,y:p.y});g.itv=(g.itv|0)+1}
 function downPlayer(g,p,mo){if(g.log)g.log.push('t'+Math.round(g.t)+' '+p.name+' caught, it was '+mo.st+', player '+p.mv+(p.bot?' '+(p.bot.why||''):''));p.st='down';p.bleed=T.bleed;p.rev=0;if(g.stats&&g.stats[p.seat])g.stats[p.seat].ca++;
   dropFuse(g,p);
-  g.ev.push(['dn',p.seat]);hostSound(g,{x:p.x,y:p.y,r:6,n:'hit',src:p.seat,v:1});hostSound(g,{x:mo.x,y:mo.y,r:16,n:'roar',src:4+mo.i,v:1})}
+  g.ev.push(['dn',p.seat]);hostSound(g,{x:p.x,y:p.y,r:6,n:'hit',src:p.seat,v:1});hostSound(g,{x:mo.x,y:mo.y,r:16,n:'roar',src:MSRC+mo.i,v:1})}
 
 // ═══════════════════════════════ THE LISTENER ═══════════════════════════════
 function monHear(g,mo,s){if(mo.st==='feed')return;const d=hyp(s.x-mo.x,s.y-mo.y);
@@ -558,10 +564,10 @@ function monHear(g,mo,s){if(mo.st==='feed')return;const d=hyp(s.x-mo.x,s.y-mo.y)
   const pri=s.r/(d+2);if(mo.tAge<2.5&&pri<mo.tPri*.6)return;
   const hunt=d<T.mon.huntNear||s.r>=T.mon.huntLoud;const was=mo.st;
   const path=findPath(g.m,mo.x,mo.y,s.x,s.y);if(!path)return;
-  mo.path=path;mo.tx=s.x;mo.ty=s.y;mo.tPri=pri;mo.tAge=0;mo.st=hunt?'hunt':'go';mo.pass=0;mo.tVoice=s.n==='voice';{const hp=s.src>=0&&s.src<4?g.ps.find(q=>q.seat===s.src&&q.hid>=0):null;mo.heardLk=hp?hp.hid:-1}
-  if(s.src>=0&&s.src<4&&(s.n==='clap'||s.n==='step'))mo.mem={n:s.n,src:s.src,t:g.t};
-  if(hunt&&was!=='hunt')hostSound(g,{x:mo.x,y:mo.y,r:7,n:'hunt',src:4+mo.i,v:.9});
-  else if(!hunt&&(was==='wander'||was==='listen')&&mo.R()<.5)hostSound(g,{x:mo.x,y:mo.y,r:4,n:'growl',src:4+mo.i,v:.6})}
+  mo.path=path;mo.tx=s.x;mo.ty=s.y;mo.tPri=pri;mo.tAge=0;mo.st=hunt?'hunt':'go';mo.pass=0;mo.tVoice=s.n==='voice';{const hp=s.src>=0&&s.src<MSRC?g.ps.find(q=>q.seat===s.src&&q.hid>=0):null;mo.heardLk=hp?hp.hid:-1}
+  if(s.src>=0&&s.src<MSRC&&(s.n==='clap'||s.n==='step'))mo.mem={n:s.n,src:s.src,t:g.t};
+  if(hunt&&was!=='hunt')hostSound(g,{x:mo.x,y:mo.y,r:7,n:'hunt',src:MSRC+mo.i,v:.9});
+  else if(!hunt&&(was==='wander'||was==='listen')&&mo.R()<.5)hostSound(g,{x:mo.x,y:mo.y,r:4,n:'growl',src:MSRC+mo.i,v:.6})}
 // The pale one: deaf, but it sees every ring of light that has a clear line to it, and anyone standing lit inside one.
 function seeLight(g,mo,s){if(mo.st==='feed')return;const m=g.m,d=hyp(s.x-mo.x,s.y-mo.y);
   if(d>s.r*T.seer.rangeK+T.seer.range||!los(m,mo.x,mo.y,s.x,s.y))return;
@@ -570,7 +576,7 @@ function seeLight(g,mo,s){if(mo.st==='feed')return;const m=g.m,d=hyp(s.x-mo.x,s.
   const tx=tgt?tgt.x:s.x,ty=tgt?tgt.y:s.y,pri=(tgt?20:s.r)/(hyp(tx-mo.x,ty-mo.y)+2);if(mo.tAge<2.5&&pri<mo.tPri*.6)return;
   const path=findPath(m,mo.x,mo.y,tx,ty);if(!path)return;const was=mo.st;
   mo.path=path;mo.tx=tx;mo.ty=ty;mo.tPri=pri;mo.tAge=0;mo.st=tgt?'hunt':'go';mo.tVoice=false;
-  if(tgt&&was!=='hunt')hostSound(g,{x:mo.x,y:mo.y,r:7,n:'hunt',src:4+mo.i,v:.9})}
+  if(tgt&&was!=='hunt')hostSound(g,{x:mo.x,y:mo.y,r:7,n:'hunt',src:MSRC+mo.i,v:.9})}
 const segD=(px,py,ax,ay,bx,by)=>{const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy,t=l?clamp(((px-ax)*dx+(py-ay)*dy)/l,0,1):0;return hyp(px-ax-dx*t,py-ay-dy*t)};
 // a close call: a route that brushes past someone keeping still, near enough to hear it breathe, never close enough to catch them
 function passPath(g,mo){const m=g.m;
@@ -590,23 +596,23 @@ function mimicTry(g,mo){if(g.sec<1||mo.kind==='eye'||!mo.mem||g.t-mo.mem.t>T.mim
 function stepMon(g,mo,dt){const S=SECTORS[g.sec],m=g.m;mo.tAge+=dt;mo.mimCd-=dt;mo.passCd-=dt;
   if(mo.mq.length){if(mo.st!=='listen')mo.mq.length=0;else{mo.stT=Math.max(mo.stT,1.5);mo.mq[0].t-=dt;if(mo.mq[0].t<=0){const q=mo.mq.shift();hostSound(g,q.s)}}}
   const agS=1+.04*g.agit;let spd=0;
-  if(mo.st==='feed'){mo.stT-=dt;if(mo.stT<=0){mo.st='listen';mo.stT=T.mon.guard;mo.path=[];hostSound(g,{x:mo.x,y:mo.y,r:8,n:'click',src:4+mo.i,v:.7})}}
+  if(mo.st==='feed'){mo.stT-=dt;if(mo.stT<=0){mo.st='listen';mo.stT=T.mon.guard;mo.path=[];hostSound(g,{x:mo.x,y:mo.y,r:8,n:'click',src:MSRC+mo.i,v:.7})}}
   else if(mo.st==='listen'){mo.stT-=dt;if(mo.stT<=0){mo.st='wander';mo.path=[]}}
   else if(mo.st==='wander'&&mo.mimCd<=0&&!mo.pass&&mimicTry(g,mo)){}
   else{spd=(mo.st==='hunt'?T.mon.hunt:mo.st==='go'?T.mon.go:T.mon.wander)*S.spd*agS*(mo.kind==='eye'&&mo.st==='wander'?.8:1)*(mo.pass&&mo.st==='wander'?.7:1)*(tileAt(m,mo.x,mo.y)===5?T.wade.spd:1);
     if(!mo.path.length){mo.pass=0;if(mo.st==='wander'){const pp=mo.kind!=='eye'&&mo.passCd<=0?passPath(g,mo):null;
         if(pp){mo.path=pp;mo.pass=1;mo.passCd=T.pass.cd+mo.R()*40}else{const r=m.rooms[mo.R.int(0,m.rooms.length-1)];mo.path=findPath(m,mo.x,mo.y,r.x+mo.R()*r.w,r.y+mo.R()*r.h)||[];if(mo.passCd<=0)mo.passCd=8}}
-      else{mo.st='listen';mo.stT=mo.kind==='eye'?T.seer.look:mo.tVoice?4.6:T.mon.listen;hostSound(g,{x:mo.x,y:mo.y,r:mo.kind==='eye'?5:8,n:'click',src:4+mo.i,v:.7})}}
+      else{mo.st='listen';mo.stT=mo.kind==='eye'?T.seer.look:mo.tVoice?4.6:T.mon.listen;hostSound(g,{x:mo.x,y:mo.y,r:mo.kind==='eye'?5:8,n:'click',src:MSRC+mo.i,v:.7})}}
     let left=spd*dt;while(left>0&&mo.path.length){const n=mo.path[0];const dx=n[0]-mo.x,dy=n[1]-mo.y,d=hyp(dx,dy);mo.face=Math.atan2(dy,dx);
       if(d<=left){mo.x=n[0];mo.y=n[1];mo.path.shift();left-=d}else{mo.x+=dx/d*left;mo.y+=dy/d*left;left=0}}}
   mo.spd=spd;
   // its own footsteps: soft while it wanders, heavy when it runs at something
-  if(spd>0){mo.stepT-=dt;if(mo.stepT<=0){mo.stepT=mo.st==='hunt'?.36:mo.st==='go'?.5:mo.pass?1:.75;const wet=tileAt(m,mo.x,mo.y)===5;hostSound(g,{x:mo.x,y:mo.y,r:(mo.pass&&mo.st==='wander'?1.2:mo.st==='hunt'?6:mo.st==='go'?4.5:2.6)*(wet&&!mo.pass?1.3:1),n:wet?'wade':'mstep',src:4+mo.i,v:mo.pass?.3:mo.st==='wander'?.45:.85})}}
+  if(spd>0){mo.stepT-=dt;if(mo.stepT<=0){mo.stepT=mo.st==='hunt'?.36:mo.st==='go'?.5:mo.pass?1:.75;const wet=tileAt(m,mo.x,mo.y)===5;hostSound(g,{x:mo.x,y:mo.y,r:(mo.pass&&mo.st==='wander'?1.2:mo.st==='hunt'?6:mo.st==='go'?4.5:2.6)*(wet&&!mo.pass?1.3:1),n:wet?'wade':'mstep',src:MSRC+mo.i,v:mo.pass?.3:mo.st==='wander'?.45:.85})}}
   // it clicks now and then, which shows the room around it (never while it slips past somebody)
-  if(mo.st==='wander'&&!mo.pass){mo.clickT-=dt;if(mo.clickT<=0){mo.clickT=7+mo.R()*6;hostSound(g,{x:mo.x,y:mo.y,r:8,n:'click',src:4+mo.i,v:.6})}}
+  if(mo.st==='wander'&&!mo.pass){mo.clickT-=dt;if(mo.clickT<=0){mo.clickT=7+mo.R()*6;hostSound(g,{x:mo.x,y:mo.y,r:8,n:'click',src:MSRC+mo.i,v:.6})}}
   for(const p of g.ps){if(p.st!=='ok')continue;
     if(p.hid>=0){const L=g.m.lockers[p.hid];if(mo.kind==='eye'||!L||mo.st==='feed'||mo.tAge>T.locker.mem||mo.heardLk!==p.hid||hyp(L.fx-mo.x,L.fy-mo.y)>T.locker.rip)continue;
-      hostSound(g,{x:L.x,y:L.y,r:9,n:'door',src:4+mo.i,v:1});p.hid=-1;p.x=L.fx;p.y=L.fy;g.ev.push(['hd',p.seat,-1]);downPlayer(g,p,mo);mo.st='feed';mo.stT=T.mon.feed;mo.path=[];break}
+      hostSound(g,{x:L.x,y:L.y,r:9,n:'door',src:MSRC+mo.i,v:1});p.hid=-1;p.x=L.fx;p.y=L.fy;g.ev.push(['hd',p.seat,-1]);downPlayer(g,p,mo);mo.st='feed';mo.stT=T.mon.feed;mo.path=[];break}
     if(hyp(p.x-mo.x,p.y-mo.y)<T.mon.catchR){downPlayer(g,p,mo);mo.st='feed';mo.stT=T.mon.feed;mo.path=[];break}}}
 
 // ═══════════════════════════════ HOST TICK ═══════════════════════════════
@@ -622,7 +628,7 @@ function hostStep(g,dt){if(g.ended)return;g.t+=dt;g.frame++;g.agit=Math.min(T.ag
     if(pr.k==='rock'){g.items.push({id:g.nid++,k:'rock',x:pr.x,y:pr.y});g.itv=(g.itv|0)+1}}}
   // running clocks: tick, then ring, then fall silent; it smashes one it reaches
   for(const it of g.items.slice()){const D=it.dev;if(!D||D.done)continue;
-    for(const mo of g.mons)if(mo.st!=='feed'&&hyp(mo.x-it.x,mo.y-it.y)<T.clock.smash){g.items.splice(g.items.indexOf(it),1);g.itv=(g.itv|0)+1;hostSound(g,{x:it.x,y:it.y,r:4,n:'crack',src:4+mo.i,v:1});D.done=1;break}
+    for(const mo of g.mons)if(mo.st!=='feed'&&hyp(mo.x-it.x,mo.y-it.y)<T.clock.smash){g.items.splice(g.items.indexOf(it),1);g.itv=(g.itv|0)+1;hostSound(g,{x:it.x,y:it.y,r:4,n:'crack',src:MSRC+mo.i,v:1});D.done=1;break}
     if(D.done)continue;D.beat-=dt;
     if(D.t>0){D.t-=dt;if(D.beat<=0){D.beat=T.clock.tick;hostSound(g,{x:it.x,y:it.y,r:T.clock.tickR,n:'ctick',src:-3,v:.5})}}
     else if(D.ring<T.clock.ring){D.ring+=dt;if(D.beat<=0){D.beat=T.clock.bell;hostSound(g,{x:it.x,y:it.y,r:T.clock.bellR,n:'cbell',src:-3,v:1})}}
@@ -657,22 +663,22 @@ function present(g,s,own){if(!V||g!==G||document.hidden)return;const me=viewer(g
   const mine=s.src===me.seat&&!s.mim;const hearR=s.r*1.6+2;if(!mine&&d>hearR)return;
   // play it
   const vol=(s.v==null?1:s.v)*(mine?1:Math.pow(clamp(1-d/hearR,0,1),.8)*.95+.05);const pan=clamp((s.x-me.x)/12,-.85,.85);
-  let rate=s.n==='wade'?(s.src>=4?.78:.95)+Math.random()*.1:s.n==='plop'?.9+Math.random()*.15:s.n==='mstep'?.95+Math.random()*.1:s.n==='step'?.94+Math.random()*.12:s.n==='breath'?.8+Math.random()*.08:s.n==='heldgasp'?.9+Math.random()*.06:s.n==='hbeat'?.9:1;
+  let rate=s.n==='wade'?(s.src>=MSRC?.78:.95)+Math.random()*.1:s.n==='plop'?.9+Math.random()*.15:s.n==='mstep'?.95+Math.random()*.1:s.n==='step'?.94+Math.random()*.12:s.n==='breath'?.8+Math.random()*.08:s.n==='heldgasp'?.9+Math.random()*.06:s.n==='hbeat'?.9:1;
   if(s.mim)rate*=.87;   // the tell: its copy is a little low
   const occl=!mine&&d>1.5&&!los(g.m,me.x,me.y,s.x,s.y),fx={occl,wet:mine?.16:clamp(.18+d/40,.18,.5)+(occl?.15:0)};snd(s.n,vol*(occl?.8:1),pan,rate,mine?null:{x:s.x,y:s.y},fx);
   // on all fours its feet land in pairs
   if(s.n==='mstep'&&s.r>=6){const v2=vol*.65,r2=rate*1.06,ps={x:s.x,y:s.y};setTimeout(()=>{if(G===g)snd('mstep',v2*(fx.occl?.8:1),pan,r2,ps,fx)},95)}
-  if(s.src>=4&&d<8)V.shake=Math.max(V.shake,(s.n==='mstep'?.18:.5)*(1-d/8)*(RMO?.25:1));
+  if(s.src>=MSRC&&d<8)V.shake=Math.max(V.shake,(s.n==='mstep'?.18:.5)*(1-d/8)*(RMO?.25:1));
   // its shriek and roar make the picture flinch, more the closer it is
-  if(s.src>=4&&(s.n==='hunt'||s.n==='roar')&&d<14&&R3&&!RMO)R3.hit=Math.max(R3.hit||0,.42*(1-d/14)*(occl?.6:1));
-  if(!mine&&s.r>=1.4&&d>1.2&&(s.src>=4||s.src===-2||s.src===-3||(s.src>=0&&s.src<4))){V.marks.push({x:s.x,y:s.y,col:SCOL[s.src>=4?4:s.src<0?5:s.src],t:V.clock,k:clamp(s.r/10,.35,1)});if(V.marks.length>14)V.marks.shift()}
-  if(s.r>=1.4)addWave(g,s);if(s.r>=9&&!(s.src>=4&&s.n==='mstep'))shakeGrit(g,s)}
+  if(s.src>=MSRC&&(s.n==='hunt'||s.n==='roar')&&d<14&&R3&&!RMO)R3.hit=Math.max(R3.hit||0,.42*(1-d/14)*(occl?.6:1));
+  if(!mine&&s.r>=1.4&&d>1.2&&(s.src>=MSRC||s.src===-2||s.src===-3||(s.src>=0&&s.src<MSRC))){V.marks.push({x:s.x,y:s.y,col:SCOL[s.src>=MSRC?CM:s.src<0?CL:s.src],t:V.clock,k:clamp(s.r/10,.35,1)});if(V.marks.length>14)V.marks.shift()}
+  if(s.r>=1.4)addWave(g,s);if(s.r>=9&&!(s.src>=MSRC&&s.n==='mstep'))shakeGrit(g,s)}
 // loud sounds shake grit down from the ceiling around where they were made
 function shakeGrit(g,s){if(!R3||!R3.ok||!R3.world||!gfxHi()||s.r<9)return;const Gr=R3.world.grit,m=g.m,n=Math.min(70,Math.round(s.r*4));
   for(let k=0;k<n;k++){const a=Math.random()*TAU,r=Math.sqrt(Math.random())*Math.min(5,s.r*.4),x=s.x+Math.cos(a)*r,y=s.y+Math.sin(a)*r;if(solidAt(m,x,y)||!los(m,s.x,s.y,x,y))continue;
     const i=Gr.n++%Gr.N;Gr.pos[i*3]=x;Gr.pos[i*3+1]=2.65;Gr.pos[i*3+2]=y;Gr.dat[i*2]=V.clock+r/T.wave+Math.random()*.6;Gr.dat[i*2+1]=Math.random()}
   Gr.geo.attributes.position.needsUpdate=true;Gr.geo.attributes.aD.needsUpdate=true}
-function addWave(g,s){const m=g.m,W=m.W,R=s.r,n=Math.round(clamp(R*(THREE?26:22),48,THREE?440:360)),col=s.src>=4?4:s.src===-2||s.src===-3?5:s.src<0?6:s.src;
+function addWave(g,s){const m=g.m,W=m.W,R=s.r,n=Math.round(clamp(R*(THREE?26:22),48,THREE?440:360)),col=s.src>=MSRC?CM:s.src===-2||s.src===-3?CL:s.src<0?CW:s.src;
   const dists=new Float32Array(n),faces=[];const seen=new Set();
   for(let i=0;i<n;i++){const a=i/n*Math.PI*2,dx=Math.cos(a),dy=Math.sin(a);
     // DDA through the grid
@@ -781,7 +787,7 @@ function drawItem(it,x,y,a,S){cx.lineWidth=1.4;
     cx.fillStyle=hexA(LCOL,a*.25);cx.fillRect(x-.14*S,y-.24*S,.28*S,.48*S)}
   else if(it.k==='rock'){cx.strokeStyle=hexA('#b8b2a2',a*.8);cx.beginPath();cx.ellipse(x,y,.12*S,.09*S,.4,0,7);cx.stroke()}
   else{cx.strokeStyle=hexA('#9fc7a8',a*.85);cx.beginPath();cx.moveTo(x-.06*S,y+.2*S);cx.lineTo(x-.06*S,y-.05*S);cx.lineTo(x-.03*S,y-.12*S);cx.lineTo(x-.03*S,y-.22*S);cx.lineTo(x+.03*S,y-.22*S);cx.lineTo(x+.03*S,y-.12*S);cx.lineTo(x+.06*S,y-.05*S);cx.lineTo(x+.06*S,y+.2*S);cx.closePath();cx.stroke()}}
-function drawPlayer(p,x,y,a,S,self){const col=PCOL[p.seat%4];cx.strokeStyle=hexA(col,a);cx.lineWidth=self?1.6:1.4;
+function drawPlayer(p,x,y,a,S,self){const col=PCOL[p.seat%NSEAT];cx.strokeStyle=hexA(col,a);cx.lineWidth=self?1.6:1.4;
   if(p.st==='down'){cx.setLineDash([3,3]);cx.beginPath();cx.arc(x,y,PR*S,0,7);cx.stroke();cx.setLineDash([]);
     if(p.rev>0){cx.strokeStyle=hexA(col,1);cx.lineWidth=3;cx.beginPath();cx.arc(x,y,PR*S+6,-Math.PI/2,-Math.PI/2+p.rev*Math.PI*2);cx.stroke()}
     cx.fillStyle=hexA(col,a*.8);cx.font='11px IBM Plex Mono';cx.textAlign='center';cx.fillText(p.local?'down':p.name+' is down',x,y-PR*S-8);return}
@@ -848,7 +854,7 @@ let hudDirty=true,hudT=0;
 function hud(g){const me=g.ps.find(p=>p.local);if(!me)return;const S=SECTORS[g.sec],L=g.lift;
   $('h-sector').textContent=S.name.toUpperCase();
   $('h-goal').textContent=g.ended?(g.ended.why==='lift'&&me.st==='out'?'GOING UP':''):L.gone?'':L.armed?'LIFT LEAVES IN '+Math.max(0,Math.ceil(L.t))+'  · get in the cage':L.filled>=L.need?'Pull the lever on the panel':'Fuses '+L.filled+' / '+L.need;
-  $('h-team').innerHTML=g.ps.length>1?g.ps.map(p=>'<div><i style="background:'+PCOL[p.seat%4]+'"></i>'+esc(p.name)+(p.local?' (you)':'')+' <span style="color:#6f6a5e">'+(p.st==='down'?'DOWN '+Math.ceil(p.bleed)+'s':p.st==='dead'?'gone':p.st==='out'?'in the lift':p.fuse?'has a fuse':'')+'</span></div>').join(''):'';
+  $('h-team').innerHTML=g.ps.length>1?g.ps.map(p=>'<div><i style="background:'+PCOL[p.seat%NSEAT]+'"></i>'+esc(p.name)+(p.local?' (you)':'')+' <span style="color:#6f6a5e">'+(p.st==='down'?'DOWN '+Math.ceil(p.bleed)+'s':p.st==='dead'?'gone':p.st==='out'?'in the lift':p.fuse?'has a fuse':'')+'</span></div>').join(''):'';
   // prompt
   let pr='';if(me.st==='ok'){const nearDown=g.ps.find(q=>q!==me&&q.st==='down'&&hyp(q.x-me.x,q.y-me.y)<T.reviveR);
     const it=g.items.filter(i=>!i.dev&&hyp(i.x-me.x,i.y-me.y)<T.useR&&V.itMem.has(i.id)).sort((a,b)=>hyp(a.x-me.x,a.y-me.y)-hyp(b.x-me.x,b.y-me.y))[0];const pd=hyp(g.m.panel.x-me.x,g.m.panel.y-me.y)<T.useR+.4;const key=TOUCHUI?'USE':'E';
@@ -941,7 +947,7 @@ function showResult(res,sec){LASTRES=res;LASTRES.sec=sec;const S=SECTORS[sec];
   $('rs-title').textContent=res.win?(finale?'Up into the night air':res.n===1?'You made it out':res.out===res.n?'Everybody made it':'The lift went up'):(res.n===1?'It got you':'Nobody made it out');
   $('rs-note').textContent=res.win&&finale?'The plant is quiet behind you. Somewhere below, something is still copying your footsteps.':res.win?(res.n===1?'Sector cleared.':res.out<res.n?(res.n-res.out)+' stayed down there.':'Not one left behind.'):(res.n>1?'It got all of you. ':'')+'Stay still when it is close, and throw something to pull it away.';
   const stt=a=>{if(!a)return '';const b=[];if(a[4])b.push('plugged in '+a[4]+' fuse'+(a[4]>1?'s':''));if(a[3])b.push('picked up '+(a[3]>1?a[3]+' friends':'a friend'));if(a[0])b.push(a[0]+' clap'+(a[0]>1?'s':''));if(a[1])b.push(a[1]+' thrown');if(a[2])b.push('caught '+(a[2]>1?a[2]+' times':'once'));return b.join(' · ')||'kept very quiet'};
-  $('rs-list').innerHTML=res.ps.map((r,i)=>'<div class="prow"><span class="dot" style="background:'+PCOL[r[0]%4]+'"></span><span class="who">'+esc(res.n>1?r[1]:'You')+'<span class="stat">'+esc(stt(res.st&&res.st[i]))+'</span></span><span class="tg">'+(r[2]==='out'?'in the lift':r[2]==='dead'?'bled out':r[2]==='down'?'left behind, down':'left behind')+'</span></div>').join('');
+  $('rs-list').innerHTML=res.ps.map((r,i)=>'<div class="prow"><span class="dot" style="background:'+PCOL[r[0]%NSEAT]+'"></span><span class="who">'+esc(res.n>1?r[1]:'You')+'<span class="stat">'+esc(stt(res.st&&res.st[i]))+'</span></span><span class="tg">'+(r[2]==='out'?'in the lift':r[2]==='dead'?'bled out':r[2]==='down'?'left behind, down':'left behind')+'</span></div>').join('');
   const guest=MODE==='guest';const last=sec+1>=SECTORS.length;
   $('rs-next').classList.toggle('hidden',guest||!res.win||last);$('rs-retry').classList.toggle('hidden',guest);
   $('rs-menu').textContent=guest?'Waiting for the host (leave)':MODE==='host'?'Back to the room':'Menu';
@@ -961,7 +967,7 @@ function demoStep(dt){const g=DEMO;if(!g||!V)return;const me=g.ps[0];
   const mo=g.mons[0];if(mo){if(!mo.path.length){const r=g.m.rooms[Math.random()*g.m.rooms.length|0];mo.path=findPath(g.m,mo.x,mo.y,r.cx+.5,r.cy+.5)||[]}
     if(mo.path.length){const n=mo.path[0],dx=n[0]-mo.x,dy=n[1]-mo.y,d=hyp(dx,dy),sp=1.05*dt;mo.face=Math.atan2(dy,dx);if(d<=sp){mo.x=n[0];mo.y=n[1];mo.path.shift()}else{mo.x+=dx/d*sp;mo.y+=dy/d*sp}}
     if(hyp(mo.x-me.x,mo.y-me.y)<2.5){mo.path=[];mo.st='listen'}else if(mo.st==='listen'&&Math.random()<dt*.5)mo.st='wander';
-    mo.stepT=(mo.stepT||0)-dt;if(mo.stepT<=0){mo.stepT=.8;if(hyp(mo.x-me.x,mo.y-me.y)<16)addWave(g,{x:mo.x,y:mo.y,r:3.6,n:'',src:4})}}
+    mo.stepT=(mo.stepT||0)-dt;if(mo.stepT<=0){mo.stepT=.8;if(hyp(mo.x-me.x,mo.y-me.y)<16)addWave(g,{x:mo.x,y:mo.y,r:3.6,n:'',src:MSRC})}}
   // now and then, far off, something moves (rare and quiet, only once the sound is unlocked)
   g.ambT=(g.ambT==null?16+Math.random()*12:g.ambT)-dt;if(g.ambT<=0){g.ambT=28+Math.random()*24;const AM=['amb_groan','amb_creak','amb_knock','amb_moan','amb_impact'],n=AM[Math.random()*AM.length|0],a2=Math.random()*Math.PI*2;
     snd(n,.22+Math.random()*.12,clamp(Math.cos(a2),-.8,.8),.9+Math.random()*.15,{x:me.x+Math.cos(a2)*18,y:me.y+Math.sin(a2)*18},{wet:.65})}
@@ -1044,8 +1050,8 @@ function setupFX(){const {EffectComposer,RenderPass,UnrealBloomPass,ShaderPass,O
 // ── shaders ──
 const GL_COMMON=`
 precision highp sampler2D;
-uniform float uT;uniform vec3 uCol[7];uniform float uSpd;uniform float uMemK;uniform float uExp;uniform float uNear;
-vec3 colOf(float cb,out float R){float ci=floor(cb/100.+.001);R=cb-ci*100.;return uCol[int(clamp(ci,0.,6.))];}
+uniform float uT;uniform vec3 uCol[11];uniform float uSpd;uniform float uMemK;uniform float uExp;uniform float uNear;
+vec3 colOf(float cb,out float R){float ci=floor(cb/100.+.001);R=cb-ci*100.;return uCol[int(clamp(ci,0.,10.))];}
 float tauOf(float R){return .55+R*.12;}
 float memOf(float mt){float md=uT-mt;return md<0.?0.:clamp(1.-md/14.,0.,1.);}
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -1469,7 +1475,7 @@ function animMonster(o,mo,dt,c,snap,scare,look){const u=o.userData;if(u.lx==null
   for(const E of u.ears){const fl=st==='listen'?.3+.12*Math.sin(c*9):gal||st==='scare'?-.3:0;E.eg.rotation.x=E.sz*(.4+fl);E.eg.rotation.z=.32+(gal||st==='scare'?.5:0);E.inner.scale.setScalar(1+(st==='listen'?.18:0))}}
 
 // a friend: coveralls, a pack with a tank, a helmet with a dead headlamp
-function playerModel(seat){return humanModel(PCOL[seat%4],300+seat)}
+function playerModel(seat){return humanModel(PCOL[seat%NSEAT],300+seat)}
 // the workers who came down before you, where they stopped
 function corpses(m){if(m.corpses)return m.corpses;const R=rng(m.seed*41+m.sec*7+3),out=[],W=m.W,n=1+Math.min(3,m.sec+(m.rooms.length>9?1:0));
   for(let t=0;t<120&&out.length<n;t++){const ri=R.int(0,m.rooms.length-1);if(ri===m.spawnRoom)continue;const r=m.rooms[ri],x=R.int(r.x,r.x+r.w-1),y=R.int(r.y,r.y+r.h-1);
@@ -1657,15 +1663,15 @@ function render3d(){const g=G||DEMO;cx.setTransform(DPR,0,0,DPR,0,0);cx.clearRec
   const proj=(x,y,h)=>{const v=new THREE.Vector3(x,h,y).project(cam);return v.z<1&&v.z>-1&&Math.abs(v.x)<1.2&&Math.abs(v.y)<1.2?[(v.x*.5+.5)*VW,(-v.y*.5+.5)*VH]:null};
   cx.font='11px IBM Plex Mono';cx.textAlign='center';
   for(const p of g.ps){const e=V.ent.get('p'+p.seat);if(!e||p===me||!p.name||p.st==='dead'||p.st==='out')continue;const a=e.k*Math.exp(-(c-e.t)/1.3);if(a<.05)continue;const s=proj(p.x,p.y,p.st==='down'?.7:2.05);if(!s)continue;
-    cx.fillStyle=hexA(PCOL[p.seat%4],Math.min(1,a));cx.fillText(p.st==='down'?p.name+' is down':p.name,s[0],s[1])}
+    cx.fillStyle=hexA(PCOL[p.seat%NSEAT],Math.min(1,a));cx.fillText(p.st==='down'?p.name+' is down':p.name,s[0],s[1])}
   if(G&&self&&self===me&&self.st==='ok'&&!g.ended&&!SCR){let tg=null;const dn=g.ps.find(q=>q!==self&&q.st==='down'&&hyp(q.x-self.x,q.y-self.y)<T.reviveR);
-    if(dn)tg=[dn.x,dn.y,.35,PCOL[dn.seat%4]];else{const it=g.items.filter(q=>!q.dev&&hyp(q.x-self.x,q.y-self.y)<T.useR&&V.itMem.has(q.id)).sort((a,b)=>hyp(a.x-self.x,a.y-self.y)-hyp(b.x-self.x,b.y-self.y))[0];
+    if(dn)tg=[dn.x,dn.y,.35,PCOL[dn.seat%NSEAT]];else{const it=g.items.filter(q=>!q.dev&&hyp(q.x-self.x,q.y-self.y)<T.useR&&V.itMem.has(q.id)).sort((a,b)=>hyp(a.x-self.x,a.y-self.y)-hyp(b.x-self.x,b.y-self.y))[0];
       if(it)tg=[it.x,it.y,.08,it.k==='fuse'?LCOL:'#e8e2d0'];else if(hyp(g.m.panel.x-self.x,g.m.panel.y-self.y)<T.useR+.4&&!g.lift.armed&&(self.fuse||g.lift.filled>=g.lift.need))tg=[g.m.panel.x,g.m.panel.y,1.3,LCOL];
       else if(!NOTE.open){const ni=noteNear(g,self);if(ni>=0){const cp=corpses(g.m)[ni];tg=[cp.x,cp.y,cp.pose==='sit'?.55:.25,'#b9ae95']}}}
     if(tg){const s=proj(tg[0],tg[1],tg[2]);if(s){const r=15+2*Math.sin(c*5);cx.strokeStyle=hexA(tg[3],.85);cx.lineWidth=1.5;
       for(const [sx,sy] of [[-1,-1],[1,-1],[1,1],[-1,1]]){cx.beginPath();cx.moveTo(s[0]+sx*r,s[1]+sy*(r-6));cx.lineTo(s[0]+sx*r,s[1]+sy*r);cx.lineTo(s[0]+sx*(r-6),s[1]+sy*r);cx.stroke()}}}}
-  for(const p of g.ps){if(p.st!=='down'||!(p.rev>0))continue;if(p===me){cx.strokeStyle=hexA(PCOL[p.seat%4],.9);cx.lineWidth=4;cx.beginPath();cx.arc(VW/2,VH/2,34,-Math.PI/2,-Math.PI/2+p.rev*TAU);cx.stroke();
-      continue}const s=proj(p.x,p.y,.45);if(!s)continue;cx.strokeStyle=hexA(PCOL[p.seat%4],.9);cx.lineWidth=3;cx.beginPath();cx.arc(s[0],s[1],18,-Math.PI/2,-Math.PI/2+p.rev*TAU);cx.stroke()}
+  for(const p of g.ps){if(p.st!=='down'||!(p.rev>0))continue;if(p===me){cx.strokeStyle=hexA(PCOL[p.seat%NSEAT],.9);cx.lineWidth=4;cx.beginPath();cx.arc(VW/2,VH/2,34,-Math.PI/2,-Math.PI/2+p.rev*TAU);cx.stroke();
+      continue}const s=proj(p.x,p.y,.45);if(!s)continue;cx.strokeStyle=hexA(PCOL[p.seat%NSEAT],.9);cx.lineWidth=3;cx.beginPath();cx.arc(s[0],s[1],18,-Math.PI/2,-Math.PI/2+p.rev*TAU);cx.stroke()}
   if(SET.arrows&&G&&!g.ended&&!LOOK.top){const hf=Math.atan(Math.tan(cam.fov*Math.PI/360)*cam.aspect);
     for(const mk of V.marks){const age=c-mk.t;if(age>1.5||age<0)continue;const rel=angD(yaw,Math.atan2(mk.y-cam.position.z,mk.x-cam.position.x));if(Math.abs(rel)<hf*.85)continue;
       const a=(1-age/1.5)*mk.k*.85,px=VW/2+Math.sin(rel)*VW*.44,py=VH/2-Math.cos(rel)*VH*.42;cx.save();cx.translate(px,py);cx.rotate(rel);cx.strokeStyle=hexA(mk.col,a);cx.lineWidth=2.5;
@@ -1760,7 +1766,7 @@ function micHud(){const el=$('h-mic');el.classList.toggle('hidden',!MIC.on||!G);
 // ═══════════════════════════════ ONLINE ═══════════════════════════════
 // The room relay just forwards messages. The host runs the Listener and the items; every player moves
 // themselves and sends their position and their sounds. The host sends the world back ~15 times a second.
-const MAXP=4;
+const MAXP=NSEAT;
 const MY_CID=(()=>{try{let c=sessionStorage.getItem('ping.cid');if(!c){c='c'+Math.random().toString(36).slice(2,10);sessionStorage.setItem('ping.cid',c)}return c}catch(e){return 'c'+Math.random().toString(36).slice(2,10)}})();
 const LOBBY={players:[],sec:0,un:1};
 const r2=v=>Math.round(v*100)/100;
@@ -1796,7 +1802,7 @@ function undrop(g,p){if(!p||!p.dropped||g.ended)return;p.dropped=0;p.st=p.dropSt
 function bcRoster(){net.send({t:'ros',ps:LOBBY.players.map(p=>[p.seat,p.name,p.cid]),sec:LOBBY.sec,un:LOBBY.un,ing:G&&!G.ended?1:0})}
 function openLobby(){show('s-lobby');paintLobby();loadLobbyFriends();if(!G&&!DEMO)startDemo()}
 function paintLobby(){$('lb-code').textContent=net.code||'····';const host=MODE==='host';
-  $('lb-list').innerHTML=LOBBY.players.map(p=>'<div class="prow"><span class="dot" style="background:'+PCOL[p.seat%4]+'"></span>'+esc(p.name)+'<span class="tg">'+(p.seat===0?'host':'')+(p.cid===MY_CID?' you':'')+'</span></div>').join('')+(LOBBY.players.length<2?'<div class="note">Waiting for friends. 2 to 4 players.</div>':'');
+  $('lb-list').innerHTML=LOBBY.players.map(p=>'<div class="prow"><span class="dot" style="background:'+PCOL[p.seat%NSEAT]+'"></span>'+esc(p.name)+'<span class="tg">'+(p.seat===0?'host':'')+(p.cid===MY_CID?' you':'')+'</span></div>').join('')+(LOBBY.players.length<2?'<div class="note">Waiting for friends. 2 to 8 players.</div>':'');
   secCards($('lb-secs'),LOBBY.sec,host?i=>{LOBBY.sec=i;bcRoster();paintLobby()}:null,host?PROG.un:LOBBY.un);
   $('lb-wait').classList.toggle('hidden',host);$('lb-start').classList.toggle('hidden',!host);
   $('lb-start').textContent=LOBBY.players.length<2?'Start (waiting for a friend)':'Go down ('+LOBBY.players.length+' players)';$('lb-start').disabled=LOBBY.players.length<2&&!DEBUG}
@@ -2171,6 +2177,23 @@ function smoke(){const out=[];let pass=0,fail=0;const ok=(c,msg)=>{if(c)pass++;e
    const txt=NOTES.flat().join(' ')+SECTORS.map(x=>x.desc).join(' ')+document.getElementById('s-help').textContent;ok(!/—|–/.test(txt),'no long dashes in what players read')}
   {const g9=makeGame(1,4,[{seat:0,name:'A',cid:'a'}],'sim');hostSound(g9,{x:3,y:3,r:9,n:'clap',src:0,mim:1});hostSound(g9,{x:3,y:3,r:9,n:'clap',src:0});
    ok(g9.ev[0][7]===1&&g9.ev[1].length===7,'online: a fake is flagged for guests, a real sound is not')}
+  // ── eight players ──
+  {const eight=(local)=>Array.from({length:8},(_,i)=>({seat:i,name:'P'+i,cid:'c'+i,local:local&&i===0}));let bad=0,n=0;
+   for(let sec=0;sec<SECTORS.length;sec++)for(let sd=1;sd<=12;sd++){const g=makeGame(sec,sd,eight(),'sim'),r=g.m.rooms[g.m.spawnRoom];
+     for(const p of g.ps){n++;if(solidAt(g.m,p.x,p.y)||p.x<r.x||p.x>r.x+r.w||p.y<r.y||p.y>r.y+r.h)bad++}}
+   ok(MAXP===8&&!bad,'eight players all start on the floor of the first room ('+bad+' of '+n+' off it)');
+   ok(new Set(PCOL).size===8&&!PCOL.some(c=>[MCOL,LCOL,WCOL].includes(c))&&SCOL[CM]===MCOL,'eight players, eight colours, none of them the monster, lift or world colour');
+   const g=makeGame(0,3,eight(true),'sim'),mo=g.mons[0];mo.st='wander';mo.path=[];mo.tPri=0;mo.tAge=99;
+   hostSound(g,{x:mo.x,y:mo.y,r:T.clapR,n:'clap',src:7,v:1});
+   ok(mo.st==='hunt'&&mo.mem&&mo.mem.src===7&&g.stats[7].cl===1,'it hears player 8 clap like anyone else (it was '+mo.st+')');
+   const sv=[G,V];G=g;V=makeView(g);const me=g.ps[0];
+   present(g,{x:me.x+2,y:me.y,r:6,n:'clap',src:7,v:1},false);const w7=V.waves[V.waves.length-1];
+   present(g,{x:me.x+2,y:me.y,r:6,n:'mstep',src:MSRC,v:1},false);const wm=V.waves[V.waves.length-1];G=sv[0];V=sv[1];
+   ok(w7&&w7.col===7&&wm&&wm!==w7&&wm.col===CM,'player 8 lights the walls in their own colour, the monster in red');
+   const sl=[MODE,LOBBY.players,G];MODE='host';G=null;LOBBY.players=[{seat:0,name:'H',cid:MY_CID,seen:now()}];
+   for(let i=1;i<=8;i++)handleNet({t:'hi',cid:'gx'+i,name:'G'+i});const seats=LOBBY.players.map(p=>p.seat).join(',');
+   MODE=sl[0];LOBBY.players=sl[1];G=sl[2];
+   ok(seats==='0,1,2,3,4,5,6,7','an online room takes eight players and turns a ninth away ('+seats+')')}
   const N=/long/.test(HASH)?24:12;const res={};
   for(const style of ['careful','loud'])for(const n of [1,2]){let w=0,tt=0;for(let s=1;s<=N;s++){const r=simRun(0,1000+s,Array(n).fill(style),420);if(r.win)w++;tt+=r.t}res[style+n]=w;out.push('     sector 1, '+n+' x '+style+': '+w+'/'+N+' escaped, avg '+Math.round(tt/N)+' s')}
   if(/trace/.test(HASH))for(let s=1;s<=N;s++){const lg=[];const r=simRun(0,1000+s,['careful','careful'],420,lg);out.push('  seed '+s+(r.win?' WIN ':' lost ')+r.t+'s  '+lg.join(' | '))}
