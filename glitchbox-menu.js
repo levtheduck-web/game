@@ -23,6 +23,9 @@
    ========================================================================== */
 (function () {
   if (window.__glitchboxMenu) return;            // never inject twice
+  // A Rocket Roadster CPU driver: a hidden copy of the game inside the game's own page.
+  // The page around it already has the button and does the pings.
+  if (window.parent !== window && /(^#|&)cpu=/.test(location.hash)) return;
   window.__glitchboxMenu = true;
 
   // A downloaded copy (glitchbox-download.js) sets this. There's no arcade next to
