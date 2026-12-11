@@ -3,6 +3,7 @@
 // roster and its canvas art only ever live in one place.
 
 const GAMES=[
+  {name:'One for the Road',   file:'one-for-the-road.html',       emoji:'🍸',color:['#2a1412','#c9a04e'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Mix a cocktail at the bar, knock back 5 to 10 shots, then race the coast road on it. Every spirit gives your car a perk, every shot makes the drive wilder. Race up to 7 friends or the CPU'},
   {name:'Last Train',         file:'last-train.html',             emoji:'🚂',color:['#06080e','#2a1a0c'],category:'strategy',   tags:['new','hot'],blurb:'Drive the last train out before the front catches you. Shovel coal, keep the carriages warm and choose who gets a seat.'},
   {name:'OVERSTRIDE',         file:'overstride.html',            emoji:'👟',color:['#c8432b','#c9ff3b'],category:'multiplayer',tags:['new','hot','mp'],blurb:'First-person foot race with Sonic Boots and Chrono Spine. Sprint smart, hurdle clean, race 2-8 friends.'},
   {name:'PING',               file:'ping.html',                  emoji:'🔊',color:['#000000','#7fd6c8'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Co-op horror in total darkness, in first person. You only see what your sounds bounce off, and the thing down there hears every one of them, even your real voice if you turn on your mic. Clap to light the room for your friends, or stay quiet and stay alive. 2-8 online or solo'},
@@ -780,6 +781,34 @@ const DRAW={
   _SC(c);
 },
 
+'one-for-the-road':(c)=>{
+  // last orders: a margarita on the bar, the neon over the mirror, and the coast road at dusk through the window
+  _GV(c,0,0,320,200,'#2a1412','#120a09');
+  // window onto the road at dusk
+  _GV(c,176,18,128,92,'#2c3f7a','#c8667a','#f3b37a');
+  c.fillStyle='#5a3a52';c.beginPath();c.moveTo(176,92);c.lineTo(206,74);c.lineTo(236,84);c.lineTo(270,66);c.lineTo(304,80);c.lineTo(304,110);c.lineTo(176,110);c.closePath();c.fill();
+  c.fillStyle='#3b2a30';c.beginPath();c.moveTo(230,110);c.lineTo(244,92);c.lineTo(250,92);c.lineTo(276,110);c.closePath();c.fill();
+  c.strokeStyle='#f3d27a';c.lineWidth=1.2;c.setLineDash([4,4]);c.beginPath();c.moveTo(247,93);c.lineTo(253,110);c.stroke();c.setLineDash([]);
+  c.fillStyle='rgba(255,238,190,.95)';c.beginPath();c.arc(244,103,2,0,6.3);c.arc(251,103,2,0,6.3);c.fill();
+  c.strokeStyle='#c9a04e';c.lineWidth=4;c.strokeRect(176,18,128,92);c.beginPath();c.moveTo(240,18);c.lineTo(240,110);c.stroke();
+  // neon over the back bar
+  c.font='italic 22px Georgia,serif';c.textAlign='left';c.shadowColor='#ff3d6a';c.shadowBlur=12;c.fillStyle='#ffd0d8';c.fillText('One for the Road',12,44);c.shadowBlur=0;
+  // bottles on the shelf
+  _F(c,0,96,176,6,'#5a2c14');
+  [['#d8d0c0',14],['#2a6a3a',36],['#8a2a12',58],['#f0e6c0',80],['#b5651d',102],['#7fbf3a',124],['#e08a2a',146]].forEach(([col,x],i)=>{const h=34+(i%3)*6;c.fillStyle=col;c.fillRect(x,96-h,14,h);c.fillRect(x+4,96-h-10,6,10);c.fillStyle='rgba(255,255,255,.25)';c.fillRect(x+2,96-h+4,3,h-8)});
+  // the counter
+  _GV(c,0,128,320,72,'#7a3a1c','#3a1a0c');
+  _F(c,0,126,320,5,'#c9a04e');
+  // shot glasses, three upside down already
+  for(let i=0;i<6;i++){const x=20+i*26,dn=i<3;c.fillStyle='rgba(240,245,250,.55)';c.beginPath();if(dn){c.moveTo(x,158);c.lineTo(x+14,158);c.lineTo(x+12,142);c.lineTo(x+2,142);}else{c.moveTo(x,142);c.lineTo(x+14,142);c.lineTo(x+12,158);c.lineTo(x+2,158);}c.closePath();c.fill();if(!dn){c.fillStyle='rgba(212,220,120,.8)';c.fillRect(x+2,147,10,10)}}
+  // the margarita
+  const gx=244,gy=176;
+  c.fillStyle='rgba(235,240,245,.5)';c.fillRect(gx-2,gy-36,4,34);c.beginPath();c.ellipse(gx,gy,18,4,0,0,6.3);c.fill();
+  c.fillStyle='rgba(230,240,150,.85)';c.beginPath();c.moveTo(gx-34,gy-70);c.lineTo(gx+34,gy-70);c.lineTo(gx+8,gy-40);c.lineTo(gx-8,gy-40);c.closePath();c.fill();
+  c.strokeStyle='rgba(255,255,255,.8)';c.lineWidth=2;c.beginPath();c.moveTo(gx-36,gy-72);c.lineTo(gx-8,gy-38);c.moveTo(gx+36,gy-72);c.lineTo(gx+8,gy-38);c.stroke();
+  c.fillStyle='#f4f4ee';for(let i=0;i<16;i++)c.fillRect(gx-34+i*4.3,gy-73,2,2);
+  c.fillStyle='#8ec43a';c.beginPath();c.arc(gx+30,gy-72,9,Math.PI*0.9,Math.PI*1.95);c.fill();
+},
 'last-train':(c)=>{
   // the night line: lit carriages, the engine's lamp on the snow, the front burning on the horizon behind
   _GV(c,0,0,320,200,'#05070f','#121a2c','#1c2436');
@@ -1273,7 +1302,7 @@ const THUMB_IMGS = {};
 // Which games actually have a painted thumbs/<gid>.png. Asking for every game's file
 // meant ~43 failed downloads (404s) on every hub and play-page visit. Add a gid here
 // when a new shot goes into thumbs/.
-const THUMB_FILES = new Set(['last-train','overstride','five-nights-at-monkes','moving-mountains','gridlock','haymaker','tank-war-3d','frontline','rocket-roadster','mog-academy','soap-rocket','nuclear','virus','mars-colony','last-transmission','cheese-heist-3d','pixel-war','war-combined','quoridor','neon-putt','blast-radius','be-the-dungeon','idle-universe','rhyme-bomb','heist-crew','shape-conquest','spaceship-solo','spaceship-mp','speed-stars','dj','fatespine','patch-notes','car-mechanic','bomb-squad','case-board','imposter','most-likely-to','midnight-post','low-tide','seven-liars','carry-the-couch','inheritance','night-market']);
+const THUMB_FILES = new Set(['one-for-the-road','last-train','overstride','five-nights-at-monkes','moving-mountains','gridlock','haymaker','tank-war-3d','frontline','rocket-roadster','mog-academy','soap-rocket','nuclear','virus','mars-colony','last-transmission','cheese-heist-3d','pixel-war','war-combined','quoridor','neon-putt','blast-radius','be-the-dungeon','idle-universe','rhyme-bomb','heist-crew','shape-conquest','spaceship-solo','spaceship-mp','speed-stars','dj','fatespine','patch-notes','car-mechanic','bomb-squad','case-board','imposter','most-likely-to','midnight-post','low-tide','seven-liars','carry-the-couch','inheritance','night-market']);
 function drawThumb(ctx, g){
   const gid = g.file.replace('.html','');
   (DRAW[gid] || DRAW.fallback)(ctx, g);
