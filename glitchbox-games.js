@@ -3,7 +3,7 @@
 // roster and its canvas art only ever live in one place.
 
 const GAMES=[
-  {name:'One for the Road',   file:'one-for-the-road.html',       emoji:'🍸',color:['#2a1412','#c9a04e'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Mix a cocktail at the bar, knock back 5 to 10 shots, then race the coast road on it. Every spirit gives your car a perk, every shot makes the drive wilder. Race up to 7 friends or the CPU'},
+  {name:'One for the Road',   file:'one-for-the-road.html',       emoji:'🍸',color:['#2a1412','#c9a04e'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Mix a cocktail at the bar, knock back 5 to 10 shots, then race the long way home through the night on it. Every spirit gives your car a perk, every shot makes the drive wilder. Race up to 7 friends or the CPU'},
   {name:'Last Train',         file:'last-train.html',             emoji:'🚂',color:['#06080e','#2a1a0c'],category:'strategy',   tags:['new','hot'],blurb:'Drive the last train out before the front catches you. Shovel coal, keep the carriages warm and choose who gets a seat.'},
   {name:'OVERSTRIDE',         file:'overstride.html',            emoji:'👟',color:['#c8432b','#c9ff3b'],category:'multiplayer',tags:['new','hot','mp'],blurb:'First-person foot race with Sonic Boots and Chrono Spine. Sprint smart, hurdle clean, race 2-8 friends.'},
   {name:'PING',               file:'ping.html',                  emoji:'🔊',color:['#000000','#7fd6c8'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Co-op horror in total darkness, in first person. You only see what your sounds bounce off, and the thing down there hears every one of them, even your real voice if you turn on your mic. Clap to light the room for your friends, or stay quiet and stay alive. 2-8 online or solo'},
@@ -782,13 +782,17 @@ const DRAW={
 },
 
 'one-for-the-road':(c)=>{
-  // last orders: a margarita on the bar, the neon over the mirror, and the coast road at dusk through the window
+  // last orders: a margarita on the bar, the neon over the mirror, and the road home at night through the window
   _GV(c,0,0,320,200,'#2a1412','#120a09');
-  // window onto the road at dusk
-  _GV(c,176,18,128,92,'#2c3f7a','#c8667a','#f3b37a');
-  c.fillStyle='#5a3a52';c.beginPath();c.moveTo(176,92);c.lineTo(206,74);c.lineTo(236,84);c.lineTo(270,66);c.lineTo(304,80);c.lineTo(304,110);c.lineTo(176,110);c.closePath();c.fill();
-  c.fillStyle='#3b2a30';c.beginPath();c.moveTo(230,110);c.lineTo(244,92);c.lineTo(250,92);c.lineTo(276,110);c.closePath();c.fill();
-  c.strokeStyle='#f3d27a';c.lineWidth=1.2;c.setLineDash([4,4]);c.beginPath();c.moveTo(247,93);c.lineTo(253,110);c.stroke();c.setLineDash([]);
+  // window onto the street at night: moon, hills, a sodium lamp, headlights coming
+  _GV(c,176,18,128,92,'#070b1a','#141c38','#24263a');
+  c.fillStyle='#e8ecf6';c.beginPath();c.arc(214,40,7,0,6.3);c.fill();
+  c.fillStyle='rgba(255,255,255,.8)';[[186,28],[262,30],[290,46],[228,26],[276,24]].forEach(([x,y])=>c.fillRect(x,y,1.5,1.5));
+  c.fillStyle='#10142a';c.beginPath();c.moveTo(176,92);c.lineTo(206,76);c.lineTo(236,86);c.lineTo(270,70);c.lineTo(304,82);c.lineTo(304,110);c.lineTo(176,110);c.closePath();c.fill();
+  c.fillStyle='#1c1d24';c.beginPath();c.moveTo(222,110);c.lineTo(244,92);c.lineTo(250,92);c.lineTo(284,110);c.closePath();c.fill();
+  c.strokeStyle='#e8e4d8';c.lineWidth=1.2;c.setLineDash([4,4]);c.beginPath();c.moveTo(247,93);c.lineTo(253,110);c.stroke();c.setLineDash([]);
+  c.strokeStyle='#2a2a30';c.lineWidth=2;c.beginPath();c.moveTo(286,110);c.lineTo(286,62);c.lineTo(276,62);c.stroke();
+  c.shadowColor='#ffa04a';c.shadowBlur=14;c.fillStyle='#ffc078';c.beginPath();c.arc(276,64,3,0,6.3);c.fill();c.shadowBlur=0;
   c.fillStyle='rgba(255,238,190,.95)';c.beginPath();c.arc(244,103,2,0,6.3);c.arc(251,103,2,0,6.3);c.fill();
   c.strokeStyle='#c9a04e';c.lineWidth=4;c.strokeRect(176,18,128,92);c.beginPath();c.moveTo(240,18);c.lineTo(240,110);c.stroke();
   // neon over the back bar
