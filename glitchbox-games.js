@@ -3,6 +3,7 @@
 // roster and its canvas art only ever live in one place.
 
 const GAMES=[
+  {name:'LONG HAUL',          file:'long-haul.html',              emoji:'✈️',color:['#140d0b','#ffb000'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Crew a B-2 bomber with up to 4 friends, or alone with the autopilot. Walk the plane in first person: fly it, open the bomb bay, throw chaff at missiles, call the tanker and plug into its boom, put out engine fires, grab a coffee and use the toilet on the long way there'},
   {name:'One for the Road',   file:'one-for-the-road.html',       emoji:'🍸',color:['#2a1412','#c9a04e'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Mix a cocktail at the bar, knock back 5 to 10 shots, then race the long way home through the night on it. Every spirit gives your car a perk, every shot makes the drive wilder. Race up to 7 friends or the CPU'},
   {name:'Last Train',         file:'last-train.html',             emoji:'🚂',color:['#06080e','#2a1a0c'],category:'strategy',   tags:['new','hot'],blurb:'Drive the last train out before the front catches you. Shovel coal, keep the carriages warm and choose who gets a seat.'},
   {name:'OVERSTRIDE',         file:'overstride.html',            emoji:'👟',color:['#c8432b','#c9ff3b'],category:'multiplayer',tags:['new','hot','mp'],blurb:'First-person foot race with Sonic Boots and Chrono Spine. Sprint smart, hurdle clean, race 2-8 friends.'},
@@ -63,6 +64,24 @@ const _SC=(c)=>{for(let y=0;y<200;y+=4){c.fillStyle='rgba(0,0,0,0.1)';c.fillRect
 
 // ── THUMBNAIL DRAW FUNCTIONS ──
 const DRAW={
+'long-haul':(c)=>{
+  // a B-2 crossing a dusk sky, contrails behind, the coast far below
+  _GV(c,0,0,320,200,'#2a1c2a','#d2602e');
+  c.fillStyle='#160f0e';c.fillRect(0,128,320,72);
+  c.fillStyle='#22170f';c.beginPath();c.moveTo(0,130);c.lineTo(60,122);c.lineTo(110,128);c.lineTo(170,118);c.lineTo(240,127);c.lineTo(320,121);c.lineTo(320,134);c.lineTo(0,134);c.closePath();c.fill();
+  c.fillStyle='rgba(255,190,90,.8)';[[40,131],[52,129],[150,124],[158,126],[230,129],[262,126]].forEach(([x,y])=>c.fillRect(x,y,1.2,1.2));
+  c.fillStyle='#eef0f4';c.beginPath();c.arc(48,28,6,0,6.3);c.fill();
+  // contrails
+  c.strokeStyle='rgba(245,246,255,.75)';c.lineCap='round';
+  [[0,3.5],[1,2.5]].forEach(([i,w])=>{c.lineWidth=w;c.beginPath();c.moveTo(196+i*10,92-i*2);c.quadraticCurveTo(260,70,318,46-i*6);c.stroke();});
+  // the flying wing
+  c.fillStyle='#0f0d10';c.beginPath();
+  c.moveTo(60,104);c.lineTo(160,84);c.lineTo(238,102);c.lineTo(222,106);c.lineTo(206,100);c.lineTo(190,108);c.lineTo(172,102);c.lineTo(160,110);c.lineTo(148,102);c.lineTo(130,108);c.lineTo(114,100);c.lineTo(98,106);c.closePath();c.fill();
+  c.fillStyle='#24202a';c.beginPath();c.ellipse(160,90,14,5,0,Math.PI,0);c.fill();
+  c.fillStyle='#3a4a5a';c.fillRect(154,86,5,3);c.fillRect(161,86,5,3);
+  c.fillStyle='#ff4a3a';c.beginPath();c.arc(62,104,1.4,0,6.3);c.fill();c.fillStyle='#7dff9a';c.beginPath();c.arc(237,102,1.4,0,6.3);c.fill();
+  c.font='900 34px "Arial Narrow",Arial,sans-serif';c.textAlign='left';c.fillStyle='#f2ead8';c.fillText('LONG',14,172);c.fillStyle='#ffb000';c.fillText('HAUL',100,172);
+},
 'night-market':(c)=>{
   // a night street: string lights, three glowing stalls with striped awnings, a little crowd, steam off a wok
   _GV(c,0,0,320,200,'#0b0820','#1d1440','#2a1838');
@@ -1306,7 +1325,7 @@ const THUMB_IMGS = {};
 // Which games actually have a painted thumbs/<gid>.png. Asking for every game's file
 // meant ~43 failed downloads (404s) on every hub and play-page visit. Add a gid here
 // when a new shot goes into thumbs/.
-const THUMB_FILES = new Set(['one-for-the-road','last-train','overstride','five-nights-at-monkes','moving-mountains','gridlock','haymaker','tank-war-3d','frontline','rocket-roadster','mog-academy','soap-rocket','nuclear','virus','mars-colony','last-transmission','cheese-heist-3d','pixel-war','war-combined','quoridor','neon-putt','blast-radius','be-the-dungeon','idle-universe','rhyme-bomb','heist-crew','shape-conquest','spaceship-solo','spaceship-mp','speed-stars','dj','fatespine','patch-notes','car-mechanic','bomb-squad','case-board','imposter','most-likely-to','midnight-post','low-tide','seven-liars','carry-the-couch','inheritance','night-market']);
+const THUMB_FILES = new Set(['long-haul','one-for-the-road','last-train','overstride','five-nights-at-monkes','moving-mountains','gridlock','haymaker','tank-war-3d','frontline','rocket-roadster','mog-academy','soap-rocket','nuclear','virus','mars-colony','last-transmission','cheese-heist-3d','pixel-war','war-combined','quoridor','neon-putt','blast-radius','be-the-dungeon','idle-universe','rhyme-bomb','heist-crew','shape-conquest','spaceship-solo','spaceship-mp','speed-stars','dj','fatespine','patch-notes','car-mechanic','bomb-squad','case-board','imposter','most-likely-to','midnight-post','low-tide','seven-liars','carry-the-couch','inheritance','night-market']);
 function drawThumb(ctx, g){
   const gid = g.file.replace('.html','');
   (DRAW[gid] || DRAW.fallback)(ctx, g);
