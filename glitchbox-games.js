@@ -3,6 +3,7 @@
 // roster and its canvas art only ever live in one place.
 
 const GAMES=[
+  {name:'STRANDED',           file:'stranded.html',               emoji:'🏝️',color:['#1d3b3a','#e0a458'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Washed up on an island with up to 3 friends. Loot the wreck, make tools, chop, mine, cook and boil water, fight off boars, wild dogs and snakes, cure fevers and food poisoning, then light a signal fire for a ship or sail off on a raft'},
   {name:'LONG HAUL',          file:'long-haul.html',              emoji:'✈️',color:['#140d0b','#ffb000'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Crew a B-2 bomber with up to 4 friends, or alone with the autopilot. Walk the plane in first person: fly it, open the bomb bay, throw chaff at missiles, call the tanker and plug into its boom, put out engine fires, grab a coffee and use the toilet on the long way there'},
   {name:'One for the Road',   file:'one-for-the-road.html',       emoji:'🍸',color:['#2a1412','#c9a04e'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Mix a cocktail at the bar, knock back 5 to 10 shots, then race the long way home through the night on it. Every spirit gives your car a perk, every shot makes the drive wilder. Race up to 7 friends or the CPU'},
   {name:'Last Train',         file:'last-train.html',             emoji:'🚂',color:['#06080e','#2a1a0c'],category:'strategy',   tags:['new','hot'],blurb:'Drive the last train out before the front catches you. Shovel coal, keep the carriages warm and choose who gets a seat.'},
@@ -64,6 +65,15 @@ const _SC=(c)=>{for(let y=0;y<200;y+=4){c.fillStyle='rgba(0,0,0,0.1)';c.fillRect
 
 // ── THUMBNAIL DRAW FUNCTIONS ──
 const DRAW={
+'stranded':(c)=>{
+  // a little island at sunset with a palm, the wreck offshore
+  _GV(c,0,0,320,200,'#3a4a78','#f0a070');
+  c.fillStyle='#2a8a8a';c.fillRect(0,128,320,72);
+  c.fillStyle='#e8cf98';c.beginPath();c.ellipse(170,140,110,20,0,0,6.3);c.fill();
+  c.fillStyle='#4a3020';c.fillRect(60,118,70,8);
+  c.strokeStyle='#5a3a22';c.lineWidth=5;c.beginPath();c.moveTo(180,138);c.quadraticCurveTo(170,100,190,70);c.stroke();
+  c.fillStyle='#2f6b3a';for(let i=0;i<6;i++){c.beginPath();c.ellipse(190+Math.cos(i)*16,70+Math.sin(i)*6,20,5,i,0,6.3);c.fill()}
+},
 'long-haul':(c)=>{
   // a B-2 crossing a dusk sky, contrails behind, the coast far below
   _GV(c,0,0,320,200,'#2a1c2a','#d2602e');
@@ -1325,7 +1335,7 @@ const THUMB_IMGS = {};
 // Which games actually have a painted thumbs/<gid>.png. Asking for every game's file
 // meant ~43 failed downloads (404s) on every hub and play-page visit. Add a gid here
 // when a new shot goes into thumbs/.
-const THUMB_FILES = new Set(['long-haul','one-for-the-road','last-train','overstride','five-nights-at-monkes','moving-mountains','gridlock','haymaker','tank-war-3d','frontline','rocket-roadster','mog-academy','soap-rocket','nuclear','virus','mars-colony','last-transmission','cheese-heist-3d','pixel-war','war-combined','quoridor','neon-putt','blast-radius','be-the-dungeon','idle-universe','rhyme-bomb','heist-crew','shape-conquest','spaceship-solo','spaceship-mp','speed-stars','dj','fatespine','patch-notes','car-mechanic','bomb-squad','case-board','imposter','most-likely-to','midnight-post','low-tide','seven-liars','carry-the-couch','inheritance','night-market']);
+const THUMB_FILES = new Set(['stranded','long-haul','one-for-the-road','last-train','overstride','five-nights-at-monkes','moving-mountains','gridlock','haymaker','tank-war-3d','frontline','rocket-roadster','mog-academy','soap-rocket','nuclear','virus','mars-colony','last-transmission','cheese-heist-3d','pixel-war','war-combined','quoridor','neon-putt','blast-radius','be-the-dungeon','idle-universe','rhyme-bomb','heist-crew','shape-conquest','spaceship-solo','spaceship-mp','speed-stars','dj','fatespine','patch-notes','car-mechanic','bomb-squad','case-board','imposter','most-likely-to','midnight-post','low-tide','seven-liars','carry-the-couch','inheritance','night-market']);
 function drawThumb(ctx, g){
   const gid = g.file.replace('.html','');
   (DRAW[gid] || DRAW.fallback)(ctx, g);
