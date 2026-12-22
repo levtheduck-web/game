@@ -3,6 +3,7 @@
 // roster and its canvas art only ever live in one place.
 
 const GAMES=[
+  {name:'STORM CHASER',       file:'storm-chaser.html',           emoji:'🌪️',color:['#1b2a38','#f2b92b'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Drive a storm-chasing minivan straight into tornadoes with up to 3 friends. Slam steel spikes into the ground, ride it out, pump the pressure and fire up the eye to kill it. Pull people out of wrecked houses, fit out the truck or buy an armored one, and wipe all 27 tornadoes off the planet'},
   {name:'STRANDED',           file:'stranded.html',               emoji:'🏝️',color:['#1d3b3a','#e0a458'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Washed up on an island with up to 3 friends. Loot the wreck, make tools, chop, mine, cook and boil water, fight off boars, wild dogs and snakes, dodge tigers, crocs, komodo dragons, wasps and lightning, build a log cabin, grow a garden, fish, build steam-powered machines and guns, and find out why no ship will ever come for you. The only way off is hidden deep under the island'},
   {name:'LONG HAUL',          file:'long-haul.html',              emoji:'✈️',color:['#140d0b','#ffb000'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Crew a B-2 bomber with up to 4 friends, or alone with the autopilot. Walk the plane in first person: fly it, open the bomb bay, throw chaff at missiles, call the tanker and plug into its boom, put out engine fires, grab a coffee and use the toilet on the long way there'},
   {name:'One for the Road',   file:'one-for-the-road.html',       emoji:'🍸',color:['#2a1412','#c9a04e'],category:'multiplayer',tags:['new','hot','mp'],blurb:'Mix a cocktail at the bar, knock back 5 to 10 shots, then race the long way home through the night on it. Every spirit gives your car a perk, every shot makes the drive wilder. Race up to 7 friends or the CPU'},
@@ -65,6 +66,17 @@ const _SC=(c)=>{for(let y=0;y<200;y+=4){c.fillStyle='rgba(0,0,0,0.1)';c.fillRect
 
 // ── THUMBNAIL DRAW FUNCTIONS ──
 const DRAW={
+'storm-chaser':(c)=>{
+  // a cone tornado over a wheat field, the van on the road in front of it
+  _GV(c,0,0,320,200,'#22384a','#8d8a7c');
+  c.fillStyle='rgba(120,72,48,.75)';c.beginPath();c.ellipse(170,132,74,26,0,0,6.3);c.fill();
+  c.fillStyle='#8b8680';c.beginPath();c.moveTo(120,0);c.quadraticCurveTo(150,70,160,134);c.lineTo(178,134);c.quadraticCurveTo(190,70,228,0);c.closePath();c.fill();
+  c.fillStyle='#c79a3e';c.fillRect(0,138,320,62);
+  c.fillStyle='#3a3b3c';c.beginPath();c.moveTo(150,138);c.lineTo(162,138);c.lineTo(250,200);c.lineTo(60,200);c.closePath();c.fill();
+  c.fillStyle='#e9ebe8';c.fillRect(126,150,58,24);c.fillStyle='#1a2126';c.fillRect(132,153,46,9);
+  c.fillStyle='#c62b22';c.fillRect(122,156,4,22);c.fillRect(184,156,4,22);
+  c.fillStyle='#f2b92b';c.fillRect(140,146,30,4);
+},
 'stranded':(c)=>{
   // a little island at sunset with a palm, the wreck offshore
   _GV(c,0,0,320,200,'#3a4a78','#f0a070');
@@ -1335,7 +1347,7 @@ const THUMB_IMGS = {};
 // Which games actually have a painted thumbs/<gid>.png. Asking for every game's file
 // meant ~43 failed downloads (404s) on every hub and play-page visit. Add a gid here
 // when a new shot goes into thumbs/.
-const THUMB_FILES = new Set(['stranded','long-haul','one-for-the-road','last-train','overstride','five-nights-at-monkes','moving-mountains','gridlock','haymaker','tank-war-3d','frontline','rocket-roadster','mog-academy','soap-rocket','nuclear','virus','mars-colony','last-transmission','cheese-heist-3d','pixel-war','war-combined','quoridor','neon-putt','blast-radius','be-the-dungeon','idle-universe','rhyme-bomb','heist-crew','shape-conquest','spaceship-solo','spaceship-mp','speed-stars','dj','fatespine','patch-notes','car-mechanic','bomb-squad','case-board','imposter','most-likely-to','midnight-post','low-tide','seven-liars','carry-the-couch','inheritance','night-market']);
+const THUMB_FILES = new Set(['storm-chaser','stranded','long-haul','one-for-the-road','last-train','overstride','five-nights-at-monkes','moving-mountains','gridlock','haymaker','tank-war-3d','frontline','rocket-roadster','mog-academy','soap-rocket','nuclear','virus','mars-colony','last-transmission','cheese-heist-3d','pixel-war','war-combined','quoridor','neon-putt','blast-radius','be-the-dungeon','idle-universe','rhyme-bomb','heist-crew','shape-conquest','spaceship-solo','spaceship-mp','speed-stars','dj','fatespine','patch-notes','car-mechanic','bomb-squad','case-board','imposter','most-likely-to','midnight-post','low-tide','seven-liars','carry-the-couch','inheritance','night-market']);
 function drawThumb(ctx, g){
   const gid = g.file.replace('.html','');
   (DRAW[gid] || DRAW.fallback)(ctx, g);
